@@ -3,16 +3,19 @@ import { getCleanupRequest } from './remote-runtime-shared-control-protocol'
 import type { SharedControlLogicalSubscription } from './remote-runtime-shared-control-types'
 
 describe('getCleanupRequest', () => {
-  it('ends a run graph stream on the server by its request id', () => {
+  it.each([
+    ['orchestration.runGraphSubscribe', 'orchestration.runGraphUnsubscribe'],
+    ['canvas.subscribe', 'canvas.unsubscribe']
+  ])('ends a %s stream on the server by its request id', (method, cleanup) => {
     const subscription = {
       requestId: 'req_1',
-      method: 'orchestration.runGraphSubscribe',
-      params: { id: 'run_1' },
+      method,
+      params: {},
       remoteSubscriptionId: null
     } satisfies Partial<SharedControlLogicalSubscription>
 
     expect(getCleanupRequest({ ...emptySubscription(), ...subscription })).toEqual({
-      method: 'orchestration.runGraphUnsubscribe',
+      method: cleanup,
       params: { subscriptionId: 'req_1' }
     })
   })

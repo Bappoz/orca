@@ -1,0 +1,137 @@
+import { defineMethod, defineStreamingMethod } from '../../core'
+import { resolveCanvasActor } from '../../../canvas/canvas-actor'
+import { streamUntilClosed } from '../orchestration/stream-until-closed'
+import type { CanvasBoardFrame } from '../../../../../shared/canvas/canvas-ops'
+import {
+  CanvasApplyParams,
+  CanvasBoardCreateParams,
+  CanvasBoardDeleteParams,
+  CanvasBoardDuplicateParams,
+  CanvasBoardGetParams,
+  CanvasBoardListParams,
+  CanvasBoardRenameParams,
+  CanvasBoardSettingsParams,
+  CanvasRunAttachParams,
+  CanvasRunDetachParams,
+  CanvasSubscribeParams,
+  CanvasUnsubscribeParams
+} from '../../../../../shared/rpc-contract/canvas/canvas-params'
+
+/** Boards of the runtime serving the call (D1). Writes are stamped with the caller's author (D2). */
+export const CANVAS_METHODS = [
+  defineMethod({
+    name: 'canvas.boardList',
+    permission: 'workspace',
+    params: CanvasBoardListParams,
+    handler: (_params, { runtime }) => ({ boards: runtime.getCanvasService().listBoards() })
+  }),
+  defineMethod({
+    name: 'canvas.boardGet',
+    permission: 'workspace',
+    params: CanvasBoardGetParams,
+    handler: ({ boardId }, { runtime }) => ({
+      board: runtime.getCanvasService().getBoard(boardId)
+    })
+  }),
+  defineMethod({
+    name: 'canvas.boardCreate',
+    permission: 'workspace',
+    params: CanvasBoardCreateParams,
+    handler: ({ from, ...input }, context) => ({
+      board: context.runtime
+        .getCanvasService()
+        .createBoard(resolveCanvasActor(context, from), input)
+    })
+  }),
+  defineMethod({
+    name: 'canvas.boardRename',
+    permission: 'workspace',
+    params: CanvasBoardRenameParams,
+    handler: ({ boardId, name, expectedRev, from }, context) => ({
+      board: context.runtime
+        .getCanvasService()
+        .renameBoard(resolveCanvasActor(context, from), boardId, name, expectedRev)
+    })
+  }),
+  defineMethod({
+    name: 'canvas.boardDuplicate',
+    permission: 'workspace',
+    params: CanvasBoardDuplicateParams,
+    handler: ({ boardId, name, from }, context) => ({
+      board: context.runtime
+        .getCanvasService()
+        .duplicateBoard(resolveCanvasActor(context, from), boardId, name)
+    })
+  }),
+  defineMethod({
+    name: 'canvas.boardDelete',
+    permission: 'workspace',
+    params: CanvasBoardDeleteParams,
+    handler: ({ boardId, from }, context) => {
+      context.runtime.getCanvasService().deleteBoard(resolveCanvasActor(context, from), boardId)
+      return { deleted: true as const }
+    }
+  }),
+  defineMethod({
+    name: 'canvas.boardSettings',
+    permission: 'workspace',
+    params: CanvasBoardSettingsParams,
+    handler: ({ boardId, from, ...patch }, context) => ({
+      board: context.runtime
+        .getCanvasService()
+        .updateBoardSettings(resolveCanvasActor(context, from), boardId, patch)
+    })
+  }),
+  defineMethod({
+    name: 'canvas.apply',
+    permission: 'workspace',
+    params: CanvasApplyParams,
+    handler: ({ boardId, ops, from }, context) =>
+      context.runtime.getCanvasService().apply(resolveCanvasActor(context, from), boardId, ops)
+  }),
+  defineMethod({
+    name: 'canvas.runAttach',
+    permission: 'workspace',
+    params: CanvasRunAttachParams,
+    handler: ({ boardId, target, runId, from }, context) => ({
+      board: context.runtime
+        .getCanvasService()
+        .attachRun(resolveCanvasActor(context, from), boardId, { target, runId })
+    })
+  }),
+  defineMethod({
+    name: 'canvas.runDetach',
+    permission: 'workspace',
+    params: CanvasRunDetachParams,
+    handler: ({ boardId, runId, from }, context) => ({
+      board: context.runtime
+        .getCanvasService()
+        .detachRun(resolveCanvasActor(context, from), boardId, runId)
+    })
+  }),
+  defineStreamingMethod({
+    name: 'canvas.subscribe',
+    permission: 'workspace',
+    params: CanvasSubscribeParams,
+    handler: ({ boardId }, context, emit) => {
+      const send = (frame: CanvasBoardFrame) => emit(frame)
+      // A missing board refuses here, before the stream opens.
+      context.runtime.getCanvasService().getBoard(boardId)
+      return streamUntilClosed(
+        'canvas-board',
+        context,
+        () => send({ type: 'end' }),
+        () => context.runtime.getCanvasService().subscribe(boardId, send)
+      )
+    }
+  }),
+  defineMethod({
+    name: 'canvas.unsubscribe',
+    permission: 'workspace',
+    params: CanvasUnsubscribeParams,
+    handler: ({ subscriptionId }, { runtime, connectionId }) => {
+      runtime.releaseSubscriptionByRequest(connectionId, subscriptionId)
+      return { unsubscribed: true as const }
+    }
+  })
+]

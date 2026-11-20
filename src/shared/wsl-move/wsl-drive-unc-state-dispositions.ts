@@ -64,5 +64,7 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   bots: 'keep',
   botsNewerAgents: 'keep',
   botOrder: 'keep',
-  botsPermissionDefaultMigrated: 'keep'
+  botsPermissionDefaultMigrated: 'keep',
+  // Boards point at panes by key, never at a converted path.
+  canvasBoards: 'keep'
 } as const satisfies Record<keyof PersistedState, Disposition>

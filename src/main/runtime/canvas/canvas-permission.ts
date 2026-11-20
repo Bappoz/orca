@@ -1,0 +1,29 @@
+import type { CanvasBoard, CanvasItem } from '../../../shared/canvas/canvas-model'
+import type { CanvasActor } from '../../../shared/canvas/canvas-ops'
+import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
+
+/** A safety rail against agent mistakes, not a boundary against a hostile local process: the user
+ *  edits anything, an agent its own items (and the user's when the board allows it), an unverified
+ *  CLI nothing it did not just create. */
+export function canMutateItem(item: CanvasItem, actor: CanvasActor, board: CanvasBoard): boolean {
+  if (actor.kind === 'user') {
+    return true
+  }
+  if (actor.kind === 'cli') {
+    return false
+  }
+  if (item.author.kind === 'agent') {
+    return isSameAgent(item.author.id, actor.id)
+  }
+  return item.author.kind === 'user' && board.agentsMayEditUserItems
+}
+
+/** Board-level changes (rename, delete, settings, pins, Run attach/detach) are the user's alone. */
+export function canMutateBoard(actor: CanvasActor): boolean {
+  return actor.kind === 'user'
+}
+
+/** An agent is its pane; a pane moved to another tab keeps its leaf, and so its authorship. */
+export function isSameAgent(a: string, b: string): boolean {
+  return isEquivalentPaneKey(a, b)
+}

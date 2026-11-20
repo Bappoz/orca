@@ -89,6 +89,9 @@ export function getCleanupRequest(
   if (subscription.method === 'accounts.antigravityLoginSubscribe') {
     return cleanupBySubscriptionId('accounts.antigravityLoginUnsubscribe', subscription.requestId)
   }
+  if (subscription.method === 'canvas.subscribe') {
+    return cleanupBySubscriptionId('canvas.unsubscribe', subscription.requestId)
+  }
   if (subscription.method === 'orchestration.runGraphSubscribe') {
     return cleanupBySubscriptionId('orchestration.runGraphUnsubscribe', subscription.requestId)
   }

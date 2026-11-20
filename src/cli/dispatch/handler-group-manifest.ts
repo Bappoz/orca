@@ -1,4 +1,5 @@
 import type { CommandHandler } from './dispatch'
+import { CANVAS_COMMAND_SPECS } from '../specs/canvas'
 import { AUTH_HANDLER_GROUP } from '../accounts/auth-handler-group'
 import { BOT_HANDLER_GROUPS } from '../bots/bot-handler-groups'
 import { BROWSER_HANDLER_GROUPS } from '../browser/browser-handler-groups'
@@ -54,6 +55,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'artifacts delete'
     ],
     load: async () => (await import('../artifacts/artifacts.js')).ARTIFACT_HANDLERS
+  },
+  {
+    name: 'canvas',
+    keys: CANVAS_COMMAND_SPECS.map(({ path }) => path.join(' ')),
+    load: async () => (await import('../canvas/canvas-handlers.js')).CANVAS_HANDLERS
   },
   {
     name: 'automations',

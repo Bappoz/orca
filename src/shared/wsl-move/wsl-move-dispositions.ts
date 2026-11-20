@@ -113,6 +113,10 @@ export const PERSISTED_STATE_DISPOSITIONS = {
     62,
     'A one-time migration marker for bots.'
   ),
+  canvasBoards: notApplicableDisposition(
+    62,
+    'Boards belong to the profile, not to a project; they stay with the desktop.'
+  ),
   orcadMigrationImportReceipts: notApplicableDisposition(67, 'Mover-owned.'),
   orcadMigrationEvictedReceipts: notApplicableDisposition(67, 'Mover-owned.'),
   orcadMigrationStagedCatalogs: notApplicableDisposition(68, 'Mover-owned.'),

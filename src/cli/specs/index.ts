@@ -37,6 +37,7 @@ import { VM_COMMAND_SPECS } from './vm'
 import { VM_ENV_COMMAND_SPECS } from './vm-env'
 import { SKILL_COMMAND_SPECS } from './skills'
 import { ARTIFACT_COMMAND_SPECS } from './artifacts'
+import { CANVAS_COMMAND_SPECS } from './canvas'
 import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
@@ -52,6 +53,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...ARTIFACT_COMMAND_SPECS,
+  ...CANVAS_COMMAND_SPECS,
   ...ACCOUNT_COMMAND_SPECS,
   ...AUTH_COMMAND_SPECS,
   ...PROJECT_COMMAND_SPECS,

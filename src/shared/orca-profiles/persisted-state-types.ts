@@ -129,6 +129,9 @@ export type PersistedState = {
   botOrder?: string[]
   /** Legacy forced 'ask' defaults have been removed; preserve later explicit overrides. */
   botsPermissionDefaultMigrated?: true
+  /** Agents Canvas boards as persisted, entries this build cannot read included; read and written
+   *  only through CanvasPersistence. Absent until the first board, so other profiles save unchanged. */
+  canvasBoards?: unknown[]
   /** Catalogs an orcad imported, so a retried commit returns the same receipt. */
   orcadMigrationImportReceipts?: OrcadMigrationImportReceipt[]
   /** Commits whose full receipt aged out of the list above; still answered as committed. */

@@ -212,6 +212,8 @@ export function normalizeLoadedProfileState(
               }
             : {})
         }),
+    // Kept as persisted: CanvasPersistence reads what it can and writes the rest back unchanged.
+    ...(Array.isArray(parsed.canvasBoards) ? { canvasBoards: parsed.canvasBoards } : {}),
     orcadMigrationImportReceipts: normalizeOrcadMigrationImportReceipts(
       parsed.orcadMigrationImportReceipts
     ),

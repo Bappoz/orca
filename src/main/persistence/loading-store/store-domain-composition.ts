@@ -21,6 +21,7 @@ import { ProjectCollectionOperations } from './project-catalog/project-collectio
 import { AutomationPersistence } from './automation-state/automation-persistence'
 import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-selection-persistence'
 import { BotPersistence } from './bot-state/bot-persistence'
+import { CanvasPersistence } from './canvas-state/canvas-persistence'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
 import { HostRepoCatalogSnapshotPersistence } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-persistence'
 import { PairedPortForwardPersistence } from '../../ports/paired-forwards/paired-port-forward-persistence'
@@ -40,6 +41,7 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   RepoLifecycleOperations &
   MobileTabSelectionPersistence &
   BotPersistence &
+  CanvasPersistence &
   RemoteLayoutSnapshotPersistence &
   HostRepoCatalogSnapshotPersistence &
   PairedPortForwardPersistence &
@@ -81,6 +83,7 @@ export type StoreDomains = {
   automations: AutomationPersistence
   mobileTabSelections: MobileTabSelectionPersistence
   bots: BotPersistence
+  canvasBoards: CanvasPersistence
   remoteLayoutSnapshots: RemoteLayoutSnapshotPersistence
   hostRepoCatalogSnapshots: HostRepoCatalogSnapshotPersistence
   pairedPortForwards: PairedPortForwardPersistence
@@ -102,6 +105,7 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   RepoLifecycleOperations,
   MobileTabSelectionPersistence,
   BotPersistence,
+  CanvasPersistence,
   RemoteLayoutSnapshotPersistence,
   HostRepoCatalogSnapshotPersistence,
   PairedPortForwardPersistence,
@@ -190,6 +194,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     automations,
     mobileTabSelections,
     bots: new BotPersistence(runtime, scheduling),
+    canvasBoards: new CanvasPersistence(runtime, scheduling),
     remoteLayoutSnapshots,
     hostRepoCatalogSnapshots: new HostRepoCatalogSnapshotPersistence(runtime, scheduling),
     pairedPortForwards: new PairedPortForwardPersistence(runtime, scheduling),

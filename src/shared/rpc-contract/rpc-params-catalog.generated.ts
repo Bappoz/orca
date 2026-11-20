@@ -359,6 +359,20 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import {
+  CanvasApplyParams,
+  CanvasBoardCreateParams,
+  CanvasBoardDeleteParams,
+  CanvasBoardDuplicateParams,
+  CanvasBoardGetParams,
+  CanvasBoardListParams,
+  CanvasBoardRenameParams,
+  CanvasBoardSettingsParams,
+  CanvasRunAttachParams,
+  CanvasRunDetachParams,
+  CanvasSubscribeParams,
+  CanvasUnsubscribeParams
+} from './canvas/canvas-params'
+import {
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
 } from './client-ui/client-events-params'
@@ -1593,6 +1607,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'canvas.apply': CanvasApplyParams,
+  'canvas.boardCreate': CanvasBoardCreateParams,
+  'canvas.boardDelete': CanvasBoardDeleteParams,
+  'canvas.boardDuplicate': CanvasBoardDuplicateParams,
+  'canvas.boardGet': CanvasBoardGetParams,
+  'canvas.boardList': CanvasBoardListParams,
+  'canvas.boardRename': CanvasBoardRenameParams,
+  'canvas.boardSettings': CanvasBoardSettingsParams,
+  'canvas.runAttach': CanvasRunAttachParams,
+  'canvas.runDetach': CanvasRunDetachParams,
+  'canvas.subscribe': CanvasSubscribeParams,
+  'canvas.unsubscribe': CanvasUnsubscribeParams,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
   'clipboard.commitImageUpload': CommitImageUpload,

@@ -19,3 +19,31 @@ describe('the session a connector call names', () => {
     }
   })
 })
+
+describe('OrchestrationRequestEvidence for canvas writes', () => {
+  const terminal = {
+    ORCA_TERMINAL_HANDLE: 'term_1',
+    ORCA_PANE_KEY: 'tab_1:leaf_1',
+    ORCA_AGENT_LAUNCH_TOKEN: 'token-1'
+  }
+
+  it('sends the terminal proof with a local canvas write so the host can stamp its pane', () => {
+    const evidence = new OrchestrationRequestEvidence(terminal)
+    expect(
+      evidence.envelopeFor('canvas.apply', { remote: false, mutation: true, requestId: 'r' })
+    ).toEqual({
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: 'term_1',
+        paneKey: 'tab_1:leaf_1',
+        launchToken: 'token-1'
+      }
+    })
+  })
+
+  it('sends nothing to another runtime, which does not hold the board', () => {
+    const evidence = new OrchestrationRequestEvidence(terminal)
+    expect(
+      evidence.envelopeFor('canvas.apply', { remote: true, mutation: true, requestId: 'r' })
+    ).toEqual({})
+  })
+})

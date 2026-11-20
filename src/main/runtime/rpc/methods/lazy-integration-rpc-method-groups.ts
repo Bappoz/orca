@@ -76,6 +76,11 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
     ['artifacts.'],
     async () => (await import('./artifacts/artifacts')).ARTIFACT_METHODS
   ),
+  prefixRpcMethodGroup(
+    ['canvas.'],
+    async () => (await import('./canvas/canvas-methods')).CANVAS_METHODS,
+    { streamingNames: ['canvas.subscribe'] }
+  ),
   prefixRpcMethodGroup(['skills.'], async () => (await import('./skills/skills')).SKILL_METHODS),
   prefixRpcMethodGroup(
     ['linkPreview.'],

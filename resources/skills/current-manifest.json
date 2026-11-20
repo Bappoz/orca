@@ -34,6 +34,22 @@
       ]
     },
     {
+      "name": "orca-canvas",
+      "sourcePath": "skills/orca-canvas",
+      "packageDigest": "8342f8211025244926e31ad5455246414566f8e0fd57f0c73b7bdc2d2612829c",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3347,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "947bbfc025c1267005d56cd51d5349b98f0ccc291fbe31ec74dcf1bf0fb44b1f",
+          "textNormalizedSha256": "947bbfc025c1267005d56cd51d5349b98f0ccc291fbe31ec74dcf1bf0fb44b1f",
+          "identitySha256": "947bbfc025c1267005d56cd51d5349b98f0ccc291fbe31ec74dcf1bf0fb44b1f"
+        }
+      ]
+    },
+    {
       "name": "orca-cli",
       "sourcePath": "skills/orca-cli",
       "packageDigest": "4df0d371e72223a64ba548dbc9acc54e9c25e67d4b209a0ae331efa0d0640058",

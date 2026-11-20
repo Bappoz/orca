@@ -80,6 +80,15 @@ export class OrchestrationRequestEvidence {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }
     }
+    if (method.startsWith('canvas.')) {
+      // A board lives on the runtime serving the window (D1); only a local call can prove its pane.
+      if (request.remote) {
+        return {}
+      }
+      // The proof only: an invocation id would route the call as a legacy orchestration command.
+      const { compatibilityInvocationId: _invocation, ...proof } = this.orchestration
+      return proof
+    }
     return namesChatCaller(method) && !request.remote && this.chatCaller
       ? { orchestrationCompatibilityEvidence: this.chatCaller }
       : {}

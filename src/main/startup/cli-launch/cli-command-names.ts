@@ -11,6 +11,7 @@ export const CLI_COMMAND_NAMES = [
   'bot',
   'browser',
   'calendar',
+  'canvas',
   'capture',
   'chat',
   'check',

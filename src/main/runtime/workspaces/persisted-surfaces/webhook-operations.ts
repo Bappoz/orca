@@ -1,9 +1,9 @@
 import type { RuntimeAutomationController } from '../../integrations/automations/runtime-automation-controller'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
-import { OrcaRuntimeWithOrchestrationDatabaseBinding } from './orchestration-database-binding'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { OrcaRuntimeWithCanvasOperations } from './canvas-operations'
 
-export abstract class OrcaRuntimeWithWebhookOperations extends OrcaRuntimeWithOrchestrationDatabaseBinding {
+export abstract class OrcaRuntimeWithWebhookOperations extends OrcaRuntimeWithCanvasOperations {
   private webhooks: WebhookHostService | null = null
   /** A serve or orcad host (session-window-graph.ts), whose signed-out copy names it. */
   abstract servesWithoutWindow: () => boolean

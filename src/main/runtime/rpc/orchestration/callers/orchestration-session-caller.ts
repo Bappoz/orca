@@ -34,6 +34,7 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { structuredWorkerHostScope } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { BOT_ITEM_WRITE_METHOD_NAMES } from '../../../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
+import { CANVAS_WRITE_METHOD_NAMES } from '../../../../../shared/canvas/canvas-ops'
 import type { RpcRequest } from '../../core'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
@@ -66,7 +67,9 @@ const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.create',
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
-  ...CONNECTOR_POST_METHOD_NAMES
+  ...CONNECTOR_POST_METHOD_NAMES,
+  // The author of a canvas write is the session's agent.
+  ...CANVAS_WRITE_METHOD_NAMES
 ])
 
 /** Detect session evidence or a declared session caller synchronously so terminal calls avoid another async hop. */

@@ -1,0 +1,317 @@
+import {
+  CANVAS_SCHEMA_VERSION,
+  CanvasBoardNameSchema,
+  type CanvasAnchor,
+  type CanvasBoard,
+  type CanvasItem,
+  type CanvasTarget
+} from '../../../shared/canvas/canvas-model'
+import type {
+  CanvasActor,
+  CanvasBoardFrame,
+  CanvasBoardSummary,
+  CanvasOp
+} from '../../../shared/canvas/canvas-ops'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { applyCanvasOps } from './canvas-board-ops'
+import { CanvasError } from './canvas-error'
+import { canMutateBoard } from './canvas-permission'
+import { bindRunToBoards } from './canvas-run-binding'
+
+type CanvasServiceDeps = {
+  store: () => RuntimeStore | null
+  readRun: (runId: string) => { id: string; coordinatorPaneKey: string | null } | null
+  now: () => number
+  newId: (prefix: 'cb_' | 'ci_') => string
+}
+
+type BoardEmit = (frame: CanvasBoardFrame) => void
+
+/** Boards of this runtime's profile: reads, writes, per-board change streams and Run binding. */
+export class CanvasService {
+  private readonly subscribers = new Map<string, Set<BoardEmit>>()
+  // Each Run is considered for binding once per process, not on every message it sends.
+  private readonly consideredRuns = new Set<string>()
+
+  constructor(private readonly deps: CanvasServiceDeps) {}
+
+  listBoards(): CanvasBoardSummary[] {
+    return this.boards().map((board) => ({
+      id: board.id,
+      name: board.name,
+      updatedAt: board.updatedAt,
+      itemCount: board.items.length,
+      runCount: board.runs.filter((binding) => binding.state === 'bound').length
+    }))
+  }
+
+  getBoard(boardId: string): CanvasBoard {
+    const board = this.boards().find((entry) => entry.id === boardId)
+    if (!board) {
+      throw new CanvasError(
+        'board_not_found',
+        `Board ${boardId} is not on this runtime; boards live on the runtime that serves the window that created them.`,
+        { boardId }
+      )
+    }
+    return board
+  }
+
+  createBoard(
+    actor: CanvasActor,
+    input: { name: string; defaultWorkspace?: CanvasBoard['defaultWorkspace'] }
+  ): CanvasBoard {
+    requireBoardActor(actor)
+    const now = this.deps.now()
+    const board: CanvasBoard = {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      id: this.deps.newId('cb_'),
+      name: boardName(input.name),
+      createdAt: now,
+      updatedAt: now,
+      rev: 1,
+      defaultWorkspace: input.defaultWorkspace ?? null,
+      agentsMayEditUserItems: false,
+      runs: [],
+      pins: {},
+      items: []
+    }
+    this.write(board)
+    return board
+  }
+
+  renameBoard(actor: CanvasActor, boardId: string, name: string, expectedRev: number): CanvasBoard {
+    requireBoardActor(actor)
+    const board = this.getBoard(boardId)
+    if (board.rev !== expectedRev) {
+      throw new CanvasError(
+        'stale_rev',
+        `Board ${boardId} changed since it was read (rev ${board.rev}, not ${expectedRev}).`,
+        { boardId, rev: board.rev }
+      )
+    }
+    return this.writeMeta({ ...board, name: boardName(name) })
+  }
+
+  /** A copy with new item ids, its frame and arrow links pointing inside the copy. */
+  duplicateBoard(actor: CanvasActor, boardId: string, name?: string): CanvasBoard {
+    requireBoardActor(actor)
+    const source = this.getBoard(boardId)
+    const now = this.deps.now()
+    const ids = new Map(source.items.map((item) => [item.id, this.deps.newId('ci_')]))
+    const relink = (anchor: CanvasAnchor): CanvasAnchor =>
+      'itemId' in anchor ? { itemId: ids.get(anchor.itemId) ?? anchor.itemId } : anchor
+    const items = source.items.map((item): CanvasItem => {
+      const copied = {
+        ...item,
+        id: ids.get(item.id) ?? item.id,
+        frameId: item.frameId ? (ids.get(item.frameId) ?? item.frameId) : null,
+        updatedAt: now,
+        rev: 1
+      }
+      return copied.kind === 'arrow'
+        ? { ...copied, from: relink(copied.from), to: relink(copied.to) }
+        : copied
+    })
+    const board: CanvasBoard = {
+      ...source,
+      id: this.deps.newId('cb_'),
+      name: boardName(name ?? `${source.name} copy`),
+      createdAt: now,
+      updatedAt: now,
+      rev: 1,
+      items
+    }
+    this.write(board)
+    return board
+  }
+
+  deleteBoard(actor: CanvasActor, boardId: string): void {
+    requireBoardActor(actor)
+    const board = this.getBoard(boardId)
+    this.requireStore().removeCanvasBoard?.(board)
+    this.emit(boardId, { type: 'deleted' })
+    this.subscribers.delete(boardId)
+  }
+
+  updateBoardSettings(
+    actor: CanvasActor,
+    boardId: string,
+    patch: { agentsMayEditUserItems?: boolean; defaultWorkspace?: CanvasBoard['defaultWorkspace'] }
+  ): CanvasBoard {
+    requireBoardActor(actor)
+    const board = this.getBoard(boardId)
+    return this.writeMeta({
+      ...board,
+      agentsMayEditUserItems: patch.agentsMayEditUserItems ?? board.agentsMayEditUserItems,
+      defaultWorkspace:
+        patch.defaultWorkspace === undefined ? board.defaultWorkspace : patch.defaultWorkspace
+    })
+  }
+
+  apply(
+    actor: CanvasActor,
+    boardId: string,
+    ops: readonly CanvasOp[]
+  ): { rev: number; upserted: CanvasItem[]; removed: string[] } {
+    const board = this.getBoard(boardId)
+    const result = applyCanvasOps(board, ops, actor, {
+      now: this.deps.now(),
+      newItemId: () => this.deps.newId('ci_')
+    })
+    if (result.board !== board) {
+      this.write(result.board)
+      this.emit(boardId, {
+        type: 'changes',
+        rev: result.board.rev,
+        upserted: result.upserted,
+        removed: result.removed,
+        ...(result.board.pins === board.pins ? {} : { meta: boardMeta(result.board) })
+      })
+    }
+    return { rev: result.board.rev, upserted: result.upserted, removed: result.removed }
+  }
+
+  attachRun(
+    actor: CanvasActor,
+    boardId: string,
+    binding: { target: CanvasTarget; runId: string }
+  ): CanvasBoard {
+    requireBoardActor(actor)
+    const board = this.getBoard(boardId)
+    const others = board.runs.filter(
+      (entry) => !(entry.runId === binding.runId && sameTarget(entry.target, binding.target))
+    )
+    return this.writeMeta({
+      ...board,
+      runs: [...others, { ...binding, state: 'bound', source: 'manual' }]
+    })
+  }
+
+  /** Keeps the Run listed as detached, so automatic binding never brings it back. */
+  detachRun(actor: CanvasActor, boardId: string, runId: string): CanvasBoard {
+    requireBoardActor(actor)
+    const board = this.getBoard(boardId)
+    if (!board.runs.some((entry) => entry.runId === runId)) {
+      throw new CanvasError(
+        'invalid_argument',
+        `Run ${runId} is not attached to board ${boardId}.`,
+        {
+          boardId,
+          runId
+        }
+      )
+    }
+    return this.writeMeta({
+      ...board,
+      runs: board.runs.map((entry) =>
+        entry.runId === runId ? { ...entry, state: 'detached' } : entry
+      )
+    })
+  }
+
+  /** A snapshot now, then every change to this board until the returned function is called. */
+  subscribe(boardId: string, emit: BoardEmit): () => void {
+    const board = this.getBoard(boardId)
+    emit({ type: 'snapshot', board })
+    const emitters = this.subscribers.get(boardId) ?? new Set<BoardEmit>()
+    emitters.add(emit)
+    this.subscribers.set(boardId, emitters)
+    return () => {
+      emitters.delete(emit)
+      if (emitters.size === 0 && this.subscribers.get(boardId) === emitters) {
+        this.subscribers.delete(boardId)
+      }
+    }
+  }
+
+  noteRunsChanged(runIds: ReadonlySet<string>): void {
+    for (const runId of runIds) {
+      if (this.consideredRuns.has(runId)) {
+        continue
+      }
+      const run = this.deps.readRun(runId)
+      // A Run seen before its coordinator has a pane (session-first) is reconsidered once it has one.
+      if (!run?.coordinatorPaneKey) {
+        continue
+      }
+      this.consideredRuns.add(runId)
+      for (const board of bindRunToBoards(this.boards(), run)) {
+        this.write(board)
+        this.emitMeta(board)
+      }
+    }
+  }
+
+  private boards(): readonly CanvasBoard[] {
+    return this.deps.store()?.getCanvasBoards?.() ?? []
+  }
+
+  private requireStore(): RuntimeStore {
+    const store = this.deps.store()
+    if (!store?.saveCanvasBoard) {
+      throw new Error('Canvas boards are unavailable on this runtime.')
+    }
+    return store
+  }
+
+  private write(board: CanvasBoard): void {
+    this.requireStore().saveCanvasBoard?.(board)
+  }
+
+  private writeMeta(board: CanvasBoard): CanvasBoard {
+    const next = { ...board, rev: board.rev + 1, updatedAt: this.deps.now() }
+    this.write(next)
+    this.emitMeta(next)
+    return next
+  }
+
+  private emitMeta(board: CanvasBoard): void {
+    this.emit(board.id, {
+      type: 'changes',
+      rev: board.rev,
+      upserted: [],
+      removed: [],
+      meta: boardMeta(board)
+    })
+  }
+
+  private emit(boardId: string, frame: CanvasBoardFrame): void {
+    for (const emit of this.subscribers.get(boardId) ?? []) {
+      try {
+        emit(frame)
+      } catch (error) {
+        // One broken stream must not stop the write or the other streams.
+        console.warn('[canvas] board subscriber failed', error)
+      }
+    }
+  }
+}
+
+function requireBoardActor(actor: CanvasActor): void {
+  if (!canMutateBoard(actor)) {
+    throw new CanvasError(
+      'not_permitted',
+      'Only the user changes boards; agents add items and edit their own.'
+    )
+  }
+}
+
+function boardName(name: string): string {
+  const parsed = CanvasBoardNameSchema.safeParse(name)
+  if (!parsed.success) {
+    throw new CanvasError('invalid_argument', 'A board name is 1 to 200 characters.')
+  }
+  return parsed.data
+}
+
+function boardMeta(board: CanvasBoard): Omit<CanvasBoard, 'items'> {
+  const { items: _items, ...meta } = board
+  return meta
+}
+
+function sameTarget(a: CanvasTarget, b: CanvasTarget): boolean {
+  return a.kind === 'local'
+    ? b.kind === 'local'
+    : b.kind === 'environment' && a.environmentId === b.environmentId
+}
