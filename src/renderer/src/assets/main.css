@@ -58,6 +58,15 @@
 }
 
 @theme inline {
+  --color-canvas-bg: var(--canvas-bg);
+  --color-canvas-grid-dot: var(--canvas-grid-dot);
+  --color-canvas-note-default: var(--canvas-note-default);
+  --color-canvas-note-yellow: var(--canvas-note-yellow);
+  --color-canvas-note-green: var(--canvas-note-green);
+  --color-canvas-note-blue: var(--canvas-note-blue);
+  --color-canvas-note-purple: var(--canvas-note-purple);
+  --color-canvas-note-red: var(--canvas-note-red);
+  --color-canvas-note-gray: var(--canvas-note-gray);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-chat-canvas: var(--chat-canvas);
@@ -413,6 +422,16 @@
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
+  /* Agents Canvas: board, grid and note fills, tinted from app tokens so plugin themes recolour them. */
+  --canvas-bg: color-mix(in oklab, var(--background) 96%, var(--foreground));
+  --canvas-grid-dot: color-mix(in oklab, var(--foreground) 18%, transparent);
+  --canvas-note-default: var(--card);
+  --canvas-note-yellow: color-mix(in oklab, var(--color-yellow-400) 24%, var(--card));
+  --canvas-note-green: color-mix(in oklab, var(--color-green-400) 24%, var(--card));
+  --canvas-note-blue: color-mix(in oklab, var(--color-blue-400) 24%, var(--card));
+  --canvas-note-purple: color-mix(in oklab, var(--color-purple-400) 24%, var(--card));
+  --canvas-note-red: color-mix(in oklab, var(--color-red-400) 24%, var(--card));
+  --canvas-note-gray: color-mix(in oklab, var(--color-neutral-400) 24%, var(--card));
 }
 
 .light {
@@ -565,6 +584,16 @@
   );
   --tab-inactive: var(--tab-bar, var(--card));
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
+  /* Agents Canvas: board, grid and note fills, tinted from app tokens so plugin themes recolour them. */
+  --canvas-bg: color-mix(in oklab, var(--background) 94%, var(--foreground));
+  --canvas-grid-dot: color-mix(in oklab, var(--foreground) 22%, transparent);
+  --canvas-note-default: var(--card);
+  --canvas-note-yellow: color-mix(in oklab, var(--color-yellow-500) 18%, var(--card));
+  --canvas-note-green: color-mix(in oklab, var(--color-green-500) 18%, var(--card));
+  --canvas-note-blue: color-mix(in oklab, var(--color-blue-500) 18%, var(--card));
+  --canvas-note-purple: color-mix(in oklab, var(--color-purple-500) 18%, var(--card));
+  --canvas-note-red: color-mix(in oklab, var(--color-red-500) 18%, var(--card));
+  --canvas-note-gray: color-mix(in oklab, var(--color-neutral-500) 18%, var(--card));
 }
 
 /* Status and diff colors follow the chat scheme without copying the app palette. */

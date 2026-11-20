@@ -142,6 +142,7 @@ export type UiViewHistory =
   | 'skills'
   | 'plugins'
   | 'artifacts'
+  | 'canvas'
   | 'mobile'
 
 export type DiffNotesSendMenuOpenRequest = {
@@ -192,6 +193,7 @@ export type UISliceCore = {
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
+  previousViewBeforeCanvas: Exclude<UiViewHistory, 'canvas'>
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
   taskResumeState: TaskResumeState | undefined
@@ -247,6 +249,8 @@ export type UISliceCore = {
   clearPendingSkillsSharedView: () => void
   openArtifactsPage: () => void
   closeArtifactsPage: () => void
+  openCanvasPage: () => void
+  closeCanvasPage: () => void
   openMobilePage: () => void
   closeMobilePage: () => void
   openPluginsPage: () => void

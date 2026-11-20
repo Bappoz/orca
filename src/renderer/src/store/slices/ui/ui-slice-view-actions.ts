@@ -135,6 +135,19 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
         activeView: state.previousViewBeforeArtifacts,
         worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'artifacts')
       })),
+    openCanvasPage: () => {
+      get().recordViewVisit('canvas')
+      set((state) => ({
+        activeView: 'canvas',
+        previousViewBeforeCanvas:
+          state.activeView === 'canvas' ? state.previousViewBeforeCanvas : state.activeView
+      }))
+    },
+    closeCanvasPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeCanvas,
+        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'canvas')
+      })),
     openMobilePage: () =>
       set((state) => ({
         activeView: 'mobile',

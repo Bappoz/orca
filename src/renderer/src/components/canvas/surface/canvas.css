@@ -1,0 +1,37 @@
+/* Maps React Flow's theme variables to Orca tokens; React Flow ships its own in @layer xyflow.
+   No colour-mode class on the flow: a .dark there would redeclare the built-in tokens and hide a
+   plugin theme painted on <html>. color-scheme follows the app's theme, not the OS. */
+.orca-canvas .react-flow {
+  color-scheme: light;
+}
+
+.dark .orca-canvas .react-flow {
+  color-scheme: dark;
+}
+
+.orca-canvas .react-flow {
+  --xy-background-color: var(--canvas-bg);
+  --xy-background-pattern-dots-color: var(--canvas-grid-dot);
+  --xy-node-background-color: var(--card);
+  --xy-node-color: var(--card-foreground);
+  --xy-node-border: 1px solid var(--border);
+  --xy-edge-stroke: var(--muted-foreground);
+  --xy-edge-stroke-selected: var(--foreground);
+  --xy-selection-background-color: color-mix(in oklab, var(--ring) 12%, transparent);
+  --xy-selection-border: 1px solid var(--ring);
+  --xy-minimap-background-color: var(--popover);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --xy-minimap-node-background-color: var(--muted);
+  --xy-attribution-background-color: transparent;
+  color: var(--foreground);
+}
+
+.orca-canvas .react-flow__attribution a {
+  color: var(--muted-foreground);
+}
+
+.orca-canvas .react-flow__minimap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 0.5rem);
+  overflow: hidden;
+}

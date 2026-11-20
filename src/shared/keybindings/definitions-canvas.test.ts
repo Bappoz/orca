@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { KEYBINDING_DEFINITIONS, LEGACY_TAB_SWITCH_BINDINGS } from './definitions'
+import { KEYBINDING_DEFINITION_CANVAS } from './definitions-canvas'
+import { findKeybindingConflictsForDefinitions } from './formatting'
+import { keybindingMatchesAction } from './matching'
+import { normalizeKeybindingWithOptions } from './normalization'
+
+describe('canvas keybindings', () => {
+  it('accepts a bare character key only with the opt-in flag', () => {
+    expect(normalizeKeybindingWithOptions('V').ok).toBe(false)
+    expect(normalizeKeybindingWithOptions('V', { allowBareCharacterKeybindings: true }).ok).toBe(
+      true
+    )
+    expect(
+      normalizeKeybindingWithOptions('Mod+V', { allowBareCharacterKeybindings: true }).ok
+    ).toBe(true)
+  })
+
+  it('keeps every canvas default valid', () => {
+    for (const definition of KEYBINDING_DEFINITION_CANVAS) {
+      for (const binding of definition.defaultBindings.linux) {
+        const result = normalizeKeybindingWithOptions(binding, {
+          allowBareKeybindings: definition.allowBareKeybindings === true,
+          allowBareCharacterKeybindings: definition.allowBareCharacterKeybindings === true,
+          allowShiftOnlyKeybindings: definition.allowShiftOnlyKeybindings === true
+        })
+        expect(result.ok, `${definition.id}: ${binding}`).toBe(true)
+      }
+    }
+  })
+
+  it.each(['darwin', 'linux', 'win32'] as const)(
+    'has no default conflict on %s, also for profiles that still inherit the legacy tab chords',
+    (platform) => {
+      const relevantActionIds = KEYBINDING_DEFINITION_CANVAS.map((definition) => definition.id)
+      for (const overrides of [undefined, LEGACY_TAB_SWITCH_BINDINGS]) {
+        const conflicts = findKeybindingConflictsForDefinitions(
+          KEYBINDING_DEFINITIONS,
+          platform,
+          overrides,
+          { relevantActionIds, includeMainProcessInterception: true }
+        )
+        expect(conflicts).toEqual([])
+      }
+    }
+  )
+
+  it('matches / from an ABNT2 keyboard, whose slash sits on IntlRo', () => {
+    expect(keybindingMatchesAction('canvas.askAi', { key: '/', code: 'IntlRo' }, 'linux')).toBe(
+      true
+    )
+    expect(keybindingMatchesAction('canvas.askAi', { key: '/', code: 'Slash' }, 'linux')).toBe(true)
+  })
+
+  it.each(['linux', 'darwin'] as const)(
+    'fires Shift+0, Shift+1 and + as typed on %s',
+    (platform) => {
+      const zoomReset = { key: ')', code: 'Digit0', shiftKey: true }
+      const zoomToFit = { key: '!', code: 'Digit1', shiftKey: true }
+      const zoomInPlus = { key: '+', code: 'Equal', shiftKey: true }
+      expect(keybindingMatchesAction('canvas.zoomReset', zoomReset, platform)).toBe(true)
+      expect(keybindingMatchesAction('canvas.zoomToFit', zoomToFit, platform)).toBe(true)
+      expect(keybindingMatchesAction('canvas.zoomIn', zoomInPlus, platform)).toBe(true)
+    }
+  )
+
+  it('selects a tool by its letter', () => {
+    expect(keybindingMatchesAction('canvas.tool.hand', { key: 'h', code: 'KeyH' }, 'linux')).toBe(
+      true
+    )
+    expect(
+      keybindingMatchesAction(
+        'canvas.tool.hand',
+        { key: 'h', code: 'KeyH', ctrlKey: true },
+        'linux'
+      )
+    ).toBe(false)
+  })
+})

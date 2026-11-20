@@ -253,6 +253,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   orchestrationCoordinatorApprovalsEnabled?: boolean
   /** Only toggles the sidebar shortcut; Artifacts stay reachable from Settings. */
   showArtifactsButton?: boolean
+  /** Feature gate for the experimental Canvas view: its sidebar entry is the only way in. Absent means off. */
+  showCanvasButton?: boolean
   /** Only toggles the sidebar shortcut; Skills stay reachable from Settings. */
   showSkillsButton?: boolean
   /** Only toggles the sidebar shortcut; Orca Mobile stays reachable from Settings. */

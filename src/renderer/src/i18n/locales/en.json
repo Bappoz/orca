@@ -27188,7 +27188,26 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "viewCanvas": "Open Canvas",
+      "canvasToolSelect": "Select tool",
+      "canvasToolHand": "Hand tool",
+      "canvasToolNote": "Note tool",
+      "canvasToolText": "Text tool",
+      "canvasToolShape": "Shape tool",
+      "canvasToolPen": "Pen tool",
+      "canvasToolArrow": "Arrow tool",
+      "canvasToolFrame": "Frame tool",
+      "canvasToolComment": "Comment tool",
+      "canvasZoomIn": "Zoom in",
+      "canvasZoomOut": "Zoom out",
+      "canvasZoomReset": "Zoom to 100%",
+      "canvasZoomToFit": "Zoom to fit",
+      "canvasToggleMinimap": "Toggle minimap",
+      "canvasAskAi": "Ask AI",
+      "canvasBoardNew": "New board",
+      "canvasBoardNext": "Next board",
+      "canvasBoardPrevious": "Previous board"
     },
     "group": {
       "global": "Global",
@@ -27202,7 +27221,8 @@
       "45347db2a3": "Tab navigation",
       "aab2837fa5": "Quick commands",
       "3492a954c8": "Terminal panes",
-      "bots": "Bots"
+      "bots": "Bots",
+      "canvas": "Canvas"
     },
     "searchKeyword": {
       "worktreePaletteFormerTitle": "Switch worktree",
@@ -31900,6 +31920,74 @@
       "submenuNote": "Not officially supported. Enabled at your discretion.",
       "turnOff": "Turn off usage",
       "turnOnAction": "Turn on…"
+    }
+  },
+  "canvas": {
+    "page": {
+      "loading": "Loading boards…",
+      "unsupported": "Canvas is not available on this host.",
+      "error": "Could not load boards.",
+      "empty": "No boards yet.",
+      "retry": "Retry"
+    },
+    "settings": {
+      "experimental": {
+        "toggleLabel": "Toggle Agents Canvas",
+        "title": "Agents Canvas",
+        "description": "Adds a Canvas entry to the left sidebar: boards where Runs, agents and notes share one infinite surface.",
+        "keywordCanvas": "canvas",
+        "keywordBoard": "board",
+        "keywordWhiteboard": "whiteboard"
+      }
+    },
+    "sidebar": {
+      "label": "Canvas"
+    },
+    "board": {
+      "menu": "Board options",
+      "rename": "Rename",
+      "duplicate": "Duplicate",
+      "delete": "Delete",
+      "deleteTitle": "Delete “{{name}}”?",
+      "deleteDescription": "Notes, shapes and comments on this board are removed. Agents and terminals keep running.",
+      "switcher": "Boards",
+      "new": "New board",
+      "nameLabel": "Board name",
+      "closeTab": "Close board tab",
+      "untitled": "Untitled board"
+    },
+    "common": {
+      "cancel": "Cancel"
+    },
+    "toast": {
+      "staleRev": "This board changed in the meantime. Check it and try again.",
+      "createFailed": "Could not create the board.",
+      "renameFailed": "Could not rename the board.",
+      "duplicateFailed": "Could not duplicate the board.",
+      "deleteFailed": "Could not delete the board."
+    },
+    "zoom": {
+      "out": "Zoom out",
+      "reset": "Zoom to 100%",
+      "in": "Zoom in"
+    },
+    "minimap": {
+      "toggle": "Toggle minimap"
+    },
+    "tool": {
+      "select": "Select",
+      "hand": "Hand",
+      "agent": "New agent",
+      "terminal": "Terminal",
+      "note": "Note",
+      "text": "Text",
+      "shape": "Shape",
+      "pen": "Pen",
+      "arrow": "Arrow",
+      "frame": "Frame",
+      "comment": "Comment",
+      "askAi": "Ask AI",
+      "soon": "{{label}} (coming soon)"
     }
   }
 }

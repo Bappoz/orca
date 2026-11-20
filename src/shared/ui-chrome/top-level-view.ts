@@ -11,6 +11,7 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   skills: true,
   plugins: true,
   artifacts: true,
+  canvas: true,
   mobile: true
 }
 

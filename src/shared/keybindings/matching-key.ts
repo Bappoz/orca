@@ -96,7 +96,8 @@ export function letterKeyMatches(
 export function digitKeyMatches(
   input: KeybindingInput,
   digit: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  parsed?: ParsedKeybinding
 ): boolean {
   const logicalKey = logicalKeyTokenFromInput(input)
   if (logicalKey && logicalKey.length === 1 && logicalKey >= '0' && logicalKey <= '9') {
@@ -104,8 +105,17 @@ export function digitKeyMatches(
   }
   const macOptionDigit =
     logicalKey === null && shouldUseMacOptionComposedCaptureFallback(input, platform)
+  // Shift alone turns a digit into a symbol that differs by layout (`)` / `=`), so a Shift-only digit binding names the key.
+  const shiftOnlyDigit =
+    parsed !== undefined &&
+    parsed.shift &&
+    !parsed.mod &&
+    !parsed.meta &&
+    !parsed.control &&
+    !parsed.alt
   return (
-    (canFallBackToPhysicalCode(input, platform) || macOptionDigit) && input.code === `Digit${digit}`
+    (canFallBackToPhysicalCode(input, platform) || macOptionDigit || shiftOnlyDigit) &&
+    input.code === `Digit${digit}`
   )
 }
 
@@ -149,7 +159,7 @@ export function keyMatches(
     return letterKeyMatches(input, parsedKey, parsed, platform)
   }
   if (parsedKey.length === 1 && parsedKey >= '0' && parsedKey <= '9') {
-    return digitKeyMatches(input, parsedKey, platform)
+    return digitKeyMatches(input, parsedKey, platform, parsed)
   }
 
   if (parsedKey === 'NumpadAdd' || parsedKey === 'NumpadSubtract') {

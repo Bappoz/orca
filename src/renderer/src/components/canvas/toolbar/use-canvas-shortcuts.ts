@@ -1,0 +1,114 @@
+import { useEffect, type RefObject } from 'react'
+import { useReactFlow } from '@xyflow/react'
+import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import type {
+  KeybindingActionId,
+  KeybindingOverrides
+} from '../../../../../shared/keybindings/types'
+import { useCanvasStore } from '../state/canvas-store'
+import type { CanvasTool } from '../state/canvas-tools'
+import { canvasShortcutAllowed } from './canvas-shortcut-policy'
+
+const TOOL_ACTIONS: readonly (readonly [KeybindingActionId, CanvasTool])[] = [
+  ['canvas.tool.select', 'select'],
+  ['canvas.tool.hand', 'hand'],
+  ['canvas.tool.note', 'note'],
+  ['canvas.tool.text', 'text'],
+  ['canvas.tool.shape', 'shape'],
+  ['canvas.tool.pen', 'pen'],
+  ['canvas.tool.arrow', 'arrow'],
+  ['canvas.tool.frame', 'frame'],
+  ['canvas.tool.comment', 'comment']
+]
+
+// Ask AI stays out until its prompt bar exists, so `/` still reaches whatever has focus.
+const COMMANDS = [
+  'canvas.zoomIn',
+  'canvas.zoomOut',
+  'canvas.zoomReset',
+  'canvas.zoomToFit',
+  'canvas.toggleMinimap',
+  'canvas.board.new',
+  'canvas.board.next',
+  'canvas.board.previous'
+] as const satisfies readonly KeybindingActionId[]
+type CanvasCommand = (typeof COMMANDS)[number]
+type CanvasKeyAction =
+  | { kind: 'tool'; tool: CanvasTool }
+  | { kind: 'command'; command: CanvasCommand }
+
+const REPEATABLE = new Set<CanvasCommand>(['canvas.zoomIn', 'canvas.zoomOut'])
+
+function matchCanvasKey(
+  event: KeyboardEvent,
+  platform: NodeJS.Platform,
+  keybindings: KeybindingOverrides
+): CanvasKeyAction | null {
+  const matches = (id: KeybindingActionId): boolean =>
+    keybindingMatchesAction(id, event, platform, keybindings)
+  const tool = TOOL_ACTIONS.find(([id]) => matches(id))?.[1]
+  if (tool) {
+    return { kind: 'tool', tool }
+  }
+  const command = COMMANDS.find(matches)
+  return command ? { kind: 'command', command } : null
+}
+
+function stepBoard(direction: 1 | -1): void {
+  const { openBoardIds, activeBoardId, openBoard } = useCanvasStore.getState()
+  const index = activeBoardId ? openBoardIds.indexOf(activeBoardId) : -1
+  const next = openBoardIds.at((index + direction) % openBoardIds.length)
+  if (next && next !== activeBoardId) {
+    openBoard(next)
+  }
+}
+
+/** Canvas keys from the app keyboard router; `root` bounds where they count. */
+export function useCanvasShortcuts(root: RefObject<HTMLElement | null>): void {
+  const flow = useReactFlow()
+  const run = useLatestHandler((action: CanvasKeyAction) => {
+    const store = useCanvasStore.getState()
+    if (action.kind === 'tool') {
+      store.setActiveTool(action.tool)
+      return
+    }
+    const commands: Record<CanvasCommand, () => void> = {
+      'canvas.zoomIn': () => void flow.zoomIn(),
+      'canvas.zoomOut': () => void flow.zoomOut(),
+      'canvas.zoomReset': () => void flow.zoomTo(1),
+      'canvas.zoomToFit': () => void flow.fitView(),
+      'canvas.toggleMinimap': store.toggleMinimap,
+      'canvas.board.new': () =>
+        void store.createBoard(translate('canvas.board.untitled', 'Untitled board')),
+      'canvas.board.next': () => stepBoard(1),
+      'canvas.board.previous': () => stepBoard(-1)
+    }
+    commands[action.command]()
+  })
+
+  useEffect(() => {
+    const platform = getShortcutPlatform()
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const node = root.current
+      if (!node || !canvasShortcutAllowed(event, node)) {
+        return
+      }
+      const action = matchCanvasKey(event, platform, useAppStore.getState().keybindings)
+      if (!action) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat || (action.kind === 'command' && REPEATABLE.has(action.command))) {
+        run(action)
+      }
+    }
+    addAppKeyListener('keydown', onKeyDown)
+    return () => removeAppKeyListener('keydown', onKeyDown)
+  }, [root, run])
+}

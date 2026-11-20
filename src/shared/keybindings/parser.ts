@@ -289,3 +289,26 @@ export function isSafeBareKey(parsed: ParsedKeybinding): boolean {
     ].includes(parsed.key)
   )
 }
+
+const BARE_CHARACTER_PUNCTUATION = new Set([
+  'BracketLeft',
+  'BracketRight',
+  'Minus',
+  'Equal',
+  'Plus',
+  'Comma',
+  'Period',
+  'Slash',
+  'Backslash',
+  'Semicolon',
+  'Quote',
+  'Backquote'
+])
+
+/** A key that types a character on its own: a letter, a digit or punctuation, without any modifier. */
+export function isBareCharacterKey(parsed: ParsedKeybinding): boolean {
+  if (parsed.mod || parsed.meta || parsed.control || parsed.alt || parsed.shift) {
+    return false
+  }
+  return /^[A-Z0-9]$/.test(parsed.key) || BARE_CHARACTER_PUNCTUATION.has(parsed.key)
+}

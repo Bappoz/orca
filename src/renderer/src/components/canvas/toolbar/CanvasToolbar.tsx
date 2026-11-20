@@ -1,0 +1,153 @@
+import React from 'react'
+import {
+  ArrowUpRight,
+  Bot,
+  Frame,
+  Hand,
+  MessageSquare,
+  MousePointer2,
+  Pencil,
+  Shapes,
+  SquareTerminal,
+  StickyNote,
+  Type,
+  WandSparkles,
+  type LucideIcon
+} from 'lucide-react'
+import { Panel } from '@xyflow/react'
+import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
+import { useTranslate } from '@/i18n/use-translate'
+import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { useCanvasStore } from '../state/canvas-store'
+import type { CanvasTool } from '../state/canvas-tools'
+
+type ToolbarItem =
+  | { kind: 'tool'; tool: CanvasTool; icon: LucideIcon; actionId: KeybindingActionId }
+  | { kind: 'soon'; id: string; icon: LucideIcon; actionId?: KeybindingActionId }
+  | { kind: 'separator'; id: string }
+
+const ITEMS: readonly ToolbarItem[] = [
+  { kind: 'tool', tool: 'select', icon: MousePointer2, actionId: 'canvas.tool.select' },
+  { kind: 'tool', tool: 'hand', icon: Hand, actionId: 'canvas.tool.hand' },
+  { kind: 'separator', id: 's1' },
+  { kind: 'soon', id: 'agent', icon: Bot },
+  { kind: 'soon', id: 'terminal', icon: SquareTerminal },
+  { kind: 'separator', id: 's2' },
+  { kind: 'tool', tool: 'note', icon: StickyNote, actionId: 'canvas.tool.note' },
+  { kind: 'tool', tool: 'text', icon: Type, actionId: 'canvas.tool.text' },
+  { kind: 'tool', tool: 'shape', icon: Shapes, actionId: 'canvas.tool.shape' },
+  { kind: 'tool', tool: 'pen', icon: Pencil, actionId: 'canvas.tool.pen' },
+  { kind: 'tool', tool: 'arrow', icon: ArrowUpRight, actionId: 'canvas.tool.arrow' },
+  { kind: 'tool', tool: 'frame', icon: Frame, actionId: 'canvas.tool.frame' },
+  { kind: 'separator', id: 's3' },
+  { kind: 'tool', tool: 'comment', icon: MessageSquare, actionId: 'canvas.tool.comment' },
+  { kind: 'separator', id: 's4' },
+  { kind: 'soon', id: 'askAi', icon: WandSparkles, actionId: 'canvas.askAi' }
+]
+
+function useItemLabel(id: string): string {
+  const t = useTranslate()
+  const labels: Record<string, string> = {
+    select: t('canvas.tool.select', 'Select'),
+    hand: t('canvas.tool.hand', 'Hand'),
+    agent: t('canvas.tool.agent', 'New agent'),
+    terminal: t('canvas.tool.terminal', 'Terminal'),
+    note: t('canvas.tool.note', 'Note'),
+    text: t('canvas.tool.text', 'Text'),
+    shape: t('canvas.tool.shape', 'Shape'),
+    pen: t('canvas.tool.pen', 'Pen'),
+    arrow: t('canvas.tool.arrow', 'Arrow'),
+    frame: t('canvas.tool.frame', 'Frame'),
+    comment: t('canvas.tool.comment', 'Comment'),
+    askAi: t('canvas.tool.askAi', 'Ask AI')
+  }
+  return labels[id] ?? id
+}
+
+function ToolbarButton({
+  id,
+  icon: Icon,
+  actionId,
+  active,
+  disabled,
+  onClick
+}: {
+  id: string
+  icon: LucideIcon
+  actionId?: KeybindingActionId
+  active?: boolean
+  disabled?: boolean
+  onClick?: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = useItemLabel(id)
+  const shortcut = useShortcutKeyDetails(actionId ?? 'canvas.tool.select')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* A disabled button gets no pointer events, so the tooltip hangs on a wrapper. */}
+        <span className="inline-flex">
+          <Button
+            size="icon-sm"
+            variant={active ? 'secondary' : 'ghost'}
+            aria-label={label}
+            aria-pressed={active}
+            disabled={disabled}
+            onClick={onClick}
+          >
+            <Icon className="size-4" />
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        <span className="flex items-center gap-2">
+          <span>
+            {disabled ? t('canvas.tool.soon', '{{label}} (coming soon)', { label }) : label}
+          </span>
+          {actionId && shortcut.keys.length > 0 ? (
+            <ShortcutKeyCombo keys={shortcut.keys} size="compact" />
+          ) : null}
+        </span>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+export function CanvasToolbar(): React.JSX.Element {
+  const activeTool = useCanvasStore((s) => s.activeTool)
+  const setActiveTool = useCanvasStore((s) => s.setActiveTool)
+  return (
+    <Panel
+      position="top-center"
+      role="toolbar"
+      className="flex items-center gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-sm"
+    >
+      {ITEMS.map((item) =>
+        item.kind === 'separator' ? (
+          <Separator key={item.id} orientation="vertical" className="mx-0.5 h-5" />
+        ) : item.kind === 'tool' ? (
+          <ToolbarButton
+            key={item.tool}
+            id={item.tool}
+            icon={item.icon}
+            actionId={item.actionId}
+            active={activeTool === item.tool}
+            onClick={() => setActiveTool(item.tool)}
+          />
+        ) : (
+          <ToolbarButton
+            key={item.id}
+            id={item.id}
+            icon={item.icon}
+            actionId={item.actionId}
+            disabled
+          />
+        )
+      )}
+    </Panel>
+  )
+}

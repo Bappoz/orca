@@ -1,0 +1,191 @@
+import { create } from 'zustand'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import type { CanvasBoardFrame, CanvasBoardSummary } from '../../../../../shared/canvas/canvas-ops'
+import * as client from './canvas-board-client'
+import { applyCanvasBoardFrame } from './canvas-board-frames'
+import type { CanvasTool } from './canvas-tools'
+
+export type CanvasViewport = { x: number; y: number; zoom: number }
+export type CanvasPageStatus = 'loading' | 'ready' | 'unsupported' | 'error'
+
+type CanvasState = {
+  status: CanvasPageStatus
+  boards: CanvasBoardSummary[]
+  openBoardIds: string[]
+  activeBoardId: string | null
+  boardsById: Record<string, CanvasBoard>
+  /** Session-only in PR 3; view options persist per profile later. */
+  viewportByBoardId: Record<string, CanvasViewport>
+  activeTool: CanvasTool
+  minimapOpen: boolean
+}
+
+type CanvasActions = {
+  loadBoards: () => Promise<void>
+  openBoard: (boardId: string, options?: { newTab?: boolean }) => void
+  closeBoard: (boardId: string) => void
+  createBoard: (name: string) => Promise<void>
+  renameBoard: (boardId: string, name: string) => Promise<void>
+  duplicateBoard: (boardId: string) => Promise<void>
+  deleteBoard: (boardId: string) => Promise<void>
+  applyFrame: (boardId: string, frame: CanvasBoardFrame) => void
+  setViewport: (boardId: string, viewport: CanvasViewport) => void
+  setActiveTool: (tool: CanvasTool) => void
+  toggleMinimap: () => void
+}
+
+const initialState: CanvasState = {
+  status: 'loading',
+  boards: [],
+  openBoardIds: [],
+  activeBoardId: null,
+  boardsById: {},
+  viewportByBoardId: {},
+  activeTool: 'select',
+  minimapOpen: false
+}
+
+function errorCode(error: unknown): string | null {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : null
+}
+
+function reportFailure(error: unknown, failedMessage: string): void {
+  if (errorCode(error) === 'stale_rev') {
+    toast.error(
+      translate(
+        'canvas.toast.staleRev',
+        'This board changed in the meantime. Check it and try again.'
+      )
+    )
+    return
+  }
+  toast.error(failedMessage, { description: error instanceof Error ? error.message : undefined })
+}
+
+export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) => {
+  const refreshList = async (): Promise<void> => {
+    try {
+      set({ boards: await client.listBoards() })
+    } catch {
+      // The list is a convenience; the open board keeps streaming.
+    }
+  }
+  const storeBoard = (board: CanvasBoard): void =>
+    set((state) => {
+      const current = state.boardsById[board.id]
+      return current && current.rev >= board.rev
+        ? state
+        : { boardsById: { ...state.boardsById, [board.id]: board } }
+    })
+  const forgetBoard = (boardId: string): void => {
+    get().closeBoard(boardId)
+    set((state) => {
+      const { [boardId]: _gone, ...boardsById } = state.boardsById
+      return { boardsById, boards: state.boards.filter((board) => board.id !== boardId) }
+    })
+  }
+
+  return {
+    ...initialState,
+    loadBoards: async () => {
+      try {
+        const boards = await client.listBoards()
+        set({ boards, status: 'ready' })
+        if (!get().activeBoardId && boards[0]) {
+          get().openBoard(boards[0].id)
+        }
+      } catch (error) {
+        set({ status: errorCode(error) === 'method_not_found' ? 'unsupported' : 'error' })
+      }
+    },
+    openBoard: (boardId, options) =>
+      set((state) => {
+        if (state.openBoardIds.includes(boardId)) {
+          return { activeBoardId: boardId }
+        }
+        const activeIndex = state.activeBoardId
+          ? state.openBoardIds.indexOf(state.activeBoardId)
+          : -1
+        const openBoardIds =
+          options?.newTab || activeIndex < 0
+            ? [...state.openBoardIds, boardId]
+            : state.openBoardIds.map((id, index) => (index === activeIndex ? boardId : id))
+        return { openBoardIds, activeBoardId: boardId }
+      }),
+    closeBoard: (boardId) =>
+      set((state) => {
+        const index = state.openBoardIds.indexOf(boardId)
+        if (index === -1) {
+          return state
+        }
+        const openBoardIds = state.openBoardIds.filter((id) => id !== boardId)
+        const activeBoardId =
+          state.activeBoardId === boardId
+            ? (openBoardIds[index] ?? openBoardIds[index - 1] ?? null)
+            : state.activeBoardId
+        return { openBoardIds, activeBoardId }
+      }),
+    createBoard: async (name) => {
+      try {
+        const board = await client.createBoard(name)
+        storeBoard(board)
+        get().openBoard(board.id, { newTab: true })
+        await refreshList()
+      } catch (error) {
+        reportFailure(error, translate('canvas.toast.createFailed', 'Could not create the board.'))
+      }
+    },
+    renameBoard: async (boardId, name) => {
+      const board = get().boardsById[boardId]
+      if (!board) {
+        return
+      }
+      try {
+        storeBoard(await client.renameBoard(boardId, name, board.rev))
+        await refreshList()
+      } catch (error) {
+        reportFailure(error, translate('canvas.toast.renameFailed', 'Could not rename the board.'))
+      }
+    },
+    duplicateBoard: async (boardId) => {
+      try {
+        const copy = await client.duplicateBoard(boardId)
+        storeBoard(copy)
+        get().openBoard(copy.id, { newTab: true })
+        await refreshList()
+      } catch (error) {
+        reportFailure(
+          error,
+          translate('canvas.toast.duplicateFailed', 'Could not duplicate the board.')
+        )
+      }
+    },
+    deleteBoard: async (boardId) => {
+      try {
+        await client.deleteBoard(boardId)
+        forgetBoard(boardId)
+      } catch (error) {
+        reportFailure(error, translate('canvas.toast.deleteFailed', 'Could not delete the board.'))
+      }
+    },
+    applyFrame: (boardId, frame) => {
+      if (frame.type === 'deleted') {
+        forgetBoard(boardId)
+        return
+      }
+      const current = get().boardsById[boardId] ?? null
+      const next = applyCanvasBoardFrame(current, frame)
+      if (next && next !== current) {
+        set((state) => ({ boardsById: { ...state.boardsById, [boardId]: next } }))
+      }
+    },
+    setViewport: (boardId, viewport) =>
+      set((state) => ({ viewportByBoardId: { ...state.viewportByBoardId, [boardId]: viewport } })),
+    setActiveTool: (tool) => set({ activeTool: tool }),
+    toggleMinimap: () => set((state) => ({ minimapOpen: !state.minimapOpen }))
+  }
+})

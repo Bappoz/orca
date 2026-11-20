@@ -12,6 +12,7 @@ export type KeybindingScope =
   | 'chat'
   | 'settings'
   | 'botItem'
+  | 'canvas'
 
 export type KeybindingContext = 'app' | 'terminal' | 'browser'
 
@@ -134,6 +135,25 @@ export type KeybindingActionId =
   | 'botItem.back'
   | 'botItem.previous'
   | 'botItem.next'
+  | 'view.canvas'
+  | 'canvas.tool.select'
+  | 'canvas.tool.hand'
+  | 'canvas.tool.note'
+  | 'canvas.tool.text'
+  | 'canvas.tool.shape'
+  | 'canvas.tool.pen'
+  | 'canvas.tool.arrow'
+  | 'canvas.tool.frame'
+  | 'canvas.tool.comment'
+  | 'canvas.zoomIn'
+  | 'canvas.zoomOut'
+  | 'canvas.zoomReset'
+  | 'canvas.zoomToFit'
+  | 'canvas.toggleMinimap'
+  | 'canvas.askAi'
+  | 'canvas.board.new'
+  | 'canvas.board.next'
+  | 'canvas.board.previous'
   | PluginKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>
@@ -186,6 +206,8 @@ export type KeybindingDefinition = {
   // The chat prompt mirrors the terminal, so it yields even the default chords.
   runsInChatPrompt?: boolean
   allowBareKeybindings?: boolean
+  /** Letters, digits and punctuation with no modifier; only for surfaces that refuse keys while text has focus. */
+  allowBareCharacterKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
   conflictGroup?: string
   conflictGroups?: readonly KeybindingScope[]
@@ -222,6 +244,7 @@ export type ParsedKeybinding = {
 
 export type NormalizeKeybindingOptions = {
   allowBareKeybindings?: boolean
+  allowBareCharacterKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
 }
 

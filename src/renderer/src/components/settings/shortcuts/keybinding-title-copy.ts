@@ -149,6 +149,27 @@ const STATIC_TITLE_COPY = {
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
   'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),
+  'view.canvas': () => translate('keybindings.title.viewCanvas', 'Open Canvas'),
+  'canvas.tool.select': () => translate('keybindings.title.canvasToolSelect', 'Select tool'),
+  'canvas.tool.hand': () => translate('keybindings.title.canvasToolHand', 'Hand tool'),
+  'canvas.tool.note': () => translate('keybindings.title.canvasToolNote', 'Note tool'),
+  'canvas.tool.text': () => translate('keybindings.title.canvasToolText', 'Text tool'),
+  'canvas.tool.shape': () => translate('keybindings.title.canvasToolShape', 'Shape tool'),
+  'canvas.tool.pen': () => translate('keybindings.title.canvasToolPen', 'Pen tool'),
+  'canvas.tool.arrow': () => translate('keybindings.title.canvasToolArrow', 'Arrow tool'),
+  'canvas.tool.frame': () => translate('keybindings.title.canvasToolFrame', 'Frame tool'),
+  'canvas.tool.comment': () => translate('keybindings.title.canvasToolComment', 'Comment tool'),
+  'canvas.zoomIn': () => translate('keybindings.title.canvasZoomIn', 'Zoom in'),
+  'canvas.zoomOut': () => translate('keybindings.title.canvasZoomOut', 'Zoom out'),
+  'canvas.zoomReset': () => translate('keybindings.title.canvasZoomReset', 'Zoom to 100%'),
+  'canvas.zoomToFit': () => translate('keybindings.title.canvasZoomToFit', 'Zoom to fit'),
+  'canvas.toggleMinimap': () =>
+    translate('keybindings.title.canvasToggleMinimap', 'Toggle minimap'),
+  'canvas.askAi': () => translate('keybindings.title.canvasAskAi', 'Ask AI'),
+  'canvas.board.new': () => translate('keybindings.title.canvasBoardNew', 'New board'),
+  'canvas.board.next': () => translate('keybindings.title.canvasBoardNext', 'Next board'),
+  'canvas.board.previous': () =>
+    translate('keybindings.title.canvasBoardPrevious', 'Previous board'),
   'terminal.toggleNativeChat': () =>
     translate('keybindings.title.terminalToggleNativeChat', 'Switch between Chat UI and terminal'),
   'sidebar.childWorkspaces.toggle': () =>
@@ -180,6 +201,7 @@ const GROUP_COPY = {
   'Terminal Panes': () => translate('keybindings.group.3492a954c8', 'Terminal panes'),
   Chat: () => translate('keybindings.group.chat', 'Chat'),
   Bots: () => translate('keybindings.group.bots', 'Bots'),
+  Canvas: () => translate('keybindings.group.canvas', 'Canvas'),
   Agents: () => translate('keybindings.group.agents', 'Agents')
 } satisfies Record<string, () => string>
 

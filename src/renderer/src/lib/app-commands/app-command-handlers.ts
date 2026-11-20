@@ -24,6 +24,7 @@ import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
+import { createOpenCanvasShortcut } from './open-canvas-shortcut'
 import type {
   KeybindingActionId,
   KeybindingContext,
@@ -271,6 +272,7 @@ export function createAppCommandHandlers(
         return claim('view.tasks', () => store.openTaskPage())
       }
     ],
+    ['view.canvas', createOpenCanvasShortcut(activeView, claim)],
     [
       'view.plugins',
       createPluginsSettingsShortcutHandler(input?.target, () =>
