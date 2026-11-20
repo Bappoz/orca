@@ -119,6 +119,12 @@ export function resetMessages(this: OrchestrationDb): void {
     DELETE FROM structured_pointer_operations;
     DELETE FROM worker_dock_delegations;
   `)
+  // messages has no DELETE notice trigger (it would defeat SQLite's truncate), so tell graph readers here.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the id column.
+  const runs = this.db.prepare('SELECT id FROM runs').all() as { id: string }[]
+  for (const { id } of runs) {
+    this.runGraphChanges.note(id)
+  }
 }
 
 export type OrchestrationResetMethods = {

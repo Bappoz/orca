@@ -34,6 +34,34 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     return this.agentOrchestrationSnapshot.since(sinceRevision)
   }
 
+  private unwatchRunGraphDb: (() => void) | undefined
+  // Not a field initializer: a base constructor can bind the database before this class's fields run.
+  declare private runGraphListenersSlot: Set<(runIds: ReadonlySet<string>) => void> | undefined
+  private get runGraphListeners(): Set<(runIds: ReadonlySet<string>) => void> {
+    return (this.runGraphListenersSlot ??= new Set())
+  }
+
+  /** Follows whichever database is bound, so a stream opened before a reset keeps hearing changes. */
+  protected bindRunGraphChanges(db: OrchestrationDb): void {
+    this.unwatchRunGraphDb?.()
+    // The database already batches per tick; forwarding as-is keeps one hop.
+    this.unwatchRunGraphDb = db.runGraphChanges.subscribe((runIds) => {
+      for (const listener of this.runGraphListeners) {
+        try {
+          listener(runIds)
+        } catch (error) {
+          console.warn('[orchestration] run graph stream failed', error)
+        }
+      }
+    })
+  }
+
+  /** Wakes with the Runs whose graph changed, once per tick. */
+  watchOrchestrationRunGraph(listener: (runIds: ReadonlySet<string>) => void): () => void {
+    this.runGraphListeners.add(listener)
+    return () => this.runGraphListeners.delete(listener)
+  }
+
   protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {
     // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
     db.workerStatusListener = (dispatchId, change) => {

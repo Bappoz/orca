@@ -38,3 +38,13 @@ export const RunShowParams = lazyZodSchema(() =>
     cursor: z.string().min(1).optional()
   })
 )
+
+/** A Run's task and dispatch graph for views that draw it; same read access as run-show. */
+export const RunGraphParams = lazyZodSchema(() => z.object({ id: requiredString('Missing --id') }))
+
+export const RunGraphSubscribeParams = RunGraphParams
+
+/** Ends one run-graph stream on a shared socket, by the request id that opened it. */
+export const RunGraphUnsubscribeParams = lazyZodSchema(() =>
+  z.object({ subscriptionId: z.string().min(1) })
+)

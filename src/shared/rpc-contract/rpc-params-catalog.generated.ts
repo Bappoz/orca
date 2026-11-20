@@ -759,6 +759,8 @@ import { RequestShowParams } from './orchestration/orchestration-runs-mutation-r
 import {
   RunCreateParams,
   RunCurrentParams,
+  RunGraphParams,
+  RunGraphUnsubscribeParams,
   RunListParams,
   RunShowParams,
   RunUseParams
@@ -2068,6 +2070,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.run': RunParams,
   'orchestration.runCreate': RunCreateParams,
   'orchestration.runCurrent': RunCurrentParams,
+  'orchestration.runGraph': RunGraphParams,
+  'orchestration.runGraphSubscribe': RunGraphParams,
+  'orchestration.runGraphUnsubscribe': RunGraphUnsubscribeParams,
   'orchestration.runList': RunListParams,
   'orchestration.runShow': RunShowParams,
   'orchestration.runStop': RunStopParams,

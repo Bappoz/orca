@@ -21,6 +21,7 @@ import { migrate } from './schema/migrate'
 import { backfillStructuredWorkerOrcaSessionIds } from './schema/structured-worker-orca-session-backfill'
 import { reconcileSettledWorkerDispatches } from './worker-dispatch/worker-dispatch-settlement'
 import { installWorkerStatusNotice, type DispatchRowChange } from './worker-status-notice'
+import { installRunGraphNotice, RunGraphChanges } from './runs/run-graph-notice'
 import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
@@ -34,6 +35,8 @@ import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
+  /** Runs whose tasks, dispatches or mail changed, once per tick; views that draw a Run reread on it. */
+  readonly runGraphChanges = new RunGraphChanges()
   db: Database.Database
   // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 5m of write idleness.
   private readonly idleShrink = new SqliteIdleShrinkTimer(5 * 60_000)
@@ -209,6 +212,7 @@ class OrchestrationDbCore {
         this.noteWorkerChanged(dispatchId)
       }
     })
+    installRunGraphNotice(this.db, (runId) => this.runGraphChanges.note(runId))
     hardenOrchestrationDatabaseFiles(dbPath)
     this.idleShrink.schedule(this.getShrinkableDb)
   }
@@ -276,6 +280,7 @@ class OrchestrationDbCore {
   close(): void {
     this.closed = true
     this.idleShrink.clear()
+    this.runGraphChanges.close()
     for (const listener of this.closeListeners) {
       listener()
     }

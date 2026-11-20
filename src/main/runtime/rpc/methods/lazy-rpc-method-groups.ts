@@ -103,6 +103,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () => (await import('./orchestration/orchestration')).ORCHESTRATION_METHODS,
     {
       streamingNames: [
+        'orchestration.runGraphSubscribe',
         'orchestration.workerApprovalsSubscribe',
         'orchestration.workerDockSubscribe'
       ]
