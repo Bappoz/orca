@@ -62,4 +62,27 @@ describe('useCanvasBoardSubscription', () => {
     await act(() => vi.advanceTimersByTimeAsync(30_000))
     expect(subscriptions.length).toBe(3)
   })
+
+  it('keeps backing off while streams drop right after their snapshot', async () => {
+    await mount()
+    for (const index of [0, 1]) {
+      subscriptions[index].onEvent({ type: 'snapshot', board: makeBoard() })
+      subscriptions[index].onClose()
+      await act(() => vi.advanceTimersByTimeAsync(1_000))
+    }
+    expect(subscriptions.length).toBe(2)
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(subscriptions.length).toBe(3)
+  })
+
+  it('starts over at the base delay once a connection stayed up for 30 s', async () => {
+    await mount()
+    subscriptions[0].onClose()
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    subscriptions[1].onEvent({ type: 'snapshot', board: makeBoard() })
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    subscriptions[1].onClose()
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(subscriptions.length).toBe(3)
+  })
 })

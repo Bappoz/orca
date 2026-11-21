@@ -26,7 +26,10 @@ export async function subscribeRuntimeRpc(
     handlers.onEvent(response.result, response._meta.runtimeId)
   }
   if (target.kind === 'local') {
-    return window.api.runtime.subscribe({ method, params }, onResponse)
+    return window.api.runtime.subscribe({ method, params }, onResponse, {
+      onError: handlers.onError,
+      onClose: handlers.onClose
+    })
   }
   return subscribeRuntimeEnvironment(
     {

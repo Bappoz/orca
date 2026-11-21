@@ -5,6 +5,8 @@ import { useCanvasStore } from './canvas-store'
 import { retryDelayMs } from './stream-backoff'
 
 const LOCAL = { kind: 'local' } as const
+// A stream that dropped right after its snapshot is still failing; only a long-lived one is healthy.
+const STABLE_CONNECTION_MS = 30_000
 
 function isBoardFrame(value: unknown): value is CanvasBoardFrame {
   return typeof value === 'object' && value !== null && 'type' in value
@@ -36,6 +38,7 @@ export function useCanvasBoardSubscription(boardId: string | null): void {
     let alive = true
     let unsubscribe: (() => void) | null = null
     let retry: ReturnType<typeof setTimeout> | null = null
+    let connectedAt: number | null = null
     const close = (): void => {
       alive = false
       unsubscribe?.()
@@ -52,6 +55,9 @@ export function useCanvasBoardSubscription(boardId: string | null): void {
         return
       }
       close()
+      if (connectedAt !== null && Date.now() - connectedAt >= STABLE_CONNECTION_MS) {
+        failures.current = 0
+      }
       const delay = retryDelayMs(failures.current)
       failures.current += 1
       retry = setTimeout(() => setGeneration((value) => value + 1), delay)
@@ -68,7 +74,7 @@ export function useCanvasBoardSubscription(boardId: string | null): void {
             return
           }
           if (result.type === 'snapshot') {
-            failures.current = 0
+            connectedAt = Date.now()
           }
           if (result.type === 'end') {
             resubscribe()

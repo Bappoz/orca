@@ -14,10 +14,12 @@ export function createWebRuntimeApi(): NonNullable<Partial<PreloadApi>['runtime'
     syncWindowGraph: async (_graph: RuntimeSyncWindowGraph) => getRemoteRuntimeStatus(),
     getStatus: () => getRemoteRuntimeStatus(),
     call: ({ method, params }) => callRuntimeEnvelope(method, params),
-    subscribe: async ({ method, params }, callback) => {
+    subscribe: async ({ method, params }, callback, handlers) => {
       const environment = requireActiveEnvironment()
       const subscription = await getClientForEnvironment(environment).subscribe(method, params, {
-        onResponse: callback
+        onResponse: callback,
+        onError: handlers?.onError,
+        onClose: handlers?.onClose
       })
       if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
         subscription.unsubscribe()
