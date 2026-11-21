@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CANVAS_MAX_TEXT_CHARS } from './canvas-model'
-import { normalizePersistedCanvasBoards } from './canvas-normalize'
+import { mergeCanvasBoardForSave, normalizePersistedCanvasBoards } from './canvas-normalize'
 
 const item = {
   id: 'ci_1',
@@ -61,5 +61,81 @@ describe('normalizePersistedCanvasBoards', () => {
     ])
     expect(boards[0].runs).toEqual([bound])
     expect(dropped).toBe(1)
+  })
+})
+
+describe('mergeCanvasBoardForSave', () => {
+  const bound = { target: { kind: 'local' }, runId: 'run_1', state: 'bound', source: 'auto' }
+  const read = (raw: unknown) => normalizePersistedCanvasBoards([raw]).boards[0]
+
+  it('keeps unknown fields of run bindings and of an item author through a rename', () => {
+    const raw = {
+      ...board,
+      runs: [{ ...bound, tag: 't', target: { kind: 'local', zone: 'z' } }],
+      items: [{ ...item, author: { kind: 'user', avatar: 'a' } }]
+    }
+    const saved = mergeCanvasBoardForSave(raw, { ...read(raw), name: 'Renamed', rev: 2 })
+    expect(saved).toEqual({ ...raw, name: 'Renamed', rev: 2 })
+  })
+
+  it('keeps unknown fields nested in pane refs, comment threads and the default workspace', () => {
+    const pane = {
+      ...item,
+      id: 'ci_pane',
+      kind: 'pane',
+      pane: {
+        target: { kind: 'local', zone: 'z' },
+        worktreeId: 'w',
+        tabId: 't',
+        paneKey: 'k',
+        badge: 1
+      },
+      endedAt: null
+    }
+    const comment = {
+      ...item,
+      id: 'ci_comment',
+      kind: 'comment',
+      resolved: false,
+      thread: [{ id: 'e1', author: { kind: 'cli', via: 'v' }, body: 'b', createdAt: 1, mood: 'x' }]
+    }
+    const raw = {
+      ...board,
+      defaultWorkspace: { target: { kind: 'local' }, worktreeId: 'w', pinned: true },
+      pins: { ci_1: { x: 1, y: 2, snap: true } },
+      items: [pane, comment]
+    }
+    const next = read(raw)
+    const edited = {
+      ...next,
+      items: next.items.map((entry) => (entry.kind === 'pane' ? { ...entry, endedAt: 5 } : entry))
+    }
+    expect(mergeCanvasBoardForSave(raw, edited)).toEqual({
+      ...raw,
+      items: [{ ...pane, endedAt: 5 }, comment]
+    })
+  })
+
+  it('drops extensions of a nested object whose variant the edit replaced', () => {
+    const raw = { ...board, items: [{ ...item, author: { kind: 'user', avatar: 'a' } }] }
+    const next = read(raw)
+    const agent = { kind: 'agent', id: 'a1', label: null } as const
+    const saved = mergeCanvasBoardForSave(raw, {
+      ...next,
+      items: [{ ...next.items[0], author: agent }]
+    })
+    expect(saved).toEqual({ ...raw, items: [{ ...item, author: agent }] })
+  })
+
+  it.each([
+    ['note first', true],
+    ['unknown item first', false]
+  ])('keeps both occurrences of a duplicated item id (%s)', (_label, noteFirst) => {
+    const note = { ...item, glow: true }
+    const ink = { id: item.id, kind: 'ink', points: [[0, 0]], rev: 1 }
+    const raw = { ...board, items: noteFirst ? [note, ink] : [ink, note] }
+    const saved = mergeCanvasBoardForSave(raw, { ...read(raw), name: 'Renamed', rev: 2 })
+    // Readable items stay first; what this build rejected follows, whatever the raw order was.
+    expect(saved).toEqual({ ...raw, items: [note, ink], name: 'Renamed', rev: 2 })
   })
 })

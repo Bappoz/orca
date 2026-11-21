@@ -154,3 +154,19 @@ it('writes back boards and items a newer build saved, untouched, when it saves a
   ])
   expect(open().getCanvasBoards()).toEqual([{ ...board, name: 'Renamed', rev: 2 }])
 })
+
+it('deletes every entry that reads as the board id, so a duplicate does not come back', () => {
+  const other = { ...board, id: 'cb_2' }
+  const newer = { ...board, schemaVersion: 2 }
+  const { open, saved } = profile({
+    canvasBoards: [board, other, { ...board, name: 'Twin' }, newer]
+  })
+  const store = open()
+  expect(store.getCanvasBoards()).toEqual([board, other])
+
+  expect(store.removeCanvasBoard(board)).toBe(true)
+  store.flushOrThrow()
+
+  expect(saved().canvasBoards).toEqual([other, newer])
+  expect(open().getCanvasBoards()).toEqual([other])
+})

@@ -1,5 +1,6 @@
 import type { CanvasBoard } from '../../../../shared/canvas/canvas-model'
 import {
+  isReadableCanvasBoardEntry,
   mergeCanvasBoardForSave,
   normalizePersistedCanvasBoards,
   readableCanvasBoardIndex
@@ -57,14 +58,18 @@ export class CanvasPersistence {
     scheduleSave(scheduling, CANVAS_SAVE_DOMAINS)
   }
 
+  /**
+   * Removes every entry this build reads as the board: reads show only the first of several
+   * entries with one id, so removing just that one would bring the next back.
+   */
   removeCanvasBoard(board: Pick<CanvasBoard, 'id'>): boolean {
     const { runtime, scheduling } = this[canvasPersistenceContext]
     const entries = runtime.state.canvasBoards ?? []
-    const index = readableCanvasBoardIndex(entries, board.id)
-    if (index === -1) {
+    const kept = entries.filter((entry) => !isReadableCanvasBoardEntry(entry, board.id))
+    if (kept.length === entries.length) {
       return false
     }
-    runtime.state.canvasBoards = entries.filter((_, i) => i !== index)
+    runtime.state.canvasBoards = kept
     scheduleSave(scheduling, CANVAS_SAVE_DOMAINS)
     return true
   }
