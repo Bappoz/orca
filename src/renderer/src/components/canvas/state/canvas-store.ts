@@ -24,6 +24,8 @@ type CanvasState = {
 
 type CanvasActions = {
   loadBoards: () => Promise<void>
+  /** Re-reads the board list; a response older than the latest request is dropped. */
+  refreshBoards: () => Promise<void>
   openBoard: (boardId: string, options?: { newTab?: boolean }) => void
   closeBoard: (boardId: string) => void
   createBoard: (name: string) => Promise<void>
@@ -53,7 +55,7 @@ function errorCode(error: unknown): string | null {
     : null
 }
 
-function reportFailure(error: unknown, failedMessage: string): void {
+export function reportCanvasFailure(error: unknown, failedMessage: string): void {
   if (errorCode(error) === 'stale_rev') {
     toast.error(
       translate(
@@ -67,9 +69,14 @@ function reportFailure(error: unknown, failedMessage: string): void {
 }
 
 export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) => {
+  let listRequest = 0
   const refreshList = async (): Promise<void> => {
+    const request = ++listRequest
     try {
-      set({ boards: await client.listBoards() })
+      const boards = await client.listBoards()
+      if (request === listRequest) {
+        set({ boards })
+      }
     } catch {
       // The list is a convenience; the open board keeps streaming.
     }
@@ -81,6 +88,22 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
         ? state
         : { boardsById: { ...state.boardsById, [board.id]: board } }
     })
+  /** Retries once when only other fields moved the rev; another writer's rename wins and is shown. */
+  const renameAtLatestRev = async (seen: CanvasBoard, name: string): Promise<CanvasBoard> => {
+    try {
+      return await client.renameBoard(seen.id, name, seen.rev)
+    } catch (error) {
+      if (errorCode(error) !== 'stale_rev') {
+        throw error
+      }
+      const fresh = await client.getBoard(seen.id)
+      if (fresh.name !== seen.name) {
+        storeBoard(fresh)
+        throw error
+      }
+      return client.renameBoard(seen.id, name, fresh.rev)
+    }
+  }
   const forgetBoard = (boardId: string): void => {
     get().closeBoard(boardId)
     set((state) => {
@@ -102,6 +125,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
         set({ status: errorCode(error) === 'method_not_found' ? 'unsupported' : 'error' })
       }
     },
+    refreshBoards: refreshList,
     openBoard: (boardId, options) =>
       set((state) => {
         if (state.openBoardIds.includes(boardId)) {
@@ -136,19 +160,23 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
         get().openBoard(board.id, { newTab: true })
         await refreshList()
       } catch (error) {
-        reportFailure(error, translate('canvas.toast.createFailed', 'Could not create the board.'))
+        reportCanvasFailure(
+          error,
+          translate('canvas.toast.createFailed', 'Could not create the board.')
+        )
       }
     },
     renameBoard: async (boardId, name) => {
-      const board = get().boardsById[boardId]
-      if (!board) {
-        return
-      }
       try {
-        storeBoard(await client.renameBoard(boardId, name, board.rev))
+        // A tab that is not streaming may hold an old rev, or no snapshot yet: read it then.
+        const seen = get().boardsById[boardId] ?? (await client.getBoard(boardId))
+        storeBoard(await renameAtLatestRev(seen, name))
         await refreshList()
       } catch (error) {
-        reportFailure(error, translate('canvas.toast.renameFailed', 'Could not rename the board.'))
+        reportCanvasFailure(
+          error,
+          translate('canvas.toast.renameFailed', 'Could not rename the board.')
+        )
       }
     },
     duplicateBoard: async (boardId) => {
@@ -158,7 +186,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
         get().openBoard(copy.id, { newTab: true })
         await refreshList()
       } catch (error) {
-        reportFailure(
+        reportCanvasFailure(
           error,
           translate('canvas.toast.duplicateFailed', 'Could not duplicate the board.')
         )
@@ -169,7 +197,10 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
         await client.deleteBoard(boardId)
         forgetBoard(boardId)
       } catch (error) {
-        reportFailure(error, translate('canvas.toast.deleteFailed', 'Could not delete the board.'))
+        reportCanvasFailure(
+          error,
+          translate('canvas.toast.deleteFailed', 'Could not delete the board.')
+        )
       }
     },
     applyFrame: (boardId, frame) => {

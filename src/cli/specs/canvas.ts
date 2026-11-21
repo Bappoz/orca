@@ -20,6 +20,13 @@ export const CANVAS_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: BOARD
   },
   {
+    path: ['canvas', 'focus'],
+    summary: 'Show a board, or one node on it, in the Orca windows running Canvas',
+    usage: `orca canvas focus [--node <id>] [--board <id>] [--json]. ${BOARD_HINT}`,
+    allowedFlags: [...BOARD, 'node'],
+    examples: ['orca canvas focus --node "local:<runId>:<taskId>"']
+  },
+  {
     path: ['canvas', 'note', 'add'],
     summary: 'Add a markdown sticky note',
     usage:

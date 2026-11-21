@@ -1,6 +1,10 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
-import type { CanvasBoardSummary } from '../../../../../shared/canvas/canvas-ops'
+import type {
+  CanvasApplyResult,
+  CanvasBoardSummary,
+  CanvasOp
+} from '../../../../../shared/canvas/canvas-ops'
 
 // D1: boards live in the runtime serving this window.
 const LOCAL = { kind: 'local' } as const
@@ -38,4 +42,8 @@ export async function duplicateBoard(boardId: string): Promise<CanvasBoard> {
 
 export async function deleteBoard(boardId: string): Promise<void> {
   await callRuntimeRpc(LOCAL, 'canvas.boardDelete', { boardId })
+}
+
+export async function applyOps(boardId: string, ops: CanvasOp[]): Promise<CanvasApplyResult> {
+  return callRuntimeRpc<CanvasApplyResult>(LOCAL, 'canvas.apply', { boardId, ops })
 }

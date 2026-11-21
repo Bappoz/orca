@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../runtime/client'
 import { CANVAS_HANDLERS } from './canvas-handlers'
+import { HANDLER_GROUPS } from '../dispatch/handler-group-manifest'
 
 const NOTE = {
   id: 'ci_1',
@@ -112,4 +113,54 @@ describe('orca canvas handlers', () => {
       ])
     ).rejects.toThrow(/--x/)
   })
+
+  it('focus calls canvas.focus with the resolved board and node', async () => {
+    vi.stubEnv('ORCA_CANVAS_BOARD_ID', 'cb_env')
+    const { client, calls } = focusHost(1)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await CANVAS_HANDLERS['canvas focus']!({
+      client,
+      cwd: '/tmp',
+      flags: new Map([['node', 'tc:c']]),
+      json: true
+    })
+    expect(calls).toEqual([
+      { method: 'canvas.focus', params: { boardId: 'cb_env', nodeId: 'tc:c' } }
+    ])
+  })
+
+  it('focus says how to turn Canvas on when no window listens', async () => {
+    const { client } = focusHost(0)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await CANVAS_HANDLERS['canvas focus']!({
+      client,
+      cwd: '/tmp',
+      flags: new Map([['board', 'cb_1']]),
+      json: false
+    })
+    expect(String(log.mock.calls[0]?.[0])).toContain('Settings → Experimental')
+  })
 })
+
+describe('canvas dispatch manifest', () => {
+  // A handler missing from the eager keys answers "Unknown command" although its spec and help exist.
+  it('routes every canvas handler', () => {
+    const keys = HANDLER_GROUPS.find((group) => group.name === 'canvas')?.keys ?? []
+    expect([...keys].sort()).toEqual(Object.keys(CANVAS_HANDLERS).sort())
+  })
+})
+
+function focusHost(delivered: number) {
+  const calls: { method: string; params: unknown }[] = []
+  const client = new RuntimeClient('/tmp/orca-canvas-cli-test', 60_000, null, null)
+  vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: unknown) => {
+    calls.push({ method, params })
+    return {
+      id: 'request-1',
+      ok: true as const,
+      result: { delivered },
+      _meta: { runtimeId: 'runtime-1' }
+    }
+  })
+  return { client, calls }
+}

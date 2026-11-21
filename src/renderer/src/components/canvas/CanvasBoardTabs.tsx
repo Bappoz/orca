@@ -23,8 +23,10 @@ function BoardSwitcher({ onCreate }: { onCreate: () => void }): React.JSX.Elemen
   const t = useTranslate()
   const boards = useCanvasStore((s) => s.boards)
   const openBoard = useCanvasStore((s) => s.openBoard)
+  const refreshBoards = useCanvasStore((s) => s.refreshBoards)
   return (
-    <DropdownMenu>
+    // Boards an agent created through the CLI show up when the switcher opens.
+    <DropdownMenu onOpenChange={(open) => open && void refreshBoards()}>
       <DropdownMenuTrigger asChild>
         <Button size="sm" variant="ghost">
           {t('canvas.board.switcher', 'Boards')}

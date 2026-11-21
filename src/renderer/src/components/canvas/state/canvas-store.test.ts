@@ -91,8 +91,10 @@ describe('canvas store', () => {
     const store = useCanvasStore.getState()
     store.applyFrame('b1', { type: 'snapshot', board: makeBoard({ name: 'Old' }) })
     client.renameBoard.mockRejectedValue(rpcError('stale_rev'))
+    client.getBoard.mockResolvedValue(makeBoard({ name: 'Theirs', rev: 7 }))
     await store.renameBoard('b1', 'New')
-    expect(useCanvasStore.getState().boardsById.b1.name).toBe('Old')
+    expect(client.renameBoard).toHaveBeenCalledTimes(1)
+    expect(useCanvasStore.getState().boardsById.b1.name).toBe('Theirs')
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('changed'))
   })
 
@@ -110,5 +112,41 @@ describe('canvas store', () => {
     await useCanvasStore.getState().createBoard('Fresh')
     expect(useCanvasStore.getState().activeBoardId).toBe('n1')
     expect(useCanvasStore.getState().openBoardIds).toContain('n1')
+  })
+
+  it('renames a board that has no snapshot yet by reading it first', async () => {
+    client.getBoard.mockResolvedValue(makeBoard({ name: 'Old', rev: 3 }))
+    client.renameBoard.mockResolvedValue(makeBoard({ name: 'New', rev: 4 }))
+    await useCanvasStore.getState().renameBoard('b1', 'New')
+    expect(client.renameBoard).toHaveBeenCalledWith('b1', 'New', 3)
+    expect(useCanvasStore.getState().boardsById.b1.name).toBe('New')
+  })
+
+  it('retries a rename once with the fresh rev when only other fields changed', async () => {
+    const store = useCanvasStore.getState()
+    store.applyFrame('b1', { type: 'snapshot', board: makeBoard({ name: 'Old', rev: 3 }) })
+    client.renameBoard
+      .mockRejectedValueOnce(rpcError('stale_rev'))
+      .mockResolvedValueOnce(makeBoard({ name: 'New', rev: 6 }))
+    client.getBoard.mockResolvedValue(makeBoard({ name: 'Old', rev: 5 }))
+    await store.renameBoard('b1', 'New')
+    expect(client.renameBoard).toHaveBeenLastCalledWith('b1', 'New', 5)
+    expect(useCanvasStore.getState().boardsById.b1.name).toBe('New')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('drops a board list response older than the latest request', async () => {
+    let resolveFirst: (boards: ReturnType<typeof summary>[]) => void = () => {}
+    let resolveSecond: (boards: ReturnType<typeof summary>[]) => void = () => {}
+    client.listBoards
+      .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (resolveSecond = resolve)))
+    const first = useCanvasStore.getState().refreshBoards()
+    const second = useCanvasStore.getState().refreshBoards()
+    resolveSecond([summary('new')])
+    await second
+    resolveFirst([summary('old')])
+    await first
+    expect(useCanvasStore.getState().boards.map((board) => board.id)).toEqual(['new'])
   })
 })

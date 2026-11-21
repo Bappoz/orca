@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import type { CanvasBoardFrame } from '../../../../../shared/canvas/canvas-ops'
 import { useCanvasStore } from './canvas-store'
+import { retryDelayMs } from './stream-backoff'
 
 const LOCAL = { kind: 'local' } as const
-const RETRY_BASE_MS = 1_000
-const RETRY_MAX_MS = 30_000
 
 function isBoardFrame(value: unknown): value is CanvasBoardFrame {
   return typeof value === 'object' && value !== null && 'type' in value
@@ -53,7 +52,7 @@ export function useCanvasBoardSubscription(boardId: string | null): void {
         return
       }
       close()
-      const delay = Math.min(RETRY_BASE_MS * 2 ** failures.current, RETRY_MAX_MS)
+      const delay = retryDelayMs(failures.current)
       failures.current += 1
       retry = setTimeout(() => setGeneration((value) => value + 1), delay)
     }

@@ -31928,7 +31928,9 @@
       "unsupported": "Canvas is not available on this host.",
       "error": "Could not load boards.",
       "empty": "No boards yet.",
-      "retry": "Retry"
+      "retry": "Retry",
+      "noneOpen": "No board open.",
+      "openBoard": "Open {{name}}"
     },
     "settings": {
       "experimental": {
@@ -31988,6 +31990,42 @@
       "comment": "Comment",
       "askAi": "Ask AI",
       "soon": "{{label}} (coming soon)"
+    },
+    "live": {
+      "pulse": {
+        "dispatch": "Dispatch",
+        "workerDone": "Done",
+        "question": "Question",
+        "escalation": "Escalation",
+        "handoff": "Handoff"
+      },
+      "noStatus": "No status yet",
+      "question": "Waiting for an answer",
+      "loading": "Loading Run…",
+      "reconnecting": "Reconnecting…",
+      "unsupported": "Run graph is not available on this host.",
+      "missing": "This Run no longer exists on this host.",
+      "relayoutFailed": "Could not re-layout the Run.",
+      "expand": "Expand Run",
+      "collapse": "Collapse Run",
+      "counts": "{{working}} working · {{waiting}} waiting · {{done}} done · {{failed}} failed",
+      "relayout": "Re-layout Run",
+      "task": {
+        "pending": "Pending",
+        "ready": "Ready",
+        "dispatched": "In progress",
+        "blocked": "Blocked",
+        "completed": "Done",
+        "failed": "Failed"
+      },
+      "moveFailed": "Could not move that card.",
+      "removeFailed": "Could not remove that card.",
+      "endedNow": "Ended",
+      "ended": "Ended {{time}}",
+      "remove": "Remove"
+    },
+    "focus": {
+      "notFound": "That item is not on this board."
     }
   }
 }

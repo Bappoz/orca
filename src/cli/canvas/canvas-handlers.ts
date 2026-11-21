@@ -11,7 +11,12 @@ import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-re
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { parseCanvasAnchor, resolveCanvasBoardId } from './canvas-board-resolution'
-import { formatCanvasBoard, formatCanvasBoards, formatCanvasWrite } from './canvas-format'
+import {
+  formatCanvasBoard,
+  formatCanvasBoards,
+  formatCanvasFocus,
+  formatCanvasWrite
+} from './canvas-format'
 
 type WriteResult = { rev: number; upserted: CanvasItem[]; removed: string[] }
 
@@ -158,6 +163,15 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
     const boardId = localBoard(ctx)
     const response = await ctx.client.call<{ board: CanvasBoard }>('canvas.boardGet', { boardId })
     printResult(response, ctx.json, formatCanvasBoard)
+  },
+  'canvas focus': async (ctx) => {
+    const boardId = localBoard(ctx)
+    const nodeId = stringFlag(ctx, 'node') ?? null
+    const response = await ctx.client.call<{ delivered: number }>('canvas.focus', {
+      boardId,
+      ...(nodeId ? { nodeId } : {})
+    })
+    printResult(response, ctx.json, formatCanvasFocus(nodeId))
   },
   'canvas note add': (ctx) =>
     apply(ctx, [

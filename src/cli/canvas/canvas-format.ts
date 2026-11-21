@@ -8,6 +8,13 @@ import type { CanvasBoardSummary } from '../../shared/canvas/canvas-ops'
 
 const TEXT_PREVIEW_CHARS = 80
 
+export function formatCanvasFocus(nodeId: string | null) {
+  return ({ delivered }: { delivered: number }): string =>
+    delivered === 0
+      ? 'No Orca window is showing Canvas. Turn it on in Settings → Experimental.'
+      : `Focused ${nodeId ?? 'the board'} in ${delivered} window${delivered === 1 ? '' : 's'}.`
+}
+
 export function formatCanvasBoards({ boards }: { boards: CanvasBoardSummary[] }): string {
   if (boards.length === 0) {
     return 'No boards. Create one from the Canvas view.'

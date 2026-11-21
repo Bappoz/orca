@@ -5,7 +5,8 @@ import type { SharedControlLogicalSubscription } from './remote-runtime-shared-c
 describe('getCleanupRequest', () => {
   it.each([
     ['orchestration.runGraphSubscribe', 'orchestration.runGraphUnsubscribe'],
-    ['canvas.subscribe', 'canvas.unsubscribe']
+    ['canvas.subscribe', 'canvas.unsubscribe'],
+    ['canvas.focusSubscribe', 'canvas.unsubscribe']
   ])('ends a %s stream on the server by its request id', (method, cleanup) => {
     const subscription = {
       requestId: 'req_1',

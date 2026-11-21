@@ -1,0 +1,41 @@
+/* Message pulses on live-layer edges: one pass along the edge, then fade. Nothing moves under
+   reduced motion; the label is dropped too because it would appear and vanish without context. */
+.orca-canvas [data-canvas-pulse] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .orca-canvas [data-canvas-pulse] {
+    display: inline;
+    animation: canvas-pulse-fade 1200ms ease-out forwards;
+  }
+  .orca-canvas [data-canvas-pulse] path {
+    stroke: var(--foreground);
+    stroke-width: 2;
+    stroke-dasharray: 12 400;
+    animation: canvas-pulse-travel 1200ms linear forwards;
+  }
+  .orca-canvas [data-canvas-pulse] text {
+    fill: var(--muted-foreground);
+    font-size: 10px;
+  }
+}
+
+@keyframes canvas-pulse-travel {
+  from {
+    stroke-dashoffset: 412;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes canvas-pulse-fade {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

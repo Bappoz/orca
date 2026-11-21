@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+import type { Node } from '@xyflow/react'
+import { dragStopOps, relayoutRunOps } from './live-drag-ops'
+import type { LiveNodeData } from './live-node-types'
+
+function node(id: string, position: { x: number; y: number }, data: LiveNodeData): Node {
+  return { id, position, data }
+}
+const agent = (
+  overrides: Partial<Extract<LiveNodeData, { kind: 'agent' }>> = {}
+): LiveNodeData => ({
+  kind: 'agent',
+  paneKey: 'tw:9',
+  runKey: null,
+  itemId: null,
+  itemRev: null,
+  ended: false,
+  endedAt: null,
+  fallbackTitle: 'tw:9',
+  anchorsFrame: false,
+  ...overrides
+})
+const task: LiveNodeData = {
+  kind: 'task',
+  runKey: 'run:local:r1',
+  taskId: 't1',
+  title: 'T',
+  status: 'pending',
+  assigneePaneKey: null
+}
+const p = { x: 1, y: 1 }
+const relative = (n: Node) => n.position
+
+describe('dragStopOps', () => {
+  it('moves a free pane item with its rev', () => {
+    const free = node('tw:9', { x: 10.4, y: 20.6 }, agent({ itemId: 'ci_1', itemRev: 4 }))
+    expect(dragStopOps([free], relative)).toEqual([
+      { op: 'update', id: 'ci_1', expectedRev: 4, patch: { x: 10, y: 21 } }
+    ])
+  })
+
+  it('pins a derived node, including a pane item inside a Run frame', () => {
+    expect(dragStopOps([node('local:r1:t1', { x: 1, y: 2 }, task)], relative)).toEqual([
+      { op: 'pin', nodeId: 'local:r1:t1', position: { x: 1, y: 2 } }
+    ])
+    const inFrame = node(
+      'tw:9',
+      { x: 3, y: 4 },
+      agent({ itemId: 'ci_1', itemRev: 4, runKey: 'run:local:r1' })
+    )
+    expect(dragStopOps([inFrame], relative)).toEqual([
+      { op: 'pin', nodeId: 'tw:9', position: { x: 3, y: 4 } }
+    ])
+  })
+
+  it('moves the item of the coordinator that anchors its frame, in board coordinates', () => {
+    const coordinator = node(
+      'tc:c',
+      { x: 24, y: 68 },
+      agent({
+        paneKey: 'tc:c',
+        itemId: 'ci_c',
+        itemRev: 7,
+        runKey: 'run:local:r1',
+        anchorsFrame: true
+      })
+    )
+    expect(dragStopOps([coordinator], () => ({ x: 524.4, y: 368 }))).toEqual([
+      { op: 'update', id: 'ci_c', expectedRev: 7, patch: { x: 524, y: 368 } }
+    ])
+  })
+
+  it('persists every node of a multi-node drag in one batch', () => {
+    const second = node('local:r1:t2', { x: 5, y: 6 }, { ...task, taskId: 't2' })
+    expect(dragStopOps([node('local:r1:t1', { x: 1, y: 2 }, task), second], relative)).toEqual([
+      { op: 'pin', nodeId: 'local:r1:t1', position: { x: 1, y: 2 } },
+      { op: 'pin', nodeId: 'local:r1:t2', position: { x: 5, y: 6 } }
+    ])
+  })
+})
+
+describe('relayoutRunOps', () => {
+  it("clears only that Run's pins", () => {
+    expect(
+      relayoutRunOps({ pins: { 'run:local:r1': p, 'local:r1:t1': p, 'local:r2:t9': p } }, [
+        'run:local:r1',
+        'local:r1:t1',
+        'tc:c'
+      ])
+    ).toEqual([
+      { op: 'pin', nodeId: 'run:local:r1', position: null },
+      { op: 'pin', nodeId: 'local:r1:t1', position: null }
+    ])
+  })
+
+  it('sends nothing when the Run has no pins', () => {
+    expect(relayoutRunOps({ pins: {} }, ['run:local:r1'])).toEqual([])
+  })
+})

@@ -58,10 +58,17 @@ Orca places a new item to the right of the others.
 | Resolve / reopen       | `ORCA canvas comment resolve --id <ci_id> [--reopen] --json`                                             |
 | Change an item         | `ORCA canvas item update --id <ci_id> --rev <n> [--text --label --title --color --x --y --w --h] --json` |
 | Delete an item         | `ORCA canvas item delete --id <ci_id> --rev <n> --json`                                                  |
+| Show it to the user    | `ORCA canvas focus [--node <id>] --json`                                                                 |
 
 Colors: `default`, `yellow`, `green`, `blue`, `purple`, `red`, `gray`. `--text` on `item update`
 edits the item's main text: a note's markdown, a text label, a shape's or arrow's label, a frame's
 title. Comments change only by reply.
+
+`canvas focus` opens the board in the Orca windows that show Canvas and zooms to `--node` (an
+agent's pane key or its terminal item `ci_…`, a Run frame `run:local:<runId>`, or a Run task
+`local:<runId>:<taskId>`), or fits the whole board. Notes, shapes and other items cannot be focused
+yet.
+`delivered: 0` means no window is showing Canvas; tell the user instead of retrying.
 
 ## Errors and what to do
 

@@ -13,6 +13,7 @@ import type {
   CanvasOp
 } from '../../../shared/canvas/canvas-ops'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { CanvasFocusHub } from './canvas-focus-hub'
 import { applyCanvasOps } from './canvas-board-ops'
 import { CanvasError } from './canvas-error'
 import { canMutateBoard } from './canvas-permission'
@@ -30,6 +31,7 @@ type BoardEmit = (frame: CanvasBoardFrame) => void
 /** Boards of this runtime's profile: reads, writes, per-board change streams and Run binding. */
 export class CanvasService {
   private readonly subscribers = new Map<string, Set<BoardEmit>>()
+  readonly focus = new CanvasFocusHub()
   // Each Run is considered for binding once per process, not on every message it sends.
   private readonly consideredRuns = new Set<string>()
 

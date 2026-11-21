@@ -15,9 +15,30 @@ import { useCanvasShortcuts } from '../toolbar/use-canvas-shortcuts'
 import { useCanvasStore } from '../state/canvas-store'
 import { CanvasZoomControls } from './CanvasZoomControls'
 import { CANVAS_ZOOM, panModeForTool } from './canvas-zoom'
+import { useLiveLayer } from '../live/use-live-layer'
+import { useEndedPanes, useLocalRunPaneKeys } from '../live/use-ended-panes'
+import { useApplyCanvasFocus } from '../focus/use-apply-canvas-focus'
+import { LIVE_EDGE_TYPES, LIVE_NODE_TYPES } from '../live/live-flow-types'
+import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 
 const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 1 }
-const NO_NODES: never[] = []
+const EMPTY_BOARD_ITEMS: CanvasBoard['items'] = []
+
+function emptyBoard(boardId: string): CanvasBoard {
+  return {
+    schemaVersion: 1,
+    id: boardId,
+    name: '',
+    createdAt: 0,
+    updatedAt: 0,
+    rev: 1,
+    defaultWorkspace: null,
+    agentsMayEditUserItems: false,
+    pins: {},
+    runs: [],
+    items: EMPTY_BOARD_ITEMS
+  }
+}
 
 function CanvasShortcuts({ root }: { root: React.RefObject<HTMLElement | null> }): null {
   useCanvasShortcuts(root)
@@ -37,15 +58,40 @@ function BoardFlow({
   const tool = useCanvasStore((s) => s.activeTool)
   const minimapOpen = useCanvasStore((s) => s.minimapOpen)
   const setViewport = useCanvasStore((s) => s.setViewport)
+  const board = useCanvasStore((s) => s.boardsById[boardId])
   // Read once per mount: React Flow owns the live viewport, the store only remembers it.
   const [defaultViewport] = React.useState(
     () => useCanvasStore.getState().viewportByBoardId[boardId] ?? DEFAULT_VIEWPORT
   )
   const { panOnDrag, selectionOnDrag } = panModeForTool(tool)
+  const shown = React.useMemo(() => board ?? emptyBoard(boardId), [board, boardId])
+  const live = useLiveLayer(shown, useEndedPanes(shown, useLocalRunPaneKeys(shown.runs)))
+  const nodeIdFor = React.useMemo(() => {
+    const map = new Map<string, string>()
+    for (const node of live.nodes) {
+      map.set(node.id, node.id)
+      if (node.data.kind === 'agent' && node.data.itemId) {
+        map.set(node.data.itemId, node.id)
+      }
+    }
+    return map
+  }, [live.nodes])
+  useApplyCanvasFocus(boardId, nodeIdFor)
   return (
     <ReactFlow
-      nodes={NO_NODES}
-      edges={NO_NODES}
+      nodes={live.nodes}
+      edges={live.edges}
+      nodeTypes={LIVE_NODE_TYPES}
+      edgeTypes={LIVE_EDGE_TYPES}
+      onNodesChange={live.onNodesChange}
+      onNodeDragStop={live.onNodeDragStop}
+      onSelectionDragStop={live.onSelectionDragStop}
+      // Deleting from the board arrives with the whiteboard tools (PR 5); until then a key must not
+      // drop live cards from the local view only.
+      deleteKeyCode={null}
+      nodesDraggable={tool === 'select'}
+      nodesConnectable={false}
+      onlyRenderVisibleElements
       defaultViewport={defaultViewport}
       minZoom={CANVAS_ZOOM.min}
       maxZoom={CANVAS_ZOOM.max}

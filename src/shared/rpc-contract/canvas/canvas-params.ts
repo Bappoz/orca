@@ -64,3 +64,8 @@ export const CanvasSubscribeParams = lazyZodSchema(() => z.object({ boardId }))
 export const CanvasUnsubscribeParams = lazyZodSchema(() =>
   z.object({ subscriptionId: z.string().min(1) })
 )
+
+export const CanvasFocusParams = lazyZodSchema(() =>
+  z.object({ boardId, nodeId: z.string().min(1).optional() })
+)
+export const CanvasFocusSubscribeParams = lazyZodSchema(() => z.object({}).optional())

@@ -1,0 +1,54 @@
+import type { Node } from '@xyflow/react'
+import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
+import type { LiveNodeData } from './live-node-types'
+
+type Point = { x: number; y: number }
+
+function isLiveNodeData(data: unknown): data is LiveNodeData {
+  return typeof data === 'object' && data !== null && 'kind' in data
+}
+
+/** React Flow hands drag handlers untyped nodes; every node on this surface carries live data. */
+function liveData(node: Node): LiveNodeData | null {
+  return isLiveNodeData(node.data) ? node.data : null
+}
+
+/** Ops for every node of a finished drag, sent as one batch. A free pane item moves its own item,
+ *  and so does the coordinator whose item anchors its Run frame (in board coordinates, so the frame
+ *  follows); everything else (frames, tasks, Run agents) is a pin relative to its parent. */
+export function dragStopOps(nodes: readonly Node[], absolute: (node: Node) => Point): CanvasOp[] {
+  return nodes.map((node): CanvasOp => {
+    const data = liveData(node)
+    const round = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) })
+    if (data?.kind === 'agent' && data.itemId && data.itemRev) {
+      if (data.runKey === null) {
+        return {
+          op: 'update',
+          id: data.itemId,
+          expectedRev: data.itemRev,
+          patch: round(node.position)
+        }
+      }
+      if (data.anchorsFrame) {
+        return {
+          op: 'update',
+          id: data.itemId,
+          expectedRev: data.itemRev,
+          patch: round(absolute(node))
+        }
+      }
+    }
+    return { op: 'pin', nodeId: node.id, position: round(node.position) }
+  })
+}
+
+/** "Re-layout Run": drop the pins of the Run's frame and children so the layout places them again. */
+export function relayoutRunOps(
+  board: Pick<CanvasBoard, 'pins'>,
+  nodeIdsOfRun: readonly string[]
+): CanvasOp[] {
+  return nodeIdsOfRun
+    .filter((id) => id in board.pins)
+    .map((nodeId) => ({ op: 'pin', nodeId, position: null }))
+}

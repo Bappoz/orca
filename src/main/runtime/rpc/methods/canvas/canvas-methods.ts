@@ -1,7 +1,7 @@
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { resolveCanvasActor } from '../../../canvas/canvas-actor'
 import { streamUntilClosed } from '../orchestration/stream-until-closed'
-import type { CanvasBoardFrame } from '../../../../../shared/canvas/canvas-ops'
+import type { CanvasBoardFrame, CanvasFocusFrame } from '../../../../../shared/canvas/canvas-ops'
 import {
   CanvasApplyParams,
   CanvasBoardCreateParams,
@@ -11,6 +11,8 @@ import {
   CanvasBoardListParams,
   CanvasBoardRenameParams,
   CanvasBoardSettingsParams,
+  CanvasFocusParams,
+  CanvasFocusSubscribeParams,
   CanvasRunAttachParams,
   CanvasRunDetachParams,
   CanvasSubscribeParams,
@@ -122,6 +124,34 @@ export const CANVAS_METHODS = [
         context,
         () => send({ type: 'end' }),
         () => context.runtime.getCanvasService().subscribe(boardId, send)
+      )
+    }
+  }),
+  defineMethod({
+    name: 'canvas.focus',
+    permission: 'workspace',
+    params: CanvasFocusParams,
+    handler: ({ boardId, nodeId }, context) => {
+      const canvas = context.runtime.getCanvasService()
+      // A missing board refuses before any window moves.
+      canvas.getBoard(boardId)
+      return { delivered: canvas.focus.request({ boardId, nodeId: nodeId ?? null }) }
+    }
+  }),
+  defineStreamingMethod({
+    name: 'canvas.focusSubscribe',
+    permission: 'workspace',
+    params: CanvasFocusSubscribeParams,
+    handler: (_params, context, emit) => {
+      const send = (frame: CanvasFocusFrame) => emit(frame)
+      return streamUntilClosed(
+        'canvas-focus',
+        context,
+        () => send({ type: 'end' }),
+        () =>
+          context.runtime
+            .getCanvasService()
+            .focus.subscribe((request) => send({ type: 'focus', request }))
       )
     }
   }),

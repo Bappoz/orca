@@ -1,0 +1,75 @@
+import React from 'react'
+import { Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { formatAgentToolPreviewLine } from '../../../../../../shared/agent-status/presentation/agent-tool-preview'
+import { applyOps } from '../../state/canvas-board-client'
+import { reportCanvasFailure, useCanvasStore } from '../../state/canvas-store'
+import type { AgentCardData } from '../live-node-types'
+import { useMinuteClock } from '../use-minute-clock'
+
+type LastSeen = Pick<
+  AgentStatusEntry,
+  'agentType' | 'terminalTitle' | 'toolName' | 'toolInput' | 'lastAssistantMessage'
+>
+
+// Session memory only: a pane's status row disappears with its terminal, and the board does not
+// persist status. After a restart an ended card shows its title and time alone.
+const lastSeenStatus = new Map<string, Partial<LastSeen>>()
+
+export function rememberLastSeenStatus(paneKey: string, entry: Partial<LastSeen>): void {
+  const { agentType, terminalTitle, toolName, toolInput, lastAssistantMessage } = entry
+  lastSeenStatus.set(paneKey, {
+    agentType,
+    terminalTitle,
+    toolName,
+    toolInput,
+    lastAssistantMessage
+  })
+}
+
+export function EndedAgentCard({ data }: { data: AgentCardData }): React.JSX.Element {
+  const t = useTranslate()
+  const seen = lastSeenStatus.get(data.paneKey)
+  const now = useMinuteClock()
+  const statusLine = seen ? formatAgentToolPreviewLine(seen, false) : ''
+  const remove = (): void => {
+    const boardId = useCanvasStore.getState().activeBoardId
+    if (!boardId || !data.itemId || !data.itemRev) {
+      return
+    }
+    applyOps(boardId, [{ op: 'delete', id: data.itemId, expectedRev: data.itemRev }]).catch(
+      (error: unknown) =>
+        reportCanvasFailure(error, t('canvas.live.removeFailed', 'Could not remove that card.'))
+    )
+  }
+  return (
+    <div className="flex h-full flex-col gap-1.5 overflow-hidden rounded-lg border border-dashed border-border bg-card/60 p-3 text-xs text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-medium text-card-foreground">
+          {seen?.terminalTitle ?? data.fallbackTitle}
+        </span>
+        {seen?.agentType ? <span className="shrink-0 text-2xs">{seen.agentType}</span> : null}
+      </div>
+      {statusLine ? <p className="truncate font-mono text-2xs">{statusLine}</p> : null}
+      {seen?.lastAssistantMessage ? (
+        <p className="line-clamp-2">{seen.lastAssistantMessage}</p>
+      ) : null}
+      <div className="mt-auto flex items-center justify-between gap-2">
+        <span className="text-2xs">
+          {data.endedAt === null
+            ? t('canvas.live.endedNow', 'Ended')
+            : t('canvas.live.ended', 'Ended {{time}}', {
+                time: formatUiRelativeTime(data.endedAt - now)
+              })}
+        </span>
+        <Button size="xs" variant="ghost" onClick={remove}>
+          <Trash2 />
+          {t('canvas.live.remove', 'Remove')}
+        </Button>
+      </div>
+    </div>
+  )
+}

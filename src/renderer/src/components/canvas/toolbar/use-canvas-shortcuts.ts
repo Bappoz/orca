@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -71,6 +71,7 @@ function stepBoard(direction: 1 | -1): void {
 /** Canvas keys from the app keyboard router; `root` bounds where they count. */
 export function useCanvasShortcuts(root: RefObject<HTMLElement | null>): void {
   const flow = useReactFlow()
+  const t = useTranslate()
   const run = useLatestHandler((action: CanvasKeyAction) => {
     const store = useCanvasStore.getState()
     if (action.kind === 'tool') {
@@ -84,7 +85,7 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>): void {
       'canvas.zoomToFit': () => void flow.fitView(),
       'canvas.toggleMinimap': store.toggleMinimap,
       'canvas.board.new': () =>
-        void store.createBoard(translate('canvas.board.untitled', 'Untitled board')),
+        void store.createBoard(t('canvas.board.untitled', 'Untitled board')),
       'canvas.board.next': () => stepBoard(1),
       'canvas.board.previous': () => stepBoard(-1)
     }

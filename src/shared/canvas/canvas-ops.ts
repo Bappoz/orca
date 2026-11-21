@@ -127,6 +127,10 @@ export const CANVAS_WRITE_METHOD_NAMES = [
   'canvas.runDetach'
 ] as const
 
+/** A request to show a board, or one node on it, in every window running Canvas (`orca canvas focus`). */
+export type CanvasFocusRequest = { boardId: string; nodeId: string | null; seq: number }
+export type CanvasFocusFrame = { type: 'focus'; request: CanvasFocusRequest } | { type: 'end' }
+
 /** One row of `canvas.boardList`. */
 export type CanvasBoardSummary = {
   id: string
