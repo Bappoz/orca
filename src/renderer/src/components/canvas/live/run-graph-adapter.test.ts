@@ -180,14 +180,14 @@ describe('buildLiveLayer', () => {
     expect(edges.map((e) => e.id).sort()).toEqual(
       [
         'dep:local:r1:a->local:r1:b',
-        'dispatch:d1',
-        'dispatch:d2',
+        `dispatch:${R1}:d1`,
+        `dispatch:${R1}:d2`,
         'assign:local:r1:a->tw:1',
         'assign:local:r1:b->tw:2'
       ].sort()
     )
-    expect(byId(edges, 'dispatch:d1')).toMatchObject({ source: 'tc:c', target: 'tw:1' })
-    expect(byId(edges, 'dispatch:d2')).toMatchObject({ source: 'tw:1', target: 'tw:2' })
+    expect(byId(edges, `dispatch:${R1}:d1`)).toMatchObject({ source: 'tc:c', target: 'tw:1' })
+    expect(byId(edges, `dispatch:${R1}:d2`)).toMatchObject({ source: 'tw:1', target: 'tw:2' })
   })
 
   it('puts a pulse on the edge between the two panes, or on a transient message edge', () => {
@@ -199,7 +199,7 @@ describe('buildLiveLayer', () => {
       at: NOW
     } as const
     const onEdge = buildLiveLayer(input({ runs: { [R1]: live(g1, [pulse]) } }), NOW)
-    expect(byId(onEdge.edges, 'dispatch:d1').data).toEqual({
+    expect(byId(onEdge.edges, `dispatch:${R1}:d1`).data).toEqual({
       pulse: { id: 'm5', label: 'worker_done' }
     })
     const g = graph({
@@ -269,6 +269,61 @@ describe('buildLiveLayer', () => {
     expect(byId(nodes, 'tw:1').data).toMatchObject({ anchorsFrame: false })
   })
 
+  it('keeps a remote pane item and a local Run agent with the same pane key as two nodes', () => {
+    const remote = paneItem('tw:1', { x: 900, y: 0 }, { kind: 'environment', environmentId: 'e1' })
+    const { nodes } = buildLiveLayer(input({ items: [remote], runs: { [R1]: live(g1) } }), NOW)
+    const ids = nodes.map((n) => n.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(byId(nodes, 'tw:1').parentId).toBe(R1)
+    expect(byId(nodes, 'tw:1').data).toMatchObject({ itemId: null, target: { kind: 'local' } })
+    const free = byId(nodes, 'env:e1|tw:1')
+    expect(free.parentId).toBeUndefined()
+    expect(free.position).toEqual({ x: 900, y: 0 })
+    expect(free.data).toMatchObject({
+      itemId: 'ci_tw:1',
+      paneKey: 'tw:1',
+      target: { kind: 'environment', environmentId: 'e1' }
+    })
+  })
+
+  it('gives the same Run on two hosts its own agent nodes, pins and edges', () => {
+    const remoteRun = 'run:env:e1:r1'
+    const { nodes, edges } = buildLiveLayer(
+      input({
+        pins: { 'tw:1': { x: 5, y: 7 } },
+        runs: { [R1]: live(g1), [remoteRun]: live(g1) },
+        bindings: [
+          binding('r1'),
+          {
+            target: { kind: 'environment', environmentId: 'e1' },
+            runId: 'r1',
+            state: 'bound',
+            source: 'manual'
+          }
+        ]
+      }),
+      NOW
+    )
+    const ids = nodes.map((n) => n.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(byId(nodes, 'env:e1|tw:1').parentId).toBe(remoteRun)
+    expect(byId(nodes, 'env:e1|tc:c').parentId).toBe(remoteRun)
+    // a pin belongs to one host's node only
+    expect(byId(nodes, 'tw:1').position).toEqual({ x: 5, y: 7 })
+    expect(byId(nodes, 'env:e1|tw:1').position).not.toEqual({ x: 5, y: 7 })
+    const remoteEdges = edges.filter(
+      (e) => e.source.startsWith('env:e1') || e.target.startsWith('env:e1')
+    )
+    expect(remoteEdges.map((e) => [e.type, e.source, e.target])).toEqual(
+      expect.arrayContaining([
+        ['canvasDispatch', 'env:e1|tc:c', 'env:e1|tw:1'],
+        ['canvasAssign', 'env:e1:r1:t1', 'env:e1|tw:1']
+      ])
+    )
+    const edgeIds = edges.map((e) => e.id)
+    expect(new Set(edgeIds).size).toBe(edgeIds.length)
+  })
+
   it('never merges a remote pane item with a local Run agent of the same leaf', () => {
     const remote = paneItem(
       'tr:leaf-x',
@@ -285,7 +340,10 @@ describe('buildLiveLayer', () => {
       anchorsFrame: false,
       ended: false
     })
-    expect(byId(nodes, 'tr:leaf-x').parentId).toBeUndefined()
-    expect(byId(nodes, 'tr:leaf-x').data).toMatchObject({ itemId: 'ci_tr:leaf-x', ended: true })
+    expect(byId(nodes, 'env:e1|tr:leaf-x').parentId).toBeUndefined()
+    expect(byId(nodes, 'env:e1|tr:leaf-x').data).toMatchObject({
+      itemId: 'ci_tr:leaf-x',
+      ended: true
+    })
   })
 })

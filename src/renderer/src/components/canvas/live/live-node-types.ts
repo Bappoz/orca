@@ -33,6 +33,8 @@ export type RunFrameData = {
 }
 export type AgentCardData = {
   kind: 'agent'
+  /** The host the pane lives on; status rows of this window describe local panes only. */
+  target: CanvasTarget
   paneKey: string
   runKey: string | null
   itemId: string | null

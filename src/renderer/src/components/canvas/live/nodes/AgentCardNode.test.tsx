@@ -33,15 +33,20 @@ const data: AgentCardData = {
   ended: false,
   endedAt: null,
   fallbackTitle: 'Parser task',
-  anchorsFrame: false
+  anchorsFrame: false,
+  target: { kind: 'local' }
 }
 
-function renderCard(rows: Record<string, Partial<AgentStatusEntry>>, compact: boolean): void {
+function renderCard(
+  rows: Record<string, Partial<AgentStatusEntry>>,
+  compact: boolean,
+  card: AgentCardData = data
+): void {
   const view = statusView(rows)
   render(
     <TooltipProvider>
       <AppStateViewContext.Provider value={view}>
-        <AgentCardBody data={data} compact={compact} />
+        <AgentCardBody data={card} compact={compact} />
       </AppStateViewContext.Provider>
     </TooltipProvider>
   )
@@ -68,6 +73,19 @@ describe('AgentCardBody', () => {
     renderCard({ [PANE]: working }, true)
     expect(screen.queryByText('Edit: a.ts')).toBeNull()
     expect(screen.queryByText('Done with a.ts')).toBeNull()
+    expect(screen.getByText('Parser task')).toBeTruthy()
+  })
+
+  it('never shows the local status of a pane key on a remote card', () => {
+    // This window's status rows are its own panes; a remote pane with the same key is another terminal.
+    renderCard({ [PANE]: working }, false, {
+      ...data,
+      target: { kind: 'environment', environmentId: 'e1' }
+    })
+    expect(screen.queryByText('Edit: a.ts')).toBeNull()
+    expect(screen.queryByText('Done with a.ts')).toBeNull()
+    expect(screen.queryByText('coordinator')).toBeNull()
+    expect(screen.getByText('No status yet')).toBeTruthy()
     expect(screen.getByText('Parser task')).toBeTruthy()
   })
 

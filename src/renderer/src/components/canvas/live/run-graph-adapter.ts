@@ -1,6 +1,10 @@
-import type { CanvasBoard, CanvasItem } from '../../../../../shared/canvas/canvas-model'
+import type {
+  CanvasBoard,
+  CanvasItem,
+  CanvasTarget
+} from '../../../../../shared/canvas/canvas-model'
 import type { RunGraph } from '../../../../../shared/orchestration/orchestration-run-graph'
-import { paneIdentity, runKey, taskNodeId } from './live-ids'
+import { agentNodeId, paneIdentity, runKey, taskNodeId } from './live-ids'
 import type { LiveEdge, LiveNode, LiveRunState } from './live-node-types'
 import { AGENT_CARD, RUN_FRAME_MIN, TASK_CARD, layoutRun } from './run-layout'
 import { buildRunEdges } from './run-graph-edges'
@@ -85,15 +89,17 @@ export function buildLiveLayer(
     }
   }
   const agentData = (
-    identity: string,
+    target: CanvasTarget,
     paneKey: string,
     key: string | null,
     fallbackTitle: string,
     anchorsFrame = false
   ) => {
+    const identity = paneIdentity(target, paneKey)
     const item = paneItems.get(identity)
     return {
       kind: 'agent' as const,
+      target,
       paneKey,
       runKey: key,
       itemId: item?.id ?? null,
@@ -112,12 +118,12 @@ export function buildLiveLayer(
     if (!owner.has(identity)) {
       freeBottom = Math.max(freeBottom, item.y + item.h)
       nodes.push({
-        id: paneKey,
+        id: agentNodeId(item.pane.target, paneKey),
         type: 'canvasAgent',
         position: { x: item.x, y: item.y },
         width: AGENT_CARD.w,
         height: AGENT_CARD.h,
-        data: agentData(identity, paneKey, null, paneKey)
+        data: agentData(item.pane.target, paneKey, null, paneKey)
       })
     }
   }
@@ -137,7 +143,7 @@ export function buildLiveLayer(
     const coordinatorSlot = coordinatorKey ? layout?.agents.get(coordinatorKey) : undefined
     let position = pins[key]
     if (!position && coordinatorKey && coordinatorItem && coordinatorSlot) {
-      const slot = pins[coordinatorKey] ?? coordinatorSlot
+      const slot = pins[agentNodeId(binding.target, coordinatorKey)] ?? coordinatorSlot
       position = { x: coordinatorItem.x - slot.x, y: coordinatorItem.y - slot.y }
     }
     const anchored = !pins[key] && Boolean(position)
@@ -175,17 +181,18 @@ export function buildLiveLayer(
       }
     }
     for (const [paneKey, slot] of layout.agents) {
-      nodeIds.add(paneKey)
+      const id = agentNodeId(binding.target, paneKey)
+      nodeIds.add(id)
       nodes.push({
-        id: paneKey,
+        id,
         type: 'canvasAgent',
         parentId: key,
         hidden: collapsed,
-        position: pins[paneKey] ?? slot,
+        position: pins[id] ?? slot,
         width: AGENT_CARD.w,
         height: AGENT_CARD.h,
         data: agentData(
-          paneIdentity(binding.target, paneKey),
+          binding.target,
           paneKey,
           key,
           titleOf.get(paneKey) ?? paneKey,

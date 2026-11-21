@@ -1,7 +1,8 @@
 import type { CanvasTarget } from '../../../../../shared/canvas/canvas-model'
 
-/** Ids of the derived live layer (D7). Agent nodes use the pane key itself, which has exactly one
- *  ':'; task ids always have at least two, so the two families never collide. */
+/** Ids of the derived live layer (D7). A local agent node uses the pane key itself, which has
+ *  exactly one ':'; a remote one prefixes its host with '|' (agentNodeId); task ids always have at
+ *  least two ':' and no '|', so the families never collide. */
 
 export function canvasTargetKey(target: CanvasTarget): string {
   return target.kind === 'local' ? 'local' : `env:${target.environmentId}`
@@ -14,6 +15,13 @@ export function runKey(target: CanvasTarget, runId: string): string {
 
 export function taskNodeId(target: CanvasTarget, runId: string, taskId: string): string {
   return `${canvasTargetKey(target)}:${runId}:${taskId}`
+}
+
+/** An agent card's node id, also its pin key: local panes keep the bare pane key (pins saved before
+ *  hosts were told apart still apply), a remote pane is scoped to its host so the same pane key on
+ *  two hosts is two nodes. */
+export function agentNodeId(target: CanvasTarget, paneKey: string): string {
+  return target.kind === 'local' ? paneKey : `${canvasTargetKey(target)}|${paneKey}`
 }
 
 /** A pane key's stable leaf (`${tabId}:${leafId}`); a key without a tab part is its own leaf.

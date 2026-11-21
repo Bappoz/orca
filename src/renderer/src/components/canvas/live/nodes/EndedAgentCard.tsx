@@ -32,7 +32,8 @@ export function rememberLastSeenStatus(paneKey: string, entry: Partial<LastSeen>
 
 export function EndedAgentCard({ data }: { data: AgentCardData }): React.JSX.Element {
   const t = useTranslate()
-  const seen = lastSeenStatus.get(data.paneKey)
+  // Remembered from local status rows only: a remote card with the same pane key has none.
+  const seen = data.target.kind === 'local' ? lastSeenStatus.get(data.paneKey) : undefined
   const now = useMinuteClock()
   const statusLine = seen ? formatAgentToolPreviewLine(seen, false) : ''
   const remove = (): void => {

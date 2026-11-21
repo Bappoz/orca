@@ -18,6 +18,7 @@ const agent = (
   endedAt: null,
   fallbackTitle: 'tw:9',
   anchorsFrame: false,
+  target: { kind: 'local' },
   ...overrides
 })
 const task: LiveNodeData = {

@@ -18,9 +18,10 @@ const data: AgentCardData = {
   itemId: 'ci_p',
   itemRev: 3,
   ended: true,
-  endedAt: Date.now() - 120_000,
+  endedAt: Date.parse('2026-11-20T10:00:00.000Z'),
   fallbackTitle: 'tx:1',
-  anchorsFrame: false
+  anchorsFrame: false,
+  target: { kind: 'local' }
 }
 
 describe('EndedAgentCard', () => {
@@ -38,5 +39,18 @@ describe('EndedAgentCard', () => {
     expect(client.applyOps).toHaveBeenCalledWith('b1', [
       { op: 'delete', id: 'ci_p', expectedRev: 3 }
     ])
+  })
+
+  it('never shows what a local pane with the same key last said on a remote card', () => {
+    rememberLastSeenStatus('tx:1', {
+      terminalTitle: 'Parser worker',
+      lastAssistantMessage: 'All tests pass'
+    })
+    render(
+      <EndedAgentCard data={{ ...data, target: { kind: 'environment', environmentId: 'e1' } }} />
+    )
+    expect(screen.queryByText('Parser worker')).toBeNull()
+    expect(screen.queryByText('All tests pass')).toBeNull()
+    expect(screen.getByText('tx:1')).toBeTruthy()
   })
 })

@@ -69,7 +69,8 @@ function cardData(paneKey: string): AgentCardData {
     ended: false,
     endedAt: null,
     fallbackTitle: paneKey,
-    anchorsFrame: false
+    anchorsFrame: false,
+    target: { kind: 'local' }
   }
 }
 

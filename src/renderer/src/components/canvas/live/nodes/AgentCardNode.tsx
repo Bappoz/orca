@@ -41,20 +41,27 @@ export function AgentCardBody({
   compact: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // Status rows and tabs of this window are its own panes: a remote pane with the same key is
+  // another terminal, so a remote card reads none of them.
+  const local = data.target.kind === 'local'
   // A pane moved to another tab keeps its board key; its status and title live under the new one.
   const statusKey = useAppStateValue((s) =>
-    currentPaneKey(data.paneKey, {
-      tabsByWorktree: s.tabsByWorktree,
-      terminalLayoutsByTabId: s.terminalLayoutsByTabId
-    })
+    local
+      ? currentPaneKey(data.paneKey, {
+          tabsByWorktree: s.tabsByWorktree,
+          terminalLayoutsByTabId: s.terminalLayoutsByTabId
+        })
+      : null
   )
   const entry = useAgentStatus(statusKey)
-  const tabTitle = useAppStateValue((s) => tabTitleOf(s.tabsByWorktree, statusKey))
+  const tabTitle = useAppStateValue((s) =>
+    statusKey ? tabTitleOf(s.tabsByWorktree, statusKey) : null
+  )
   React.useEffect(() => {
-    if (entry) {
+    if (entry && local) {
       rememberLastSeenStatus(data.paneKey, entry)
     }
-  }, [data.paneKey, entry])
+  }, [data.paneKey, entry, local])
   const name =
     entry?.orchestration?.displayName ??
     entry?.orchestration?.taskTitle ??
