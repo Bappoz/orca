@@ -134,8 +134,8 @@ describe('useEndedPanes', () => {
     renderHook(() => useEndedPanes(board, []), { wrapper })
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(client.applyOps).toHaveBeenCalledTimes(1)
-    // Any backoff step is fine; the cap is 30 s.
-    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    // The first retry waits the first backoff step (1 s), not a later one.
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
     expect(client.applyOps).toHaveBeenCalledTimes(2)
     client.applyOps.mockRejectedValueOnce(Object.assign(new Error('stale'), { code: 'stale_rev' }))
     vi.useRealTimers()

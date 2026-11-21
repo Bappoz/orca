@@ -112,9 +112,11 @@ export function useEndedPanes(
             typeof error === 'object' && error !== null && 'code' in error ? error.code : null
           if (code !== 'stale_rev') {
             written.current.delete(key)
-            scheduleRetry(retryTimer, retryDelayMs(failures.current++), () =>
-              setRetryTick((tick) => tick + 1)
-            )
+            // Read, then bump in its own statement: React Compiler compiles a postfix update used
+            // as a value as a prefix update, which skipped the first backoff step.
+            const delay = retryDelayMs(failures.current)
+            failures.current += 1
+            scheduleRetry(retryTimer, delay, () => setRetryTick((tick) => tick + 1))
           }
         }
       )
