@@ -182,6 +182,8 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_messages_native_direct_work
         ON messages(to_handle, type)
         WHERE read = 0 AND delivered_at IS NULL AND delivery_contract <> 'audit_only';
+      CREATE INDEX IF NOT EXISTS idx_messages_run_visible_sequence
+        ON messages(run_id, sequence) WHERE type <> 'heartbeat';
       CREATE INDEX IF NOT EXISTS idx_messages_stop_reports
         ON messages(run_id) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
       CREATE INDEX IF NOT EXISTS idx_messages_stop_reports_type_seq

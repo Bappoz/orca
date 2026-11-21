@@ -43,6 +43,11 @@ function parseDeps(raw: string): string[] {
   }
 }
 
+// Served by idx_messages_run_visible_sequence, which holds no heartbeats.
+export const RUN_GRAPH_MESSAGES_SQL = `SELECT id, sequence, type, from_handle, to_handle, subject, thread_id, created_at
+  FROM messages WHERE run_id = ? AND type <> 'heartbeat'
+  ORDER BY sequence DESC LIMIT ?`
+
 /** One Run's tasks, dispatches and newest mail (no bodies), or null once the Run is gone. */
 export function readRunGraph(db: OrchestrationDb, runId: string): RunGraph | null {
   const run = db.getRun(runId)
@@ -82,14 +87,10 @@ export function readRunGraph(db: OrchestrationDb, runId: string): RunGraph | nul
     assigneePaneKey: row.assignee_pane_key,
     createdAt: utc(row.created_at)
   }))
-  // Newest first through idx_messages_run_sequence, then oldest first for readers.
+  // Newest first, then oldest first for readers.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly MessageGraphRow's columns.
   const messageRows = db.db
-    .prepare(
-      `SELECT id, sequence, type, from_handle, to_handle, subject, thread_id, created_at
-       FROM messages WHERE run_id = ? AND type <> 'heartbeat'
-       ORDER BY sequence DESC LIMIT ?`
-    )
+    .prepare(RUN_GRAPH_MESSAGES_SQL)
     .all(runId, RUN_GRAPH_MESSAGE_LIMIT) as MessageGraphRow[]
   const messages: RunGraphMessage[] = messageRows.toReversed().map((row) => ({
     id: row.id,
