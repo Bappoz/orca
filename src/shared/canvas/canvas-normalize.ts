@@ -160,6 +160,9 @@ export function mergeCanvasBoardForSave(previous: unknown, board: CanvasBoard): 
   )
   return {
     ...(isRecord(shell) ? shell : withoutCollections(board)),
+    // `pins` is a map keyed by node id: adding or removing a pin is not a new variant of it, so
+    // each kept pin restores its own extensions.
+    pins: restoreEntriesById(field(previous, 'pins'), read.board.pins, board.pins),
     runs: [...runs, ...rejectedRuns],
     items: [...items, ...rejectedItems]
   }
@@ -211,6 +214,23 @@ function restoreExtensions(raw: unknown, read: unknown, next: unknown): unknown 
     merged[key] = key in raw && key in read ? restoreExtensions(raw[key], read[key], value) : value
   }
   return merged
+}
+
+/** `next`, a map keyed by id, with each entry also in `raw` and `read` keeping its extensions. */
+function restoreEntriesById(
+  raw: unknown,
+  read: Record<string, unknown>,
+  next: Record<string, unknown>
+): Record<string, unknown> {
+  if (!isRecord(raw)) {
+    return next
+  }
+  return Object.fromEntries(
+    Object.entries(next).map(([id, entry]) => [
+      id,
+      id in raw && id in read ? restoreExtensions(raw[id], read[id], entry) : entry
+    ])
+  )
 }
 
 function sameVariant(a: Record<string, unknown>, b: Record<string, unknown>): boolean {

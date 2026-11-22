@@ -127,6 +127,21 @@ describe('mergeCanvasBoardForSave', () => {
     expect(saved).toEqual({ ...raw, items: [{ ...item, author: agent }] })
   })
 
+  it('keeps the extensions of the other pins when a pin is added or removed', () => {
+    const raw = {
+      ...board,
+      pins: { ci_1: { x: 1, y: 2, snap: true }, ci_2: { x: 3, y: 4, lock: 'l' } }
+    }
+    const next = read(raw)
+    const added = mergeCanvasBoardForSave(raw, {
+      ...next,
+      pins: { ...next.pins, ci_3: { x: 5, y: 6 } }
+    })
+    expect(added).toEqual({ ...raw, pins: { ...raw.pins, ci_3: { x: 5, y: 6 } } })
+    const removed = mergeCanvasBoardForSave(raw, { ...next, pins: { ci_2: next.pins.ci_2 } })
+    expect(removed).toEqual({ ...raw, pins: { ci_2: raw.pins.ci_2 } })
+  })
+
   it.each([
     ['note first', true],
     ['unknown item first', false]
