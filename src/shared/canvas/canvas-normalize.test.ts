@@ -142,6 +142,25 @@ describe('mergeCanvasBoardForSave', () => {
     expect(removed).toEqual({ ...raw, pins: { ci_2: raw.pins.ci_2 } })
   })
 
+  it('does not bring back a readable duplicate of an item the edit deleted', () => {
+    const other = { ...item, id: 'ci_2' }
+    const raw = { ...board, items: [item, { ...item, markdown: 'twin' }, other] }
+    const next = read(raw)
+    const saved = mergeCanvasBoardForSave(raw, {
+      ...next,
+      items: next.items.filter((entry) => entry.id !== item.id)
+    })
+    expect(saved).toEqual({ ...raw, items: [other] })
+    expect(read(saved).items.map((entry) => entry.id)).toEqual(['ci_2'])
+  })
+
+  it('keeps an occurrence this build cannot read when the readable item with its id is deleted', () => {
+    const ink = { id: item.id, kind: 'ink', points: [[0, 0]], rev: 1 }
+    const raw = { ...board, items: [item, ink] }
+    const saved = mergeCanvasBoardForSave(raw, { ...read(raw), items: [] })
+    expect(saved).toEqual({ ...raw, items: [ink] })
+  })
+
   it.each([
     ['note first', true],
     ['unknown item first', false]

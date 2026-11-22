@@ -137,7 +137,19 @@ export function mergeCanvasBoardForSave(previous: unknown, board: CanvasBoard): 
       : restoreExtensions(rawItems[read.itemSources[index]], read.board.items[index], item)
   })
   const acceptedItems = new Set(read.itemSources)
-  const rejectedItems = rawItems.filter((_, index) => !acceptedItems.has(index))
+  // A readable duplicate of an item the edit deleted would take its place on the next read, so it
+  // goes with it. An occurrence this build cannot read (a newer kind) stays for the build that can.
+  const keptIds = new Set(board.items.map((item) => item.id))
+  const deletedIds = new Set(
+    read.board.items.map((item) => item.id).filter((id) => !keptIds.has(id))
+  )
+  const rejectedItems = rawItems.filter((entry, index) => {
+    if (acceptedItems.has(index)) {
+      return false
+    }
+    const parsed = CanvasItemSchema.safeParse(entry)
+    return !(parsed.success && deletedIds.has(parsed.data.id))
+  })
 
   // Run bindings have no id: match by Run and target, one raw occurrence per kept binding.
   const runIndexes = new Map<string, number[]>()
