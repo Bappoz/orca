@@ -175,11 +175,10 @@ function retryData(owner: Directory): void {
 }
 
 function observeData(owner: Directory): void {
-  if (owner.data) {
+  // A pending retry owns the next attempt: a session mounting during an outage waits for it.
+  if (owner.data || owner.dataRetry.timer !== undefined) {
     return
   }
-  clearTimeout(owner.dataRetry.timer)
-  owner.dataRetry.timer = undefined
   const attempt: DataAttempt = {}
   owner.data = attempt
   const live = () => directory === owner && owner.data === attempt

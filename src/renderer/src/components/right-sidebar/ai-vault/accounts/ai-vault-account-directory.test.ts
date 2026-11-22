@@ -58,4 +58,19 @@ describe('OpenCode account labels', () => {
 
     expect(streams).toHaveLength(1)
   })
+
+  it('keeps the backoff when another session subscribes during an outage', async () => {
+    const releaseFirst = subscribeSessionAccount('session_1', binding, () => {})
+    await vi.advanceTimersByTimeAsync(0)
+    streams[0].onClose()
+    const releaseSecond = subscribeSessionAccount('session_2', binding, () => {})
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(streams).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(streams).toHaveLength(2)
+    releaseFirst()
+    releaseSecond()
+    await vi.advanceTimersByTimeAsync(0)
+  })
 })
