@@ -3,7 +3,7 @@ import type {
   RunGraphTask
 } from '../../../../../shared/orchestration/orchestration-run-graph'
 
-export const AGENT_CARD = { w: 280, h: 148 } as const
+export const AGENT_CARD = { w: 320, h: 260 } as const
 export const TASK_CARD = { w: 240, h: 72 } as const
 export const RUN_FRAME_MIN = { w: 360, h: 96 } as const
 export const RUN_FRAME_HEADER = 44

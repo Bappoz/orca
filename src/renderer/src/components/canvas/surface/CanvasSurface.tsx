@@ -18,6 +18,9 @@ import { CANVAS_ZOOM, panModeForTool } from './canvas-zoom'
 import { useLiveLayer } from '../live/use-live-layer'
 import { useEndedPanes, useLocalRunPaneKeys } from '../live/use-ended-panes'
 import { useApplyCanvasFocus } from '../focus/use-apply-canvas-focus'
+import { CanvasBoardIdContext } from '../focus/canvas-board-id'
+import { useCloseLivePaneOnLeave } from '../focus/use-close-live-pane-on-leave'
+import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
 import { LIVE_EDGE_TYPES, LIVE_NODE_TYPES } from '../live/live-flow-types'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 
@@ -40,8 +43,14 @@ function emptyBoard(boardId: string): CanvasBoard {
   }
 }
 
-function CanvasShortcuts({ root }: { root: React.RefObject<HTMLElement | null> }): null {
-  useCanvasShortcuts(root)
+function CanvasShortcuts({
+  root,
+  boardId
+}: {
+  root: React.RefObject<HTMLElement | null>
+  boardId: string
+}): null {
+  useCanvasShortcuts(root, boardId)
   return null
 }
 
@@ -77,6 +86,8 @@ function BoardFlow({
     return map
   }, [live.nodes])
   useApplyCanvasFocus(boardId, nodeIdFor)
+  const openLive = useCanvasLiveFocus(boardId)
+  useCloseLivePaneOnLeave(boardId)
   return (
     <ReactFlow
       nodes={live.nodes}
@@ -84,6 +95,7 @@ function BoardFlow({
       nodeTypes={LIVE_NODE_TYPES}
       edgeTypes={LIVE_EDGE_TYPES}
       onNodesChange={live.onNodesChange}
+      onNodeDoubleClick={(_event, node) => openLive(node.id)}
       onNodeDragStop={live.onNodeDragStop}
       onSelectionDragStop={live.onSelectionDragStop}
       // Deleting from the board arrives with the whiteboard tools (PR 5); until then a key must not
@@ -106,7 +118,7 @@ function BoardFlow({
       {minimapOpen ? <MiniMap position="bottom-left" pannable zoomable /> : null}
       <CanvasToolbar />
       <CanvasZoomControls />
-      <CanvasShortcuts root={root} />
+      <CanvasShortcuts root={root} boardId={boardId} />
       {children}
     </ReactFlow>
   )
@@ -133,9 +145,11 @@ export function CanvasSurface({
       }}
     >
       <ReactFlowProvider key={boardId}>
-        <BoardFlow boardId={boardId} root={root}>
-          {children}
-        </BoardFlow>
+        <CanvasBoardIdContext.Provider value={boardId}>
+          <BoardFlow boardId={boardId} root={root}>
+            {children}
+          </BoardFlow>
+        </CanvasBoardIdContext.Provider>
       </ReactFlowProvider>
     </div>
   )

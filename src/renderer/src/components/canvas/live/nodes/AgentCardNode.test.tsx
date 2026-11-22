@@ -1,16 +1,21 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { AppStateViewContext, type AppStateView } from '@/store/retained-views/app-state-view'
 import { fakeAppStateView, statusEntry } from '../live-view.test-fixture'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AgentCardBody } from './AgentCardNode'
+
+vi.mock('./AgentCardMirror', () => ({
+  AgentCardMirror: ({ ptyId }: { ptyId: string }) => <div data-testid="mirror">{ptyId}</div>
+}))
 import type { AgentCardData } from '../live-node-types'
 
 afterEach(cleanup)
 
-const PANE = 'ta:00000000-0000-4000-8000-000000000001'
+const LEAF = '00000000-0000-4000-8000-000000000001'
+const PANE = `ta:${LEAF}`
 
 function statusView(rows: Record<string, Partial<AgentStatusEntry>>): AppStateView {
   // Built once: a status read must return the same row object until it changes.
@@ -20,7 +25,10 @@ function statusView(rows: Record<string, Partial<AgentStatusEntry>>): AppStateVi
   const map = { get: (key: string) => entries.get(key), subscribe: () => () => {} }
   return fakeAppStateView({
     agentStatusByPaneKey: map,
-    tabsByWorktree: { wt: [{ id: 'ta', title: 'zsh', customTitle: 'coordinator' }] }
+    tabsByWorktree: { wt: [{ id: 'ta', title: 'zsh', customTitle: 'coordinator' }] },
+    terminalLayoutsByTabId: {
+      ta: { root: { type: 'leaf', leafId: LEAF }, ptyIdsByLeafId: { [LEAF]: 'pty-a' } }
+    }
   })
 }
 
@@ -105,5 +113,26 @@ describe('AgentCardBody', () => {
     )
     expect(screen.getByText('coordinator')).toBeTruthy()
     expect(screen.queryByText(PANE)).toBeNull()
+  })
+
+  it('mirrors the terminal of a local card with a pty when not compact', () => {
+    renderCard({ [PANE]: working }, false)
+    expect(screen.getByTestId('mirror').textContent).toBe('pty-a')
+  })
+
+  it('shows no mirror when compact', () => {
+    renderCard({ [PANE]: working }, true)
+    expect(screen.queryByTestId('mirror')).toBeNull()
+  })
+
+  it('says a remote card has no preview instead of mirroring', () => {
+    renderCard({ [PANE]: working }, false, {
+      ...data,
+      target: { kind: 'environment', environmentId: 'e1' }
+    })
+    expect(screen.queryByTestId('mirror')).toBeNull()
+    expect(
+      screen.getByText('Terminal preview is only available for terminals on this computer.')
+    ).toBeTruthy()
   })
 })

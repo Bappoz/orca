@@ -1,37 +1,36 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { replayPreviewConnectionSnapshot } from './transport/preview-terminal-snapshot-replay'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import {
   buildPreviewAppearanceOptions,
-  buildPreviewTerminalOptions,
   previewAdvertisesKittyKeyboard
 } from '../../standalone-terminal/rendering/preview-terminal-options'
 import { syncPreviewTerminalLigatures } from '../../standalone-terminal/rendering/preview-terminal-ligatures'
 import { terminalPreviewUnavailableMessage } from './terminal-preview-unavailable-message'
-import {
-  resolveEffectiveTerminalAppearance,
-  terminalSettingsUnderForcedColors
-} from '@/lib/terminal/appearance/terminal-theme'
-import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
+import { usePreviewTerminalTheme } from './geometry/use-preview-terminal-theme'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { usePluginFontLoadKey } from '@/store/plugins/appearance/plugin-fonts'
-import { createPreviewGridClaim } from './geometry/preview-grid-claim'
+import {
+  createModeGridClaim,
+  focusPreviewTerminal,
+  previewInputSender,
+  buildModePreviewTerminalOptions,
+  yieldedPreviewNotice,
+  type AgentTerminalPreviewMode
+} from './preview-mirror-policy'
 import { createPreviewBoxFit } from './geometry/preview-terminal-box-fit'
 import { openStandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
 import type { StandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
-import { terminalPreviewApiFor } from './transport/terminal-preview-api'
+import { openOwnedPreviewConsumer } from './transport/terminal-preview-ownership'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { closeLinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
-import { installDashboardPreviewLinkInteraction } from './links/dashboard-preview-link-interaction'
+import { createPreviewLinkBinding } from './links/preview-link-binding'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PreviewTerminalLinkHandler } from '../../standalone-terminal/rendering/preview-terminal-links'
-import type { ITheme, Terminal } from '@xterm/xterm'
+import type { Terminal } from '@xterm/xterm'
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { TerminalPreviewDataPayload } from '../../../../../shared/terminal/replay/terminal-preview'
 import type { DashboardPreviewLinkSource } from './links/dashboard-preview-http-actions'
@@ -54,7 +53,8 @@ export function AgentTerminalPreview({
   className,
   onRequestClose,
   linkSource,
-  onBrowserForeground
+  onBrowserForeground,
+  mode = 'interactive'
 }: {
   ptyId: string
   /** Host-input facts relayed with the card; null routes bytes by client OS. */
@@ -63,6 +63,7 @@ export function AgentTerminalPreview({
   onRequestClose?: () => void
   linkSource?: DashboardPreviewLinkSource
   onBrowserForeground?: () => void
+  mode?: AgentTerminalPreviewMode
 }): React.JSX.Element {
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -79,33 +80,14 @@ export function AgentTerminalPreview({
   const macOptionAsAltRef = useRef(macOptionAsAlt)
   const terminalInputRef = useRef(terminalInput)
   const onRequestCloseRef = useRef(onRequestClose)
-  const forcedColors = useForcedColorsPalette()
-  const {
-    terminalTheme: composedTheme,
-    terminalMode,
-    terminalForcedColors
-  } = useMemo(() => {
-    if (!settings) {
-      return { terminalTheme: null, terminalMode: 'dark' as const, terminalForcedColors: false }
-    }
-    const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark, forcedColors)
-    const theme = composeActiveTerminalTheme(
-      appearance.theme,
-      terminalSettingsUnderForcedColors(settings, appearance)
-    )
-    return {
-      terminalTheme: theme,
-      terminalMode: appearance.mode,
-      terminalForcedColors: appearance.forcedColors
-    }
-  }, [settings, systemPrefersDark, forcedColors])
-  // Settings arrive as cloned snapshots; compare theme values before reconnecting.
-  const retainTheme = useShallow((theme: ITheme | null) => theme)
-  const terminalTheme = retainTheme(composedTheme)
+  const { terminalTheme, terminalMode, terminalForcedColors } = usePreviewTerminalTheme(
+    settings,
+    systemPrefersDark
+  )
   const terminalMinimumContrastRatio = settings?.terminalMinimumContrastRatio
   // A null snapshot means the serializer cannot find the PTY; show unavailable instead of a blank terminal.
   const [ptyGone, setPtyGone] = useState(false)
-
+  const [yielded, setYielded] = useState(false)
   // Refresh committed refs in layout before xterm’s next native keydown; passive effects can miss a newly relayed input profile.
   useLayoutEffect(() => {
     linkSourceRef.current = linkSource
@@ -119,6 +101,7 @@ export function AgentTerminalPreview({
   // Font changes retain the replay-driven fit, grid claim and input-owner reset.
   useEffect(() => {
     setPtyGone(false)
+    setYielded(false)
     const container = containerRef.current
     if (!container) {
       return
@@ -127,31 +110,14 @@ export function AgentTerminalPreview({
     let standalone: StandaloneTerminal | null = null
     let terminal: Terminal | null = null
     let offData: (() => void) | null = null
-    const previewApi = terminalPreviewApiFor(ptyId)
-    let linkDefaults: PreviewTerminalLinkHandler | undefined
-    let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
-    const sendInput = (data: string): boolean | Promise<boolean> => previewApi.input(ptyId, data)
-    const installLinks = (): void => {
-      if (!terminal || !linkSourceRef.current) {
-        return
-      }
-      linkInteraction = installDashboardPreviewLinkInteraction(terminal, {
-        getSettings: () => settingsRef.current,
-        getSource: () => linkSourceRef.current,
-        onForegroundOpen: () => browserForegroundRef.current,
-        request: setLinkRequest,
-        sendInput,
-        defaultHandlers: linkDefaults
-      })
-    }
-    const linkHandlers = (defaults: PreviewTerminalLinkHandler): PreviewTerminalLinkHandler => {
-      linkDefaults = defaults
-      return {
-        activate: (event, uri, range) => linkInteraction?.handlers.activate(event, uri, range),
-        hover: (event, uri, range) => linkInteraction?.handlers.hover?.(event, uri, range),
-        leave: (event, uri, range) => linkInteraction?.handlers.leave?.(event, uri, range)
-      }
-    }
+    const previewApi = openOwnedPreviewConsumer(ptyId, mode)
+    const links = createPreviewLinkBinding({
+      getSettings: () => settingsRef.current,
+      getSource: () => linkSourceRef.current,
+      onForegroundOpen: () => browserForegroundRef.current,
+      request: setLinkRequest,
+      sendInput: previewInputSender(mode, previewApi, ptyId)
+    })
     // Why one read: the xterm's advertisement and its mirror must never disagree.
     const mountTerminalInput = terminalInputRef.current
     // Parse the same output as the pane so input policy sees the TUI’s negotiated kitty flags.
@@ -159,16 +125,16 @@ export function AgentTerminalPreview({
       kittyKeyboard: previewAdvertisesKittyKeyboard(mountTerminalInput)
     })
     let refreshInFlight = false
+    let ownershipEpoch = 0
     let refreshAgain = false
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     const pendingLivePayloads: Extract<TerminalPreviewDataPayload, { type: 'data' }>[] = []
-
     const boxFit = createPreviewBoxFit({ container, getTerminal: () => terminal })
-
-    const gridClaim = createPreviewGridClaim({
+    const gridClaim = createModeGridClaim(mode, {
       ptyId,
       container,
-      getTerminal: () => terminal
+      getTerminal: () => terminal,
+      canClaim: () => previewApi.owns()
     })
     // Box growth/shrink (window resize) changes the reachable grid.
     const boxResizeObserver =
@@ -202,7 +168,7 @@ export function AgentTerminalPreview({
         payload.data,
         () => {
           if (!disposed) {
-            void previewApi.ack(ptyId, payload.bytes)
+            previewApi.ack(payload)
           }
         },
         true
@@ -218,7 +184,7 @@ export function AgentTerminalPreview({
       if (!terminal) {
         standalone = openStandaloneTerminal({
           container,
-          options: buildPreviewTerminalOptions({
+          options: buildModePreviewTerminalOptions(mode, {
             settings: settingsRef.current,
             terminalInput: mountTerminalInput,
             macOptionIsMeta: macOptionAsAltRef.current === 'true',
@@ -230,9 +196,8 @@ export function AgentTerminalPreview({
           }),
           kittyKeyboardModes,
           sessionKey: ptyId,
-          sendInput: (data) =>
-            linkInteraction ? linkInteraction.sendInput(data) : sendInput(data),
-          ...(linkSourceRef.current ? { linkHandlers } : {}),
+          sendInput: links.sendInput,
+          ...(linkSourceRef.current ? { linkHandlers: links.handlers } : {}),
           answersQueries: false,
           getSettings: () => settingsRef.current,
           getMacOptionAsAlt: () => macOptionAsAltRef.current,
@@ -244,17 +209,16 @@ export function AgentTerminalPreview({
         }
         terminal = standalone.terminal
         terminalRef.current = terminal
-        installLinks()
+        links.install(terminal)
       } else if (replaceExisting) {
         // Why: keep the old frame visible during capture, then atomically replace it once the authoritative snapshot arrives.
         terminal.resize(
           clamp(snap.cols ?? FALLBACK_COLS, 2, 500),
           clamp(snap.rows ?? FALLBACK_ROWS, 2, 200)
         )
-        linkInteraction?.dispose()
-        linkInteraction = null
+        links.dispose()
         terminal.reset()
-        installLinks()
+        links.install(terminal)
       }
       replayPreviewConnectionSnapshot({
         snapshot: snap,
@@ -284,19 +248,15 @@ export function AgentTerminalPreview({
       }
       boxFit.schedule()
       gridClaim.schedule()
-      terminal.focus()
+      focusPreviewTerminal(mode, terminal)
     }
 
     const releaseTerminal = (): void => {
-      offData?.()
-      offData = null
-      linkInteraction?.dispose()
-      linkInteraction = null
+      links.dispose()
       standalone?.dispose()
       standalone = null
       terminal = null
       terminalRef.current = null
-      void previewApi.unsubscribe(ptyId)
     }
 
     const setup = async (replaceExisting = false): Promise<void> => {
@@ -305,17 +265,19 @@ export function AgentTerminalPreview({
         return
       }
       refreshInFlight = true
+      const session = ownershipEpoch
       // Why: a failed or absent transport must show the unavailable message, not a blank dialog.
       const connection = await previewApi
-        .connect(ptyId, { scrollbackRows: PREVIEW_SCROLLBACK_ROWS })
+        .connect({ scrollbackRows: PREVIEW_SCROLLBACK_ROWS })
         .catch(() => null)
-      if (disposed) {
+      if (disposed || session !== ownershipEpoch) {
         return
       }
       if (!connection?.snapshot) {
         refreshInFlight = false
         setPtyGone(true)
         releaseTerminal()
+        void previewApi.leave()
         return
       }
       refreshInFlight = false
@@ -337,10 +299,36 @@ export function AgentTerminalPreview({
       writeLive(payload)
     })
 
-    void setup()
+    const offOwnership = previewApi.onOwnershipChange((owned) => {
+      ownershipEpoch += 1
+      gridClaim.renew()
+      if (owned) {
+        setYielded(false)
+        setPtyGone(false)
+        void setup()
+        return
+      }
+      refreshInFlight = false
+      refreshAgain = false
+      if (retryTimer) {
+        clearTimeout(retryTimer)
+        retryTimer = null
+      }
+      pendingLivePayloads.length = 0
+      releaseTerminal()
+      setYielded(true)
+    })
+
+    if (previewApi.owns()) {
+      void setup()
+    } else {
+      setYielded(true)
+    }
 
     return () => {
       disposed = true
+      offOwnership()
+      offData?.()
       boxFit.dispose()
       if (retryTimer) {
         clearTimeout(retryTimer)
@@ -348,9 +336,11 @@ export function AgentTerminalPreview({
       gridClaim.dispose()
       boxResizeObserver?.disconnect()
       releaseTerminal()
+      void previewApi.leave()
     }
   }, [
     ptyId,
+    mode,
     terminalTheme,
     terminalMode,
     terminalForcedColors,
@@ -376,6 +366,7 @@ export function AgentTerminalPreview({
     syncPreviewTerminalLigatures(terminal, settings)
   }, [settings, terminalFontLoadKey, macOptionAsAlt, terminalForcedColors])
 
+  const hidden = ptyGone || yielded
   return (
     // Fix the box to the viewport so snapshot geometry cannot resize the dialog; fit/clip the true PTY frame at its cursor end.
     <div
@@ -395,14 +386,16 @@ export function AgentTerminalPreview({
           onOpenSettings={onBrowserForeground ?? null}
         />
       ) : null}
-      {ptyGone ? (
+      {hidden ? (
         <div className="absolute inset-0 flex items-center justify-center px-2.5 py-8 text-center text-[11px] text-muted-foreground">
-          {terminalPreviewUnavailableMessage({ ptyId }, t)}
+          {yielded
+            ? yieldedPreviewNotice(mode, t)
+            : terminalPreviewUnavailableMessage({ ptyId }, t)}
         </div>
       ) : null}
       <div
-        aria-hidden={ptyGone || undefined}
-        className={cn('flex h-full w-full items-end overflow-hidden', ptyGone && 'invisible')}
+        aria-hidden={hidden || undefined}
+        className={cn('flex h-full w-full items-end overflow-hidden', hidden && 'invisible')}
       >
         <div ref={containerRef} className="origin-bottom-left" />
       </div>

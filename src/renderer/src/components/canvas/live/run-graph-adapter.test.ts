@@ -26,8 +26,8 @@ function paneItem(
     id: `ci_${paneKey}`,
     kind: 'pane',
     ...at,
-    w: 280,
-    h: 148,
+    w: 320,
+    h: 260,
     z: 0,
     frameId: null,
     author: { kind: 'user' },
@@ -134,7 +134,7 @@ describe('buildLiveLayer', () => {
       input({ items: [paneItem('tf:free', { x: 0, y: 100 })], runs: { [R1]: live(g1) } }),
       NOW
     )
-    expect(byId(nodes, R1).position.y).toBeGreaterThanOrEqual(100 + 148)
+    expect(byId(nodes, R1).position.y).toBeGreaterThanOrEqual(100 + 260)
     expect(byId(nodes, 'tf:free').position).toEqual({ x: 0, y: 100 })
     expect(byId(nodes, 'tf:free').parentId).toBeUndefined()
   })

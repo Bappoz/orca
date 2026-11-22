@@ -32022,7 +32022,14 @@
       "removeFailed": "Could not remove that card.",
       "endedNow": "Ended",
       "ended": "Ended {{time}}",
-      "remove": "Remove"
+      "remove": "Remove",
+      "remoteTerminal": "Terminal preview is only available for terminals on this computer.",
+      "remoteFocus": "Live terminals from another host can't open on the board yet.",
+      "notOpenHere": "This terminal is not open in this window.",
+      "yieldedToDashboard": "Shown in the agent dashboard",
+      "yieldedToOtherView": "Open in another view",
+      "returnToPreview": "Return to preview",
+      "openingTerminal": "Opening terminal…"
     },
     "focus": {
       "notFound": "That item is not on this board."

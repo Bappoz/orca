@@ -26,15 +26,33 @@ vi.mock('@xyflow/react', async (importOriginal) => {
   }
 })
 
+const mirrorRenders = vi.hoisted(() => new Map<string, number>())
+vi.mock('@/components/dashboard/terminal-preview/AgentTerminalPreview', () => ({
+  AgentTerminalPreview: ({ ptyId }: { ptyId: string }) => {
+    mirrorRenders.set(ptyId, (mirrorRenders.get(ptyId) ?? 0) + 1)
+    return null
+  }
+}))
+
 const { AgentCardNode } = await import('./AgentCardNode')
 const { buildLiveLayer } = await import('../run-graph-adapter')
 const { reuseStableNodes } = await import('../reuse-stable-nodes')
 const { dispatch, graph, task } = await import('../run-graph.test-fixture')
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  mirrorRenders.clear()
+})
 
 const A = 'ta:00000000-0000-4000-8000-00000000000a'
 const B = 'tb:00000000-0000-4000-8000-00000000000b'
+const PTY_A = 'pty-a'
+const PTY_B = 'pty-b'
+
+function layoutOf(paneKey: string, ptyId: string) {
+  const [, leafId] = paneKey.split(/:(.*)/s)
+  return { root: { type: 'leaf' as const, leafId }, ptyIdsByLeafId: { [leafId]: ptyId } }
+}
 
 /** A status map with per-key listeners, the contract AcceptedAgentStatuses gives the cards. */
 function statusMap(rows: Record<string, Partial<AgentStatusEntry>>) {
@@ -49,6 +67,11 @@ function statusMap(rows: Record<string, Partial<AgentStatusEntry>>) {
       set.add(listener)
       listeners.set(key, set)
       return () => set.delete(listener)
+    },
+    notify: (key: string) => {
+      for (const listener of listeners.get(key) ?? []) {
+        listener()
+      }
     },
     update: (key: string, patch: Partial<AgentStatusEntry>) => {
       entries.set(key, { ...(entries.get(key) ?? statusEntry(key)), ...patch })
@@ -76,7 +99,11 @@ function cardData(paneKey: string): AgentCardData {
 
 function renderCards(map: ReturnType<typeof statusMap>): Record<string, number> {
   const renders: Record<string, number> = { [A]: 0, [B]: 0 }
-  const view = fakeAppStateView({ agentStatusByPaneKey: map })
+  const view = fakeAppStateView({
+    agentStatusByPaneKey: map,
+    tabsByWorktree: { wt1: [{ id: 'ta' }, { id: 'tb' }] },
+    terminalLayoutsByTabId: { ta: layoutOf(A, PTY_A), tb: layoutOf(B, PTY_B) }
+  })
   const dataA = cardData(A)
   const dataB = cardData(B)
   const props = agentNodeProps
@@ -105,6 +132,32 @@ describe('agent card render contract', () => {
     act(() => map.update(B, { toolName: 'Bash', toolInput: 'ls' }))
     expect(renders[A]).toBe(before[A])
     expect(renders[B]).toBe(before[B] + 1)
+    expect(mirrorRenders.get(PTY_A)).toBe(1)
+    expect(mirrorRenders.get(PTY_B)).toBe(1)
+  })
+
+  it('status updates re-render the card each time and never the mounted mirror', () => {
+    const map = statusMap({ [A]: { ...working }, [B]: { ...working } })
+    const renders = renderCards(map)
+    expect(mirrorRenders.get(PTY_A)).toBe(1)
+    const before = { ...renders }
+    const updates = 3
+    for (let i = 0; i < updates; i += 1) {
+      act(() => map.update(A, { toolName: 'Bash', toolInput: `ls ${i}` }))
+    }
+    expect(renders[A]).toBe(before[A] + updates)
+    expect(renders[B]).toBe(before[B])
+    expect(mirrorRenders.get(PTY_A)).toBe(1)
+    expect(mirrorRenders.get(PTY_B)).toBe(1)
+  })
+
+  it('an unchanged status snapshot re-renders neither the card nor the mirror', () => {
+    const map = statusMap({ [A]: { ...working }, [B]: { ...working } })
+    const renders = renderCards(map)
+    const before = { ...renders }
+    act(() => map.notify(A))
+    expect(renders).toEqual(before)
+    expect(mirrorRenders.get(PTY_A)).toBe(1)
   })
 
   it('crossing the compact threshold re-renders each card once; zooming inside a band re-renders none', () => {

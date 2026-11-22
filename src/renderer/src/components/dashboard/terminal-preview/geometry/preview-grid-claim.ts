@@ -8,6 +8,8 @@ export function createPreviewGridClaim(args: {
   ptyId: string
   container: HTMLElement
   getTerminal: () => Terminal | null
+  /** False while another consumer owns the pty: only the owner may resize it. */
+  canClaim?: () => boolean
 }): { schedule: () => void; dispose: () => void } {
   let lastRequestedFit: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -15,7 +17,7 @@ export function createPreviewGridClaim(args: {
 
   const request = (): void => {
     const terminal = args.getTerminal()
-    if (disposed || !terminal) {
+    if (disposed || !terminal || args.canClaim?.() === false) {
       return
     }
     const screen = args.container.querySelector<HTMLElement>('.xterm-screen')

@@ -5,10 +5,30 @@ import { findActivityTerminalPortal } from '../../activity/terminal-portal/activ
 import { shouldMountBackgroundWorktreeTab } from '../workspace-mounting/background-terminal-worktree-mount'
 import type { TerminalController } from './use-terminal-controller'
 
+export type LegacyPanesController = Pick<
+  TerminalController,
+  | 'activeTabId'
+  | 'activeTabType'
+  | 'activeView'
+  | 'activityTerminalPortals'
+  | 'backgroundMountTabIdsByWorktreeRef'
+  | 'effectiveParkedTerminalWorktreeIds'
+  | 'evictionExemptTerminalTabIds'
+  | 'handleCloseTab'
+  | 'handlePtyExit'
+  | 'measurableBackgroundWorktreeIdsRef'
+  | 'mountedWorktreeIdsRef'
+  | 'renderedActiveWorktreeId'
+  | 'tabsByWorktree'
+  | 'worktreeBrowserTabs'
+  | 'worktreeFiles'
+  | 'workspaceSurfaces'
+>
+
 export function TerminalLegacyTerminalPanes({
   controller
 }: {
-  controller: TerminalController
+  controller: LegacyPanesController
 }): React.JSX.Element {
   const {
     activeTabId,

@@ -13,6 +13,9 @@ import type {
 import { useCanvasStore } from '../state/canvas-store'
 import type { CanvasTool } from '../state/canvas-tools'
 import { canvasShortcutAllowed } from './canvas-shortcut-policy'
+import { useCanvasLivePane } from '../focus/canvas-live-pane'
+import { canvasLiveKeyAction } from '../focus/canvas-live-keys'
+import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
 
 const TOOL_ACTIONS: readonly (readonly [KeybindingActionId, CanvasTool])[] = [
   ['canvas.tool.select', 'select'],
@@ -69,8 +72,9 @@ function stepBoard(direction: 1 | -1): void {
 }
 
 /** Canvas keys from the app keyboard router; `root` bounds where they count. */
-export function useCanvasShortcuts(root: RefObject<HTMLElement | null>): void {
+export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId: string): void {
   const flow = useReactFlow()
+  const openLive = useCanvasLiveFocus(boardId)
   const t = useTranslate()
   const run = useLatestHandler((action: CanvasKeyAction) => {
     const store = useCanvasStore.getState()
@@ -99,6 +103,23 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>): void {
       if (!node || !canvasShortcutAllowed(event, node)) {
         return
       }
+      // Enter and Esc are fixed Focus keys, not catalog actions: the canvas scope has no
+      // Enter/Esc entries, and rebinding Esc would collide with the terminal's interrupt.
+      const live = canvasLiveKeyAction(
+        event,
+        flow.getNodes().filter((node) => node.selected),
+        useCanvasLivePane.getState().live
+      )
+      if (live) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (live.kind === 'close') {
+          useCanvasLivePane.getState().close()
+        } else if (!event.repeat) {
+          openLive(live.nodeId)
+        }
+        return
+      }
       const action = matchCanvasKey(event, platform, useAppStore.getState().keybindings)
       if (!action) {
         return
@@ -111,5 +132,5 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>): void {
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [root, run])
+  }, [flow, openLive, root, run])
 }

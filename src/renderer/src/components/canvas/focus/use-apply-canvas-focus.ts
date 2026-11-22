@@ -5,9 +5,9 @@ import { translate } from '@/i18n/i18n'
 import { usePendingCanvasFocus } from './canvas-focus-request'
 
 export const FOCUS_NODE_WAIT_MS = 5_000
-const FOCUS_DURATION_MS = 300
+export const FOCUS_DURATION_MS = 300
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true

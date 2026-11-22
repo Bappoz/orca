@@ -1,6 +1,9 @@
 import { useAppStore } from '../../../store/index'
-import { useActivityTerminalPortals } from '../../activity/terminal-portal/activity-terminal-portal'
-import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
+import {
+  terminalPortalHostForView,
+  useTerminalPortals,
+  type TerminalPortalTarget
+} from '../portal-host/terminal-portal-host'
 import type { TerminalWorkspaceFoundation } from './use-terminal-workspace-foundation'
 
 export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceFoundation) {
@@ -61,8 +64,8 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
   const tabBarOrder = renderedActiveWorktreeId
     ? tabBarOrderByWorktree[renderedActiveWorktreeId]
     : undefined
-  const activityTerminalPortals: ActivityTerminalPortalTarget[] = useActivityTerminalPortals(
-    activeView === 'activity'
+  const activityTerminalPortals: TerminalPortalTarget[] = useTerminalPortals(
+    terminalPortalHostForView(activeView)
   )
 
   return {
