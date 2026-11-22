@@ -21,6 +21,11 @@ import {
 
 type NativeAttempt = { inputs: NativeAccountInputs; watcher?: ProviderAccountsWatcher }
 type DataAttempt = { close?: () => void }
+// A dropped accounts stream is reopened with backoff while a session still shows its account; the
+// failure count resets only after a connection stayed up, so open-then-drop loops keep backing off.
+type DataRetry = { timer?: ReturnType<typeof setTimeout>; failures: number; connectedAt?: number }
+const DATA_RETRY_BASE_MS = 1_000
+const DATA_RETRY_MAX_MS = 30_000
 type Directory = {
   entries: Map<string, Entry>
   nativeEntries: Map<string, Entry>
@@ -31,6 +36,7 @@ type Directory = {
   native: NativeAttempt | null
   unwatchSettings?: () => void
   data: DataAttempt | null
+  dataRetry: DataRetry
   profiles: Map<string, string>
 }
 let directory: Directory | undefined
@@ -149,10 +155,31 @@ function acquireNative(
   }
 }
 
+function retryData(owner: Directory): void {
+  const retry = owner.dataRetry
+  if (retry.connectedAt !== undefined && Date.now() - retry.connectedAt >= DATA_RETRY_MAX_MS) {
+    retry.failures = 0
+  }
+  retry.connectedAt = undefined
+  if (retry.timer !== undefined || owner.dataEntries.size === 0) {
+    return
+  }
+  const delay = Math.min(DATA_RETRY_BASE_MS * 2 ** retry.failures, DATA_RETRY_MAX_MS)
+  retry.failures += 1
+  retry.timer = setTimeout(() => {
+    retry.timer = undefined
+    if (directory === owner && owner.dataEntries.size > 0) {
+      observeData(owner)
+    }
+  }, delay)
+}
+
 function observeData(owner: Directory): void {
   if (owner.data) {
     return
   }
+  clearTimeout(owner.dataRetry.timer)
+  owner.dataRetry.timer = undefined
   const attempt: DataAttempt = {}
   owner.data = attempt
   const live = () => directory === owner && owner.data === attempt
@@ -164,6 +191,7 @@ function observeData(owner: Directory): void {
     owner.profiles = new Map()
     attempt.close?.()
     publishData(owner)
+    retryData(owner)
   }
   void subscribeRuntimeRpc({ kind: 'local' }, 'accounts.subscribe', null, {
     onEvent: (frame) => {
@@ -174,6 +202,7 @@ function observeData(owner: Directory): void {
         lose()
       } else if (frame.type === 'ready' || frame.type === 'snapshot') {
         owner.profiles = profileDirectory(frame)
+        owner.dataRetry.connectedAt ??= Date.now()
         publishData(owner)
       }
     },
@@ -206,6 +235,7 @@ export function subscribeSessionAccount(
     evidence: null,
     native: null,
     data: null,
+    dataRetry: { failures: 0 },
     profiles: new Map()
   })
   let entry = owner.entries.get(key)
@@ -247,6 +277,8 @@ export function subscribeSessionAccount(
         owner.data = null
         owner.profiles.clear()
         attempt?.close?.()
+        clearTimeout(owner.dataRetry.timer)
+        owner.dataRetry = { failures: 0 }
       }
       if (owner.nativeEntries.size === 0) {
         const attempt = owner.native
