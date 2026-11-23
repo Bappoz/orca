@@ -3,11 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { AgentCardData } from '../live-node-types'
 
+const transcript = vi.hoisted(() => ({ openWorkerTranscript: vi.fn() }))
+vi.mock('@/lib/open-orchestration-worker', () => transcript)
+
 const client = vi.hoisted(() => ({ applyOps: vi.fn(async () => ({})) }))
 vi.mock('../../state/canvas-board-client', () => client)
 
 const { useCanvasStore } = await import('../../state/canvas-store')
-const { EndedAgentCard, rememberLastSeenStatus } = await import('./EndedAgentCard')
+const { EndedAgentCard, rememberLastSeenStatus, rememberWorkerDispatch } =
+  await import('./EndedAgentCard')
 
 afterEach(cleanup)
 
@@ -25,6 +29,25 @@ const data: AgentCardData = {
 }
 
 describe('EndedAgentCard', () => {
+  it('opens a remembered local worker transcript, but offers none for plain or remote cards', () => {
+    rememberWorkerDispatch('worker-pane', 'dispatch-123')
+    const view = render(<EndedAgentCard data={{ ...data, paneKey: 'worker-pane' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open transcript' }))
+    expect(transcript.openWorkerTranscript).toHaveBeenCalledWith('dispatch-123', { kind: 'local' })
+    view.rerender(<EndedAgentCard data={{ ...data, paneKey: 'plain-pane' }} />)
+    expect(screen.queryByRole('button', { name: 'Open transcript' })).toBeNull()
+    view.rerender(
+      <EndedAgentCard
+        data={{
+          ...data,
+          paneKey: 'worker-pane',
+          target: { kind: 'environment', environmentId: 'remote-1' }
+        }}
+      />
+    )
+    expect(screen.queryByRole('button', { name: 'Open transcript' })).toBeNull()
+  })
+
   it('shows what this window last saw and removes the card with its rev', () => {
     useCanvasStore.setState({ activeBoardId: 'b1' })
     rememberLastSeenStatus('tx:1', {

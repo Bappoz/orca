@@ -11,16 +11,18 @@ const mocks = vi.hoisted(() => ({
   closeTerminalTab: vi.fn(),
   stopOrchestrationWorker: vi.fn(),
   releaseOrchestrationWorker: vi.fn(),
-  activateTabAndFocusPane: vi.fn(),
+  revealTerminalPane: vi.fn(),
   setWorkerKeptOpen: vi.fn(),
   sendMessageToAgent: vi.fn(),
   toastError: vi.fn(),
   focusLive: vi.fn(),
-  parentKeyDown: vi.fn()
+  parentKeyDown: vi.fn(),
+  callRuntimeRpc: vi.fn()
 }))
 vi.mock('@/lib/agent-session/messaging/agent-message-send', () => ({
   sendMessageToAgent: mocks.sendMessageToAgent
 }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 vi.mock('../../focus/use-canvas-live-focus', () => ({
   useCanvasLiveFocus: () => mocks.focusLive
@@ -35,8 +37,8 @@ vi.mock('@/lib/stop-orchestration-worker', () => ({
 vi.mock('@/lib/release-orchestration-worker', () => ({
   releaseOrchestrationWorker: mocks.releaseOrchestrationWorker
 }))
-vi.mock('@/lib/workspace/tabs/activate-tab-and-focus-pane', () => ({
-  activateTabAndFocusPane: mocks.activateTabAndFocusPane
+vi.mock('@/lib/workspace/activation/reveal-terminal-pane', () => ({
+  revealTerminalPane: mocks.revealTerminalPane
 }))
 vi.mock('@/runtime/agent-orchestration/worker-auto-close', () => ({
   setWorkerKeptOpen: mocks.setWorkerKeptOpen,
@@ -69,7 +71,14 @@ const data: AgentCardData = {
 }
 
 function renderFooter(
-  opts: { dispatchId?: string; tab?: string; asking?: boolean; question?: string } = {}
+  opts: {
+    dispatchId?: string
+    tab?: string
+    asking?: boolean
+    question?: string
+    runId?: string
+    taskId?: string
+  } = {}
 ): void {
   const tab = opts.tab ?? 'ta'
   const view = fakeAppStateView({
@@ -78,7 +87,13 @@ function renderFooter(
       [tab]: { root: { type: 'leaf', leafId: LEAF }, ptyIdsByLeafId: { [LEAF]: 'pty-1' } }
     },
     runtimeAgentOrchestrationByPaneKey: opts.dispatchId
-      ? { [`${tab}:${LEAF}`]: { dispatchId: opts.dispatchId } }
+      ? {
+          [`${tab}:${LEAF}`]: {
+            dispatchId: opts.dispatchId,
+            taskId: opts.taskId ?? 'task-1',
+            orchestrationRunId: opts.runId
+          }
+        }
       : {}
   })
   render(
@@ -101,6 +116,42 @@ function renderFooter(
 }
 
 describe('AgentCardFooter', () => {
+  it('resolves a pending worker gate using its chosen option', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({
+      gates: [{ id: 'gate-1', task_id: 'task-1', question: 'Ship?', options: '["yes","no"]' }]
+    })
+    const call = vi.fn().mockResolvedValue({ ok: true, result: { gate: { status: 'resolved' } } })
+    Object.defineProperty(window, 'api', { configurable: true, value: { runtime: { call } } })
+    renderFooter({ dispatchId: 'dispatch-1', taskId: 'task-1', runId: 'run-1' })
+    fireEvent.click(await screen.findByRole('button', { name: 'yes' }))
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'orchestration.gateResolve',
+          params: { id: 'gate-1', resolution: 'yes', run: 'run-1' }
+        })
+      )
+    )
+  })
+
+  it('shows a refusal and refreshes the pending gate', async () => {
+    mocks.callRuntimeRpc.mockResolvedValue({
+      gates: [{ id: 'gate-2', task_id: 'task-2', question: 'Proceed?', options: '[]' }]
+    })
+    const call = vi
+      .fn()
+      .mockResolvedValue({ ok: false, error: { code: 'refused', message: 'Already resolved' } })
+    Object.defineProperty(window, 'api', { configurable: true, value: { runtime: { call } } })
+    renderFooter({ dispatchId: 'dispatch-2', taskId: 'task-2', runId: 'run-2' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith(expect.any(String), {
+        description: 'Already resolved'
+      })
+    )
+    await waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
+  })
+
   it('closes the tab only after the confirmation', () => {
     renderFooter()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
@@ -120,7 +171,12 @@ describe('AgentCardFooter', () => {
   it('opens the pane as a tab through its current key', () => {
     renderFooter({ tab: MOVED_LEAF_TAB })
     fireEvent.click(screen.getByRole('button', { name: 'Open as tab' }))
-    expect(mocks.activateTabAndFocusPane).toHaveBeenCalledWith(MOVED_LEAF_TAB, LEAF)
+    expect(mocks.revealTerminalPane).toHaveBeenCalledWith({
+      worktreeId: 'wt',
+      executionHostId: null,
+      tabId: 'tb',
+      leafId: '00000000-0000-4000-8000-000000000001'
+    })
   })
 
   it('stops a worker by its dispatch', () => {

@@ -151,6 +151,8 @@ export type KeybindingActionId =
   | 'canvas.zoomToFit'
   | 'canvas.toggleMinimap'
   | 'canvas.askAi'
+  | 'canvas.newAgent'
+  | 'canvas.newTerminal'
   | 'canvas.board.new'
   | 'canvas.board.next'
   | 'canvas.board.previous'

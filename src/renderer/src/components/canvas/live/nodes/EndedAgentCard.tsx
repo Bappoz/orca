@@ -1,6 +1,7 @@
 import React from 'react'
-import { Trash2 } from 'lucide-react'
+import { FileText, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { openWorkerTranscript } from '@/lib/open-orchestration-worker'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -18,6 +19,15 @@ type LastSeen = Pick<
 // Session memory only: a pane's status row disappears with its terminal, and the board does not
 // persist status. After a restart an ended card shows its title and time alone.
 const lastSeenStatus = new Map<string, Partial<LastSeen>>()
+const lastSeenDispatch = new Map<string, string>()
+
+export function rememberWorkerDispatch(paneKey: string, dispatchId: string | null): void {
+  if (dispatchId) {
+    lastSeenDispatch.set(paneKey, dispatchId)
+  } else {
+    lastSeenDispatch.delete(paneKey)
+  }
+}
 
 export function rememberLastSeenStatus(paneKey: string, entry: Partial<LastSeen>): void {
   const { agentType, terminalTitle, toolName, toolInput, lastAssistantMessage } = entry
@@ -34,6 +44,7 @@ export function EndedAgentCard({ data }: { data: AgentCardData }): React.JSX.Ele
   const t = useTranslate()
   // Remembered from local status rows only: a remote card with the same pane key has none.
   const seen = data.target.kind === 'local' ? lastSeenStatus.get(data.paneKey) : undefined
+  const dispatchId = data.target.kind === 'local' ? lastSeenDispatch.get(data.paneKey) : undefined
   const now = useMinuteClock()
   const statusLine = seen ? formatAgentToolPreviewLine(seen, false) : ''
   const remove = (): void => {
@@ -66,10 +77,22 @@ export function EndedAgentCard({ data }: { data: AgentCardData }): React.JSX.Ele
                 time: formatUiRelativeTime(data.endedAt - now)
               })}
         </span>
-        <Button size="xs" variant="ghost" onClick={remove}>
-          <Trash2 />
-          {t('canvas.live.remove', 'Remove')}
-        </Button>
+        <div className="flex items-center gap-1">
+          {dispatchId ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => void openWorkerTranscript(dispatchId, data.target)}
+            >
+              <FileText />
+              {t('canvas.live.openTranscript', 'Open transcript')}
+            </Button>
+          ) : null}
+          <Button size="xs" variant="ghost" onClick={remove}>
+            <Trash2 />
+            {t('canvas.live.remove', 'Remove')}
+          </Button>
+        </div>
       </div>
     </div>
   )

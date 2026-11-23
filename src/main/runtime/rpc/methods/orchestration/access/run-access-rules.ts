@@ -226,6 +226,22 @@ export function gateResolveAccess(
   if (!existing) {
     throw new Error(`Gate not found: ${input.params.id}`)
   }
+  if (
+    input.ctx.caller?.kind === 'desktop' &&
+    input.caller === undefined &&
+    input.ctx.orchestrationCaller === undefined &&
+    input.ctx.orchestrationCompatibilityEvidence === undefined
+  ) {
+    const run = input.ctx.runtime.getOrchestrationDb().getRun(existing.run_id)
+    if (
+      existing.status !== 'pending' ||
+      !run ||
+      (input.params.run && input.params.run !== run.id)
+    ) {
+      throw new Error(`Gate not found: ${input.params.id}`)
+    }
+    return { run }
+  }
   const { run } = coordinatedRunAccess(input)
   // Hide foreign gates as missing so probes cannot map other Runs.
   if (existing.run_id !== run.id) {

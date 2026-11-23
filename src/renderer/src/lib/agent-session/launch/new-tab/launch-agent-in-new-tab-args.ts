@@ -52,6 +52,8 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
    * terminal route, whose readiness signal the client watches itself.
    */
   onPromptDeliveryUnconfirmed?: () => void
+  /** Extra env for the new tab's panes, merged over the planned startup env (local terminal tabs only). */
+  startupEnv?: Readonly<Record<string, string>>
   /** Keep terminal launches in a floating workspace from taking global selection. */
   activate?: boolean
   /** The launch seeds a workspace being opened, so its PTY spawn must not reshuffle Recent. */

@@ -76,4 +76,19 @@ describe('canvas keybindings', () => {
       )
     ).toBe(false)
   })
+
+  it('creates an agent or terminal with Shift+A / Shift+T while bare A and T keep their tools', () => {
+    const shiftA = { key: 'A', code: 'KeyA', shiftKey: true }
+    const shiftT = { key: 'T', code: 'KeyT', shiftKey: true }
+    const bareA = { key: 'a', code: 'KeyA' }
+    const bareT = { key: 't', code: 'KeyT' }
+    for (const platform of ['linux', 'darwin', 'win32'] as const) {
+      expect(keybindingMatchesAction('canvas.newAgent', shiftA, platform)).toBe(true)
+      expect(keybindingMatchesAction('canvas.newTerminal', shiftT, platform)).toBe(true)
+      expect(keybindingMatchesAction('canvas.tool.arrow', bareA, platform)).toBe(true)
+      expect(keybindingMatchesAction('canvas.tool.text', bareT, platform)).toBe(true)
+      expect(keybindingMatchesAction('canvas.tool.arrow', shiftA, platform)).toBe(false)
+      expect(keybindingMatchesAction('canvas.newAgent', bareA, platform)).toBe(false)
+    }
+  })
 })

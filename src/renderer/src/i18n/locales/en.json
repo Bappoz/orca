@@ -27206,6 +27206,8 @@
       "canvasToggleMinimap": "Toggle minimap",
       "canvasAskAi": "Ask AI",
       "canvasBoardNew": "New board",
+      "canvasNewAgent": "New agent",
+      "canvasNewTerminal": "New terminal",
       "canvasBoardNext": "Next board",
       "canvasBoardPrevious": "Previous board"
     },
@@ -31923,6 +31925,20 @@
     }
   },
   "canvas": {
+    "create": {
+      "notTerminal": "This agent did not open a terminal.",
+      "terminalFailed": "Could not open a terminal.",
+      "noPane": "The terminal opened but has no pane to show.",
+      "placeFailed": "The tab opened but could not be added to the board.",
+      "defaultSaved": "Saved as the board default.",
+      "defaultFailed": "Could not save the default.",
+      "useAsDefault": "Use as board default",
+      "openTerminal": "Open terminal",
+      "noWorkspace": "No local workspace to open it in.",
+      "pickWorkspace": "Choose a workspace",
+      "searchAgents": "Search agents and setups",
+      "searchWorkspaces": "Search workspaces"
+    },
     "page": {
       "loading": "Loading boards…",
       "unsupported": "Canvas is not available on this host.",
@@ -32023,6 +32039,10 @@
       "closeTab": "Close tab",
       "stopWorker": "Stop worker",
       "releaseWorker": "Release worker",
+      "gateRefused": "Orca couldn’t resolve the gate.",
+      "gateApprove": "Approve",
+      "gateDeny": "Deny",
+      "openTranscript": "Open transcript",
       "releaseRefused": "Orca couldn’t release the worker.",
       "releasePending": "The worker is still closing.",
       "keepOpenFailed": "Orca couldn’t change keep open.",
@@ -32059,6 +32079,12 @@
     },
     "focus": {
       "notFound": "That item is not on this board."
+    },
+    "addTab": {
+      "gone": "This terminal is no longer open.",
+      "alreadyThere": "This terminal is already on the board.",
+      "failed": "Could not add the terminal to the board.",
+      "menu": "Add to Canvas"
     }
   }
 }

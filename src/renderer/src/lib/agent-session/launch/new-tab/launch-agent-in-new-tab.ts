@@ -257,7 +257,9 @@ function openAgentInNewTab(
     pendingStartup: {
       ...(trustWorktreeId ? { trustWorktreeId } : {}),
       command: startupPlan.launchCommand,
-      ...(startupPlan.env ? { env: startupPlan.env } : {}),
+      ...(startupPlan.env || args.startupEnv
+        ? { env: { ...startupPlan.env, ...args.startupEnv } }
+        : {}),
       launchConfig: startupPlan.launchConfig,
       launchAgent: agent,
       ...(agentArgs !== undefined ? { agentArgsOverride: agentArgs } : {}),

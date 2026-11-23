@@ -9,7 +9,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/style.css'
 import './canvas.css'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { focusSurfaceOnPointerDown } from '../create/surface-pointer-focus'
+import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
 import { CanvasToolbar } from '../toolbar/CanvasToolbar'
 import { useCanvasShortcuts } from '../toolbar/use-canvas-shortcuts'
 import { useCanvasStore } from '../state/canvas-store'
@@ -119,6 +120,7 @@ function BoardFlow({
       <CanvasToolbar />
       <CanvasZoomControls />
       <CanvasShortcuts root={root} boardId={boardId} />
+      <CanvasCreatePopover boardId={boardId} />
       {children}
     </ReactFlow>
   )
@@ -138,11 +140,7 @@ export function CanvasSurface({
       tabIndex={-1}
       className="relative flex min-h-0 min-w-0 flex-1 outline-none"
       // Clicking the surface gives it focus, so its keys reach the canvas instead of the page.
-      onPointerDownCapture={(event) => {
-        if (!isEditableTarget(event.target)) {
-          root.current?.focus({ preventScroll: true })
-        }
-      }}
+      onPointerDownCapture={(event) => focusSurfaceOnPointerDown(root.current, event)}
     >
       <ReactFlowProvider key={boardId}>
         <CanvasBoardIdContext.Provider value={boardId}>

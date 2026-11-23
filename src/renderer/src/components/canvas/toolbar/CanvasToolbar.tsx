@@ -14,7 +14,7 @@ import {
   WandSparkles,
   type LucideIcon
 } from 'lucide-react'
-import { Panel } from '@xyflow/react'
+import { Panel, useReactFlow } from '@xyflow/react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -24,9 +24,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 import { useCanvasStore } from '../state/canvas-store'
 import type { CanvasTool } from '../state/canvas-tools'
+import { canvasCenterPoint } from './use-canvas-shortcuts'
 
 type ToolbarItem =
   | { kind: 'tool'; tool: CanvasTool; icon: LucideIcon; actionId: KeybindingActionId }
+  | { kind: 'create'; id: 'agent' | 'terminal'; icon: LucideIcon; actionId: KeybindingActionId }
   | { kind: 'soon'; id: string; icon: LucideIcon; actionId?: KeybindingActionId }
   | { kind: 'separator'; id: string }
 
@@ -34,8 +36,8 @@ const ITEMS: readonly ToolbarItem[] = [
   { kind: 'tool', tool: 'select', icon: MousePointer2, actionId: 'canvas.tool.select' },
   { kind: 'tool', tool: 'hand', icon: Hand, actionId: 'canvas.tool.hand' },
   { kind: 'separator', id: 's1' },
-  { kind: 'soon', id: 'agent', icon: Bot },
-  { kind: 'soon', id: 'terminal', icon: SquareTerminal },
+  { kind: 'create', id: 'agent', icon: Bot, actionId: 'canvas.newAgent' },
+  { kind: 'create', id: 'terminal', icon: SquareTerminal, actionId: 'canvas.newTerminal' },
   { kind: 'separator', id: 's2' },
   { kind: 'tool', tool: 'note', icon: StickyNote, actionId: 'canvas.tool.note' },
   { kind: 'tool', tool: 'text', icon: Type, actionId: 'canvas.tool.text' },
@@ -81,7 +83,7 @@ function ToolbarButton({
   actionId?: KeybindingActionId
   active?: boolean
   disabled?: boolean
-  onClick?: () => void
+  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const label = useItemLabel(id)
@@ -120,6 +122,8 @@ function ToolbarButton({
 export function CanvasToolbar(): React.JSX.Element {
   const activeTool = useCanvasStore((s) => s.activeTool)
   const setActiveTool = useCanvasStore((s) => s.setActiveTool)
+  const requestCreate = useCanvasStore((s) => s.requestCreate)
+  const flow = useReactFlow()
   return (
     <Panel
       position="top-center"
@@ -137,6 +141,20 @@ export function CanvasToolbar(): React.JSX.Element {
             actionId={item.actionId}
             active={activeTool === item.tool}
             onClick={() => setActiveTool(item.tool)}
+          />
+        ) : item.kind === 'create' ? (
+          <ToolbarButton
+            key={item.id}
+            id={item.id}
+            icon={item.icon}
+            actionId={item.actionId}
+            onClick={(event) => {
+              const canvas = event.currentTarget.closest('.react-flow')
+              requestCreate(
+                item.id,
+                canvas ? canvasCenterPoint(canvas, flow) : flow.screenToFlowPosition({ x: 0, y: 0 })
+              )
+            }}
           />
         ) : (
           <ToolbarButton

@@ -48,6 +48,21 @@ export async function applyOps(boardId: string, ops: CanvasOp[]): Promise<Canvas
   return callRuntimeRpc<CanvasApplyResult>(LOCAL, 'canvas.apply', { boardId, ops })
 }
 
+export async function setBoardSettings(
+  boardId: string,
+  patch: {
+    defaultWorkspace?: CanvasBoard['defaultWorkspace']
+    agentsMayEditUserItems?: boolean
+  }
+): Promise<CanvasBoard> {
+  return (
+    await callRuntimeRpc<{ board: CanvasBoard }>(LOCAL, 'canvas.boardSettings', {
+      boardId,
+      ...patch
+    })
+  ).board
+}
+
 export async function attachRun(boardId: string, runId: string): Promise<CanvasBoard> {
   return (
     await callRuntimeRpc<{ board: CanvasBoard }>(LOCAL, 'canvas.runAttach', {

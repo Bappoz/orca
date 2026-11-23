@@ -15,6 +15,7 @@ import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionS
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
+import { AddTabToCanvasMenuItem } from './AddTabToCanvasMenuItem'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 
 const TAB_COLORS = [
@@ -217,6 +218,7 @@ export function SortableTabContextMenu({
           {t('components.tab.bar.SortableTabContextMenu.allowAutoClose', 'Allow Auto-Close')}
         </ContextMenuItem>
       ) : null}
+      <AddTabToCanvasMenuItem tabId={tab.id} worktreeId={tab.worktreeId} />
       <CopyTabIdMenuItem
         menuKind="context"
         reference={{

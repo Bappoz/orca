@@ -8,6 +8,10 @@ import { applyCanvasBoardFrame } from './canvas-board-frames'
 import type { CanvasTool } from './canvas-tools'
 
 export type CanvasViewport = { x: number; y: number; zoom: number }
+export type CanvasCreateRequest = {
+  kind: 'agent' | 'terminal'
+  point: { x: number; y: number }
+}
 export type CanvasPageStatus = 'loading' | 'ready' | 'unsupported' | 'error'
 
 type CanvasState = {
@@ -20,6 +24,8 @@ type CanvasState = {
   viewportByBoardId: Record<string, CanvasViewport>
   activeTool: CanvasTool
   minimapOpen: boolean
+  /** Flow-space point where the New agent / Terminal popover opens; null when closed. */
+  createRequest: CanvasCreateRequest | null
 }
 
 type CanvasActions = {
@@ -36,6 +42,8 @@ type CanvasActions = {
   setViewport: (boardId: string, viewport: CanvasViewport) => void
   setActiveTool: (tool: CanvasTool) => void
   toggleMinimap: () => void
+  requestCreate: (kind: CanvasCreateRequest['kind'], point: CanvasCreateRequest['point']) => void
+  clearCreate: () => void
 }
 
 const initialState: CanvasState = {
@@ -46,7 +54,8 @@ const initialState: CanvasState = {
   boardsById: {},
   viewportByBoardId: {},
   activeTool: 'select',
-  minimapOpen: false
+  minimapOpen: false,
+  createRequest: null
 }
 
 function errorCode(error: unknown): string | null {
@@ -217,6 +226,8 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
     setViewport: (boardId, viewport) =>
       set((state) => ({ viewportByBoardId: { ...state.viewportByBoardId, [boardId]: viewport } })),
     setActiveTool: (tool) => set({ activeTool: tool }),
-    toggleMinimap: () => set((state) => ({ minimapOpen: !state.minimapOpen }))
+    toggleMinimap: () => set((state) => ({ minimapOpen: !state.minimapOpen })),
+    requestCreate: (kind, point) => set({ createRequest: { kind, point } }),
+    clearCreate: () => set({ createRequest: null })
   }
 })

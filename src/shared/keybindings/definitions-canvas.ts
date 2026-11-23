@@ -61,6 +61,16 @@ export const KEYBINDING_DEFINITION_CANVAS: readonly KeybindingDefinition[] = [
   canvasTool('canvas.toggleMinimap', 'Toggle minimap', 'M', ['minimap', 'map']),
   canvasTool('canvas.askAi', 'Ask AI', 'Slash', ['ask', 'ai', 'prompt']),
   {
+    ...canvasTool('canvas.newAgent', 'New agent', 'Shift+A', ['agent', 'new', 'launch']),
+    allowBareCharacterKeybindings: undefined,
+    allowShiftOnlyKeybindings: true
+  },
+  {
+    ...canvasTool('canvas.newTerminal', 'New terminal', 'Shift+T', ['terminal', 'new', 'shell']),
+    allowBareCharacterKeybindings: undefined,
+    allowShiftOnlyKeybindings: true
+  },
+  {
     id: 'canvas.board.new',
     title: 'New board',
     group: 'Canvas',

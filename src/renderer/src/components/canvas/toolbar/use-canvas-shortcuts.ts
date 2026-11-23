@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,6 +36,8 @@ const COMMANDS = [
   'canvas.zoomReset',
   'canvas.zoomToFit',
   'canvas.toggleMinimap',
+  'canvas.newAgent',
+  'canvas.newTerminal',
   'canvas.board.new',
   'canvas.board.next',
   'canvas.board.previous'
@@ -62,6 +64,15 @@ function matchCanvasKey(
   return command ? { kind: 'command', command } : null
 }
 
+/** Flow-space centre of the canvas element; where a create opens when no pointer was seen. */
+export function canvasCenterPoint(
+  element: Element,
+  flow: Pick<ReturnType<typeof useReactFlow>, 'screenToFlowPosition'>
+): { x: number; y: number } {
+  const rect = element.getBoundingClientRect()
+  return flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+}
+
 function stepBoard(direction: 1 | -1): void {
   const { openBoardIds, activeBoardId, openBoard } = useCanvasStore.getState()
   const index = activeBoardId ? openBoardIds.indexOf(activeBoardId) : -1
@@ -76,11 +87,22 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
   const flow = useReactFlow()
   const openLive = useCanvasLiveFocus(boardId)
   const t = useTranslate()
+  const pointer = useRef<{ x: number; y: number } | null>(null)
   const run = useLatestHandler((action: CanvasKeyAction) => {
     const store = useCanvasStore.getState()
     if (action.kind === 'tool') {
       store.setActiveTool(action.tool)
       return
+    }
+    const requestCreateAtPointer = (kind: 'agent' | 'terminal'): void => {
+      const seen = pointer.current
+      const node = root.current
+      const point = seen
+        ? flow.screenToFlowPosition(seen)
+        : node
+          ? canvasCenterPoint(node, flow)
+          : { x: 0, y: 0 }
+      store.requestCreate(kind, point)
     }
     const commands: Record<CanvasCommand, () => void> = {
       'canvas.zoomIn': () => void flow.zoomIn(),
@@ -88,6 +110,8 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       'canvas.zoomReset': () => void flow.zoomTo(1),
       'canvas.zoomToFit': () => void flow.fitView(),
       'canvas.toggleMinimap': store.toggleMinimap,
+      'canvas.newAgent': () => requestCreateAtPointer('agent'),
+      'canvas.newTerminal': () => requestCreateAtPointer('terminal'),
       'canvas.board.new': () =>
         void store.createBoard(t('canvas.board.untitled', 'Untitled board')),
       'canvas.board.next': () => stepBoard(1),
@@ -95,6 +119,15 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
     }
     commands[action.command]()
   })
+
+  useEffect(() => {
+    const node = root.current
+    const onPointerMove = (event: PointerEvent): void => {
+      pointer.current = { x: event.clientX, y: event.clientY }
+    }
+    node?.addEventListener('pointermove', onPointerMove)
+    return () => node?.removeEventListener('pointermove', onPointerMove)
+  }, [root])
 
   useEffect(() => {
     const platform = getShortcutPlatform()

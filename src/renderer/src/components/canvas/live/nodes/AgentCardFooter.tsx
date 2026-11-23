@@ -11,24 +11,26 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { useAppStore } from '@/store/index'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import {
   canStopOrchestrationWorker,
   stopOrchestrationWorker
 } from '@/lib/stop-orchestration-worker'
 import { releaseOrchestrationWorker } from '@/lib/release-orchestration-worker'
-import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
+import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentCardData } from '../live-node-types'
 import { livePaneLocation, paneTabLocation } from '../pane-pty'
 import { agentCardActions } from '../session/agent-card-actions'
+import { useLiveRunsStore } from '../live-runs-store'
 import { useKeepEventsFromFlow } from './keep-events-from-flow'
 import { FooterButton } from './AgentCardFooterButton'
 import { AgentCardKeepOpenButton } from './AgentCardKeepOpenButton'
 import { tabTitleOf } from './use-agent-card-identity'
+import { rememberWorkerDispatch } from './EndedAgentCard'
+import { AgentCardGate } from './AgentCardGate'
 import { AgentCardSendRow } from './AgentCardSendRow'
 
 const FOOTER_EXTRA_EVENTS = ['touchstart', 'touchmove'] as const
@@ -60,6 +62,28 @@ export function AgentCardFooter({
   const dispatchId = useAppStateValue((s) =>
     paneKey ? (selectVisibleAgentOrchestration(s)[paneKey]?.dispatchId ?? null) : null
   )
+  React.useEffect(() => {
+    if (data.target.kind === 'local' && paneKey && worktreeId) {
+      rememberWorkerDispatch(data.paneKey, dispatchId)
+    }
+  }, [data.paneKey, data.target.kind, dispatchId, paneKey, worktreeId])
+  const graphRunId = useLiveRunsStore((s) =>
+    data.runKey ? (s.runs[data.runKey]?.graph?.run.id ?? null) : null
+  )
+  const graphTaskId = useLiveRunsStore((s) =>
+    data.runKey && dispatchId
+      ? (s.runs[data.runKey]?.graph?.dispatches.find((dispatch) => dispatch.id === dispatchId)
+          ?.taskId ?? null)
+      : null
+  )
+  const contextTaskId = useAppStateValue((s) =>
+    paneKey ? (selectVisibleAgentOrchestration(s)[paneKey]?.taskId ?? null) : null
+  )
+  const contextRunId = useAppStateValue((s) =>
+    paneKey ? (selectVisibleAgentOrchestration(s)[paneKey]?.orchestrationRunId ?? null) : null
+  )
+  const taskId = graphTaskId ?? contextTaskId
+  const runId = graphRunId ?? contextRunId
   const tabHasSeveralPanes = useAppStateValue((s) => {
     const tabId = paneKey ? parsePaneKey(paneKey)?.tabId : null
     const root = tabId ? s.terminalLayoutsByTabId?.[tabId]?.root : null
@@ -87,6 +111,9 @@ export function AgentCardFooter({
       data-canvas-node-controls=""
       className="mt-auto flex shrink-0 flex-col gap-1"
     >
+      {data.target.kind === 'local' && dispatchId && runId && taskId ? (
+        <AgentCardGate runId={runId} taskId={taskId} />
+      ) : null}
       {actions.send && (composing || asking) ? (
         <AgentCardSendRow
           worktreeId={worktreeId}
@@ -112,8 +139,7 @@ export function AgentCardFooter({
           <FooterButton
             label={openLabel}
             onClick={() => {
-              useAppStore.getState().setActiveView('terminal')
-              activateTabAndFocusPane(tabId, leafId)
+              revealTerminalPane({ worktreeId, tabId, leafId, executionHostId: null })
             }}
           >
             <ArrowUpRight className="size-4" />

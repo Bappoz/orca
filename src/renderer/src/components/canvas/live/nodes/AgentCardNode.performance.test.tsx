@@ -58,6 +58,9 @@ vi.mock('@/components/dashboard/terminal-preview/AgentTerminalPreview', () => ({
   }
 }))
 
+const gateCalls = vi.hoisted(() => vi.fn(async () => ({ gates: [] })))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: gateCalls }))
+const { AgentCardGate } = await import('./AgentCardGate')
 const { AgentCardNode } = await import('./AgentCardNode')
 const { buildLiveLayer } = await import('../run-graph-adapter')
 const { reuseStableNodes } = await import('../reuse-stable-nodes')
@@ -151,6 +154,19 @@ function renderCards(map: ReturnType<typeof statusMap>): Record<string, number> 
 const working: Partial<AgentStatusEntry> = { state: 'working', stateHistory: [] }
 
 describe('agent card render contract', () => {
+  it('fetches pending gates once for multiple cards in the same Run', async () => {
+    gateCalls.mockClear()
+    await act(async () => {
+      render(
+        <>
+          <AgentCardGate runId="perf-run" taskId="task-a" />
+          <AgentCardGate runId="perf-run" taskId="task-b" />
+        </>
+      )
+    })
+    expect(gateCalls).toHaveBeenCalledTimes(1)
+  })
+
   it('re-renders only the card whose pane status changed', () => {
     const map = statusMap({ [A]: { ...working }, [B]: { ...working } })
     const renders = renderCards(map)
