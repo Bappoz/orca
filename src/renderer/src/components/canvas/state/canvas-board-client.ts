@@ -47,3 +47,35 @@ export async function deleteBoard(boardId: string): Promise<void> {
 export async function applyOps(boardId: string, ops: CanvasOp[]): Promise<CanvasApplyResult> {
   return callRuntimeRpc<CanvasApplyResult>(LOCAL, 'canvas.apply', { boardId, ops })
 }
+
+export async function attachRun(boardId: string, runId: string): Promise<CanvasBoard> {
+  return (
+    await callRuntimeRpc<{ board: CanvasBoard }>(LOCAL, 'canvas.runAttach', {
+      boardId,
+      target: LOCAL,
+      runId
+    })
+  ).board
+}
+
+export async function detachRun(boardId: string, runId: string): Promise<CanvasBoard> {
+  return (
+    await callRuntimeRpc<{ board: CanvasBoard }>(LOCAL, 'canvas.runDetach', {
+      boardId,
+      runId
+    })
+  ).board
+}
+
+export type CanvasRunSummary = { id: string; objective: string; updated_at: string }
+
+export async function listLocalRuns(): Promise<CanvasRunSummary[]> {
+  return (
+    await callRuntimeRpc<{ runs: CanvasRunSummary[] }>(
+      LOCAL,
+      'orchestration.runList',
+      {},
+      { suppressFeatureInteraction: true }
+    )
+  ).runs
+}

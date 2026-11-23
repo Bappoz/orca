@@ -31956,7 +31956,15 @@
       "new": "New board",
       "nameLabel": "Board name",
       "closeTab": "Close board tab",
-      "untitled": "Untitled board"
+      "untitled": "Untitled board",
+      "attachRun": "Attach Run…",
+      "detach": "Detach",
+      "attachTitle": "Attach Run",
+      "attachDescription": "Show a Run’s agents on this board.",
+      "attachLoading": "Loading Runs…",
+      "attachError": "Could not load Runs.",
+      "attachRetry": "Retry",
+      "attachEmpty": "No Runs to attach"
     },
     "common": {
       "cancel": "Cancel"
@@ -31966,7 +31974,9 @@
       "createFailed": "Could not create the board.",
       "renameFailed": "Could not rename the board.",
       "duplicateFailed": "Could not duplicate the board.",
-      "deleteFailed": "Could not delete the board."
+      "deleteFailed": "Could not delete the board.",
+      "attachFailed": "Could not attach the Run.",
+      "detachFailed": "Could not detach the Run."
     },
     "zoom": {
       "out": "Zoom out",
@@ -32000,6 +32010,22 @@
         "handoff": "Handoff"
       },
       "noStatus": "No status yet",
+      "openAsTab": "Open as tab",
+      "sendMessage": "Send a message",
+      "sendPlaceholder": "Send a message…",
+      "reply": "Reply…",
+      "focusToAnswer": "Focus to answer",
+      "close": "Close",
+      "closeTitle": "Close “{{name}}”?",
+      "closeDescription": "The terminal tab closes.",
+      "closeTabName": "Tab: {{title}}",
+      "closeSeveralPanes": "This tab has more than one pane. The whole tab closes, including the other panes.",
+      "closeTab": "Close tab",
+      "stopWorker": "Stop worker",
+      "releaseWorker": "Release worker",
+      "releaseRefused": "Orca couldn’t release the worker.",
+      "releasePending": "The worker is still closing.",
+      "keepOpenFailed": "Orca couldn’t change keep open.",
       "question": "Waiting for an answer",
       "loading": "Loading Run…",
       "reconnecting": "Reconnecting…",

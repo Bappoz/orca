@@ -4,6 +4,7 @@ import { Handle, Position, useViewportStore, type NodeProps } from '@xyflow/reac
 import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { interactivePromptLabel } from '../../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { formatAgentToolPreviewLine } from '../../../../../../shared/agent-status/presentation/agent-tool-preview'
 import type { AgentCardData, AgentCardNode as AgentCardNodeType } from '../live-node-types'
@@ -12,6 +13,7 @@ import { livePaneLocation } from '../pane-pty'
 import { useCanvasLivePane } from '../../focus/canvas-live-pane'
 import { useCanvasBoardId } from '../../focus/canvas-board-id'
 import { AgentCardLive } from './AgentCardLive'
+import { AgentCardFooter } from './AgentCardFooter'
 import { AgentCardMirror } from './AgentCardMirror'
 import { useAgentCardIdentity } from './use-agent-card-identity'
 import { EndedAgentCard } from './EndedAgentCard'
@@ -21,10 +23,12 @@ const MAX_SUBAGENT_CHIPS = 3
 /** What a live agent shows; only fields its status entry carries, never inferred reasoning. */
 export function AgentCardBody({
   data,
-  compact
+  compact,
+  nodeId
 }: {
   data: AgentCardData
   compact: boolean
+  nodeId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const { local, entry, name } = useAgentCardIdentity(data)
@@ -62,7 +66,8 @@ export function AgentCardBody({
           {entry.lastAssistantMessage ? (
             <p className="line-clamp-3 text-muted-foreground">{entry.lastAssistantMessage}</p>
           ) : null}
-          {entry.interactivePrompt ? (
+          {/* A local card asks in its footer's reply row instead. */}
+          {entry.interactivePrompt && !local ? (
             <p className="flex items-center gap-1 text-agent-question-text">
               <MessageCircleQuestion className="size-3.5" />
               {t('canvas.live.question', 'Waiting for an answer')}
@@ -97,6 +102,19 @@ export function AgentCardBody({
           )}
         </p>
       )}
+      {compact || !local ? null : (
+        <AgentCardFooter
+          data={data}
+          name={name}
+          nodeId={nodeId}
+          asking={Boolean(entry?.interactivePrompt)}
+          question={interactivePromptLabel(
+            entry?.interactivePrompt,
+            entry?.toolName,
+            entry?.agentType
+          )}
+        />
+      )}
     </div>
   )
 }
@@ -117,7 +135,7 @@ export const AgentCardNode = React.memo(function AgentCardNode({
       ) : live ? (
         <AgentCardLive nodeId={id} data={data} />
       ) : (
-        <AgentCardBody data={data} compact={compact} />
+        <AgentCardBody data={data} compact={compact} nodeId={id} />
       )}
       <Handle type="source" position={Position.Right} isConnectable={false} className="opacity-0" />
     </>

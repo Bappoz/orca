@@ -11,8 +11,12 @@ export function canvasShortcutAllowed(event: KeyboardEvent, root: HTMLElement): 
   if (isImeOwnedKeyboardEvent(event) || textInputOwnsComposition(event)) {
     return false
   }
-  // xterm's helper textarea is not "editable" to the app router, so the terminal is checked by container.
-  if (target instanceof Element && target.closest('.xterm, [data-terminal-pane]')) {
+  // xterm's helper textarea is not "editable" to the app router, so the terminal is checked by container;
+  // node controls (footer, live header) own their keys too.
+  if (
+    target instanceof Element &&
+    target.closest('.xterm, [data-terminal-pane], [data-canvas-node-controls]')
+  ) {
     return false
   }
   return !isEditableTarget(target)

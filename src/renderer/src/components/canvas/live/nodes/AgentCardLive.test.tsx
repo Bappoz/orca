@@ -129,6 +129,13 @@ describe('live agent card', () => {
     expect(useCanvasLivePane.getState().live).toBeNull()
   })
 
+  it('leaves Escape on the return button to the canvas shortcuts', () => {
+    render(<Board />)
+    act(() => useCanvasLivePane.getState().open('b1', A.paneKey))
+    const button = screen.getByRole('button', { name: 'Return to preview' })
+    expect(button.closest('[data-canvas-node-controls]')).toBeNull()
+  })
+
   it('keeps pointer and wheel events inside the terminal body from React Flow, not the header', () => {
     const targets = canvasTargets()
     const seen: string[] = []

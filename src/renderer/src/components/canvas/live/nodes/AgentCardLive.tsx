@@ -14,6 +14,7 @@ import { useCanvasLivePane } from '../../focus/canvas-live-pane'
 import type { AgentCardData } from '../live-node-types'
 import { paneTabLocation } from '../pane-pty'
 import { useAgentCardIdentity } from './use-agent-card-identity'
+import { useKeepEventsFromFlow } from './keep-events-from-flow'
 
 /** Inside the viewport's `scale(zoom)`, size × zoom then `scale(1/zoom)` fills the card on screen
  *  at net scale 1, so xterm's pointer maths sees an unscaled surface. */
@@ -23,8 +24,6 @@ export function portalTargetStyle(zoom: number): React.CSSProperties {
     ? { width: size, height: size }
     : { width: size, height: size, transform: `scale(${1 / zoom})`, transformOrigin: 'top left' }
 }
-
-const KEEP_FROM_FLOW = ['pointerdown', 'mousedown', 'wheel', 'dblclick'] as const
 
 /** The focused card: its real terminal is portaled into the body by the terminal workbench. */
 export function AgentCardLive({
@@ -65,19 +64,8 @@ export function AgentCardLive({
     ])
   }, [nodeId, paneKey, tabId, target, worktreeId])
   React.useLayoutEffect(() => () => setTerminalPortals('canvas', []), [])
-  // React Flow's drag and zoom listen natively on ancestors; stopping here keeps the terminal's
-  // clicks, drags and wheel from panning or zooming the board. xterm, a descendant, still gets them.
-  React.useEffect(() => {
-    if (!target) {
-      return
-    }
-    const stop = (event: Event): void => event.stopPropagation()
-    const listeners = new AbortController()
-    for (const type of KEEP_FROM_FLOW) {
-      target.addEventListener(type, stop, { signal: listeners.signal })
-    }
-    return () => listeners.abort()
-  }, [target])
+  // The terminal's clicks, drags and wheel stay off the board; xterm, a descendant, still gets them.
+  useKeepEventsFromFlow(target)
 
   const close = t('canvas.live.returnToPreview', 'Return to preview')
   return (

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import type * as XyflowReact from '@xyflow/react'
+import type * as AgentCardActions from '../session/agent-card-actions'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { AppStateViewContext } from '@/store/retained-views/app-state-view'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -26,6 +27,29 @@ vi.mock('@xyflow/react', async (importOriginal) => {
   }
 })
 
+const worker = vi.hoisted(() => ({ ticks: new Set<(n: number) => void>(), footerRenders: 0 }))
+vi.mock('@/runtime/agent-orchestration/worker-auto-close', async () => {
+  const react = await import('react')
+  return {
+    setWorkerKeptOpen: vi.fn(),
+    useWorkerAutoClose: () => {
+      const [nowMs, setNowMs] = react.useState(0)
+      worker.ticks.add(setNowMs)
+      return { state: { kept: false, closesAt: 1 }, nowMs, keepOpen: vi.fn() }
+    }
+  }
+})
+vi.mock('../session/agent-card-actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof AgentCardActions>()
+  return {
+    ...actual,
+    agentCardActions: (input: Parameters<typeof actual.agentCardActions>[0]) => {
+      worker.footerRenders += 1
+      return actual.agentCardActions(input)
+    }
+  }
+})
+
 const mirrorRenders = vi.hoisted(() => new Map<string, number>())
 vi.mock('@/components/dashboard/terminal-preview/AgentTerminalPreview', () => ({
   AgentTerminalPreview: ({ ptyId }: { ptyId: string }) => {
@@ -41,6 +65,8 @@ const { dispatch, graph, task } = await import('../run-graph.test-fixture')
 
 afterEach(() => {
   cleanup()
+  worker.ticks.clear()
+  worker.footerRenders = 0
   mirrorRenders.clear()
 })
 
@@ -167,6 +193,29 @@ describe('agent card render contract', () => {
     expect(renders).toEqual(before)
     act(() => viewport.store!.setState({ transform: [10, 20, 0.3] }))
     expect(renders).toEqual({ [A]: before[A] + 1, [B]: before[B] + 1 })
+  })
+
+  it('a worker card’s countdown clock re-renders the keep-open button, never the footer', () => {
+    act(() => viewport.store!.setState({ transform: [0, 0, 1] }))
+    const view = fakeAppStateView({
+      agentStatusByPaneKey: statusMap({ [A]: { ...working } }),
+      tabsByWorktree: { wt1: [{ id: 'ta' }] },
+      terminalLayoutsByTabId: { ta: layoutOf(A, PTY_A) },
+      runtimeAgentOrchestrationByPaneKey: { [A]: { dispatchId: 'dispatch-1' } }
+    })
+    render(
+      <TooltipProvider>
+        <AppStateViewContext.Provider value={view}>
+          <AgentCardNode {...agentNodeProps(cardData(A))} />
+        </AppStateViewContext.Provider>
+      </TooltipProvider>
+    )
+    expect(worker.ticks.size).toBe(1)
+    const before = worker.footerRenders
+    for (let n = 1; n <= 3; n += 1) {
+      act(() => worker.ticks.forEach((tick) => tick(n)))
+    }
+    expect(worker.footerRenders).toBe(before)
   })
 
   it('rebuilding the layer from an identical snapshot reuses every node', () => {

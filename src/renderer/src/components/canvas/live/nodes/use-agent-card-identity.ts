@@ -12,7 +12,7 @@ type TabTitles = Record<
 
 /** The terminal tab's own title, for a pane whose status names nothing (a plain shell, or before
  *  its agent reports). Pane keys are `${tabId}:${leafId}`. */
-function tabTitleOf(tabsByWorktree: TabTitles | undefined, paneKey: string): string | null {
+export function tabTitleOf(tabsByWorktree: TabTitles | undefined, paneKey: string): string | null {
   const tabId = paneKey.slice(0, paneKey.indexOf(':'))
   for (const tabs of Object.values(tabsByWorktree ?? {})) {
     const tab = tabs.find((candidate) => candidate.id === tabId)

@@ -49,6 +49,17 @@ describe('canvasShortcutAllowed', () => {
     expect(canvasShortcutAllowed(keydown(target), root)).toBe(false)
   })
 
+  it('refuses keys from a control inside a node', () => {
+    const controls = document.createElement('div')
+    controls.setAttribute('data-canvas-node-controls', '')
+    const button = document.createElement('button')
+    controls.append(button)
+    surface.append(controls)
+    expect(canvasShortcutAllowed(keydown(button, { key: 'Escape', code: 'Escape' }), root)).toBe(
+      false
+    )
+  })
+
   it('refuses keys from outside the canvas', () => {
     expect(canvasShortcutAllowed(keydown(document.body), root)).toBe(false)
   })
