@@ -17,6 +17,8 @@ type Consumer = {
   closed: boolean
   /** Bumped whenever this consumer's stream is replaced or lost; acks of an older epoch are dropped. */
   epoch: number
+  /** Bumped on every gain or loss of ownership; work issued under an older generation is void. */
+  generation: number
   listeners: Set<Listener>
   watchers: Set<(owned: boolean) => void>
   payloadEpochs: WeakMap<DataPayload, number>
@@ -29,6 +31,12 @@ type Entry = {
   owner: Consumer | null
   /** Whom the transport's current subscription was opened for; only the serial chain changes it. */
   subscribed: Consumer | null
+  /** Ownership generation the current subscription was opened under. */
+  subscribedGeneration: number
+  /** The connect whose stream is current; null while it is still connecting or after unsubscribe. */
+  liveStream: object | null
+  /** A resync main sent before the connect reply; the capture it follows is already stale. */
+  heldResync: TerminalPreviewDataPayload | null
   chain: Promise<void>
   pending: number
   stopTransport: () => void
@@ -74,22 +82,30 @@ function enqueue<T>(entry: Entry, ptyId: string, task: () => Promise<T>): Promis
   return run
 }
 
+async function unsubscribeStale(entry: Entry, ptyId: string, stale: Consumer): Promise<void> {
+  entry.liveStream = null
+  entry.heldResync = null
+  await entry.api.unsubscribe(ptyId).catch(() => undefined)
+  if (entry.subscribed === stale) {
+    entry.subscribed = null
+  }
+}
+
 /** Unsubscribing is the only way main drops the interactive grid claim and the old stream's credits. */
 function releaseStaleSubscription(entry: Entry, ptyId: string): Promise<void> {
   return enqueue(entry, ptyId, async () => {
     const stale = entry.subscribed
-    if (!stale || stale === entry.owner) {
+    const owner = entry.owner
+    if (!stale || (stale === owner && entry.subscribedGeneration === owner.generation)) {
       return
     }
-    await entry.api.unsubscribe(ptyId).catch(() => undefined)
-    if (entry.subscribed === stale) {
-      entry.subscribed = null
-    }
+    await unsubscribeStale(entry, ptyId, stale)
   })
 }
 
 function loseOwnership(consumer: Consumer): void {
   consumer.owned = false
+  consumer.generation += 1
   consumer.epoch += 1
   if (!consumer.closed) {
     for (const watcher of consumer.watchers) {
@@ -110,6 +126,7 @@ function reconcile(entry: Entry, ptyId: string): Promise<void> {
   }
   if (next) {
     next.owned = true
+    next.generation += 1
     next.epoch += 1
     for (const watcher of next.watchers) {
       watcher(true)
@@ -124,30 +141,52 @@ function connectOwner(
   consumer: Consumer,
   opts: { scrollbackRows?: number } | undefined
 ): Promise<TerminalPreviewConnectResult> {
+  const generation = consumer.generation
+  const stillIntended = (): boolean =>
+    isCurrent(entry, consumer) && consumer.generation === generation
   return enqueue(entry, ptyId, async () => {
-    if (!isCurrent(entry, consumer)) {
+    if (!stillIntended()) {
       return NOT_CONNECTED
     }
     const stale = entry.subscribed
-    if (stale && stale !== consumer) {
-      await entry.api.unsubscribe(ptyId).catch(() => undefined)
-      if (entry.subscribed === stale) {
-        entry.subscribed = null
-      }
-      if (!isCurrent(entry, consumer)) {
+    if (stale && (stale !== consumer || entry.subscribedGeneration !== generation)) {
+      await unsubscribeStale(entry, ptyId, stale)
+      if (!stillIntended()) {
         return NOT_CONNECTED
       }
     }
     // A new stream: late acks of the previous one must not credit it.
     consumer.epoch += 1
     entry.subscribed = consumer
-    return entry.api.connect(ptyId, opts)
+    entry.subscribedGeneration = generation
+    const stream = {}
+    entry.liveStream = null
+    entry.heldResync = null
+    const result = await entry.api.connect(ptyId, opts)
+    if (!stillIntended()) {
+      return NOT_CONNECTED
+    }
+    // Main buffers output into the snapshot replay until the reply, so data seen before it is stale.
+    entry.liveStream = stream
+    const resync = entry.heldResync
+    entry.heldResync = null
+    if (resync) {
+      // The consumer is still inside its connect, so it coalesces this into a refresh after the replay.
+      deliver(entry, resync)
+    }
+    return result
   })
 }
 
 function deliver(entry: Entry, payload: TerminalPreviewDataPayload): void {
   const owner = entry.owner
   if (!owner || entry.subscribed !== owner) {
+    return
+  }
+  if (!entry.liveStream) {
+    if (payload.type === 'resync') {
+      entry.heldResync = payload
+    }
     return
   }
   if (payload.type === 'data') {
@@ -168,6 +207,9 @@ function entryFor(ptyId: string): Entry {
     consumers: [],
     owner: null,
     subscribed: null,
+    subscribedGeneration: 0,
+    liveStream: null,
+    heldResync: null,
     chain: Promise.resolve(),
     pending: 0,
     stopTransport: () => {}
@@ -196,6 +238,7 @@ export function openOwnedPreviewConsumer(
     owned: false,
     closed: false,
     epoch: 0,
+    generation: 0,
     listeners: new Set(),
     watchers: new Set(),
     payloadEpochs: new WeakMap()

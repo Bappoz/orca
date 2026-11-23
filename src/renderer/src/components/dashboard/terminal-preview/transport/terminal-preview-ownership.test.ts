@@ -165,4 +165,76 @@ describe('preview ownership', () => {
     expect(transport.log).toEqual(['unsubscribe', 'unsubscribed', 'connect'])
     expect(transport.fit).not.toHaveBeenCalled()
   })
+
+  it('re-establishes the subscription when a queued connect is overtaken by a fast A to B to A swap', async () => {
+    const first = mount('interactive')
+    await first.connect()
+    transport.log.length = 0
+    transport.gated.connect = true
+    const inFlight = first.connect()
+    await flush()
+    const second = mount('interactive')
+    void second.leave()
+    transport.gated.connect = false
+    releaseGate()
+    expect(await inFlight).toEqual({ snapshot: null, replay: [] })
+    await flush()
+    expect(transport.log).toEqual(['connect', 'unsubscribe', 'unsubscribed'])
+    await first.connect()
+    expect(transport.log).toEqual(['connect', 'unsubscribe', 'unsubscribed', 'connect'])
+  })
+
+  it('skips a connect queued before the consumer yielded once it owns the pty again', async () => {
+    const first = mount('interactive')
+    transport.gated.connect = true
+    const running = first.connect()
+    await flush()
+    transport.gated.connect = false
+    const queued = first.connect()
+    const second = mount('interactive')
+    void second.leave()
+    releaseGate()
+    await running
+    expect(await queued).toEqual({ snapshot: null, replay: [] })
+    await flush()
+    expect(transport.log).toEqual(['connect', 'unsubscribe', 'unsubscribed'])
+  })
+
+  it('neither delivers nor credits data that arrives while the new stream is still connecting', async () => {
+    const consumer = mount('interactive')
+    const received: TerminalPreviewDataPayload[] = []
+    consumer.onData((payload) => received.push(payload))
+    await consumer.connect()
+    transport.gated.connect = true
+    const refresh = consumer.connect()
+    await flush()
+    emit(data(10))
+    transport.gated.connect = false
+    releaseGate()
+    await refresh
+    expect(received).toEqual([])
+    emit(data(5))
+    const [live] = received
+    if (live?.type !== 'data') {
+      throw new Error('expected live data')
+    }
+    consumer.ack(live)
+    expect(transport.ack).toHaveBeenCalledTimes(1)
+    expect(transport.ack).toHaveBeenCalledWith('pty-1', 5)
+  })
+
+  it('hands a resync that arrived before the connect reply to the consumer once the reply lands', async () => {
+    const consumer = mount('interactive')
+    const received: TerminalPreviewDataPayload[] = []
+    consumer.onData((payload) => received.push(payload))
+    transport.gated.connect = true
+    const connecting = consumer.connect()
+    await flush()
+    emit({ type: 'resync', ptyId: 'pty-1' })
+    expect(received).toEqual([])
+    transport.gated.connect = false
+    releaseGate()
+    await connecting
+    expect(received).toEqual([{ type: 'resync', ptyId: 'pty-1' }])
+  })
 })

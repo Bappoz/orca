@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   writes: new Array<string>()
 }))
 
+vi.mock('@/i18n/use-translate', () => ({
+  useTranslate: () => (key: string) => key
+}))
 vi.mock('./transport/terminal-preview-api', () => ({
   terminalPreviewApiFor: () => ({
     connect: async () => ({
@@ -102,11 +105,17 @@ describe('AgentTerminalPreview ownership handover', () => {
     expect(mocks.fit).toHaveBeenCalledTimes(3)
   })
 
-  it('does not point a yielded interactive preview at the dashboard', async () => {
+  it('tells a yielded interactive preview to open another view, not the dashboard', async () => {
     const first = render(<AgentTerminalPreview ptyId="pty-1" />)
     render(<AgentTerminalPreview ptyId="pty-1" />)
     await settle()
-    expect(first.container.textContent).not.toContain('Shown in the agent dashboard')
-    expect(first.container.textContent).not.toBe('')
+    expect(first.container.textContent).toBe('canvas.live.yieldedToOtherView')
+  })
+
+  it('tells a yielded mirror that the agent dashboard shows the terminal', async () => {
+    const mirror = render(<AgentTerminalPreview ptyId="pty-1" mode="mirror" />)
+    render(<AgentTerminalPreview ptyId="pty-1" />)
+    await settle()
+    expect(mirror.container.textContent).toBe('canvas.live.yieldedToDashboard')
   })
 })
