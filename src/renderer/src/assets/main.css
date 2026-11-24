@@ -67,6 +67,9 @@
   --color-canvas-note-purple: var(--canvas-note-purple);
   --color-canvas-note-red: var(--canvas-note-red);
   --color-canvas-note-gray: var(--canvas-note-gray);
+  --color-canvas-frame-fill: var(--canvas-frame-fill);
+  --color-canvas-frame-border: var(--canvas-frame-border);
+  --color-canvas-shape-stroke: var(--canvas-shape-stroke);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-chat-canvas: var(--chat-canvas);
@@ -432,6 +435,9 @@
   --canvas-note-purple: color-mix(in oklab, var(--color-purple-400) 24%, var(--card));
   --canvas-note-red: color-mix(in oklab, var(--color-red-400) 24%, var(--card));
   --canvas-note-gray: color-mix(in oklab, var(--color-neutral-400) 24%, var(--card));
+  --canvas-frame-fill: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --canvas-frame-border: color-mix(in oklab, var(--foreground) 22%, transparent);
+  --canvas-shape-stroke: color-mix(in oklab, var(--foreground) 55%, transparent);
 }
 
 .light {
@@ -594,6 +600,9 @@
   --canvas-note-purple: color-mix(in oklab, var(--color-purple-500) 18%, var(--card));
   --canvas-note-red: color-mix(in oklab, var(--color-red-500) 18%, var(--card));
   --canvas-note-gray: color-mix(in oklab, var(--color-neutral-500) 18%, var(--card));
+  --canvas-frame-fill: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --canvas-frame-border: color-mix(in oklab, var(--foreground) 28%, transparent);
+  --canvas-shape-stroke: color-mix(in oklab, var(--foreground) 60%, transparent);
 }
 
 /* Status and diff colors follow the chat scheme without copying the app palette. */

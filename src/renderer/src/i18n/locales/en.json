@@ -31988,6 +31988,7 @@
     "toast": {
       "staleRev": "This board changed in the meantime. Check it and try again.",
       "createFailed": "Could not create the board.",
+      "placeItemFailed": "Could not place the item.",
       "renameFailed": "Could not rename the board.",
       "duplicateFailed": "Could not duplicate the board.",
       "deleteFailed": "Could not delete the board.",
@@ -32016,6 +32017,26 @@
       "comment": "Comment",
       "askAi": "Ask AI",
       "soon": "{{label}} (coming soon)"
+    },
+    "shape": {
+      "rectangle": "Rectangle",
+      "ellipse": "Ellipse",
+      "diamond": "Diamond"
+    },
+    "whiteboard": {
+      "noteEditor": "Edit note",
+      "textEditor": "Edit text",
+      "saveFailed": "Could not save the change",
+      "conflictTitle": "Changed elsewhere",
+      "conflictDescription": "The saved version changed while you were editing. Your edit is kept until you choose.",
+      "conflictSavedVersion": "Saved version",
+      "conflictMine": "Your edit",
+      "conflictChanged": "Saved version changed again",
+      "conflictReviewed": "I reviewed it",
+      "conflictWaiting": "Waiting for the saved version…",
+      "resolveConflict": "Resolve conflict",
+      "overwrite": "Overwrite",
+      "discardEdit": "Discard my edit"
     },
     "live": {
       "pulse": {
@@ -32065,6 +32086,7 @@
         "failed": "Failed"
       },
       "moveFailed": "Could not move that card.",
+      "moveTooLarge": "That frame has too many items to move at once.",
       "removeFailed": "Could not remove that card.",
       "endedNow": "Ended",
       "ended": "Ended {{time}}",

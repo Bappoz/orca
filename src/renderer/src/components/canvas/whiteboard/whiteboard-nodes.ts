@@ -1,0 +1,102 @@
+import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
+import type { WhiteboardNode } from './whiteboard-node-types'
+
+type Frame = Extract<CanvasItem, { kind: 'frame' }>
+
+/** The frame an item renders inside, with its nesting depth, or null when the reference is
+ *  dangling, not a frame, or part of a loop (all of which draw free at absolute coordinates). */
+function parentOf(
+  item: CanvasItem,
+  frames: ReadonlyMap<string, Frame>
+): { frame: Frame; depth: number } | null {
+  const first = item.frameId === null ? undefined : frames.get(item.frameId)
+  if (!first) {
+    return null
+  }
+  const seen = new Set([item.id])
+  let depth = 1
+  for (let cursor: Frame | undefined = first; cursor;) {
+    if (seen.has(cursor.id)) {
+      return null
+    }
+    seen.add(cursor.id)
+    cursor = cursor.frameId === null ? undefined : frames.get(cursor.frameId)
+    depth += cursor ? 1 : 0
+  }
+  return { frame: first, depth }
+}
+
+function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
+  const common = {
+    id: item.id,
+    position: parent ? { x: item.x - parent.x, y: item.y - parent.y } : { x: item.x, y: item.y },
+    width: item.w,
+    height: item.h,
+    zIndex: item.z,
+    ...(parent ? { parentId: parent.id } : {})
+  }
+  const data = { itemId: item.id, rev: item.rev }
+  switch (item.kind) {
+    case 'note':
+      return {
+        ...common,
+        type: 'canvasNote',
+        data: { kind: 'note', ...data, markdown: item.markdown, color: item.color }
+      }
+    case 'text':
+      return {
+        ...common,
+        type: 'canvasText',
+        data: { kind: 'text', ...data, text: item.text, fontSize: item.fontSize }
+      }
+    case 'shape':
+      return {
+        ...common,
+        type: 'canvasShape',
+        data: {
+          kind: 'shape',
+          ...data,
+          shape: item.shape,
+          label: item.label,
+          color: item.color
+        }
+      }
+    case 'frame':
+      return { ...common, type: 'canvasFrame', data: { kind: 'frame', ...data, title: item.title } }
+    case 'arrow':
+    case 'comment':
+    case 'pane':
+      return null
+  }
+}
+
+/** Board items of the whiteboard kinds as React Flow nodes. Items keep board-absolute x/y; a
+ *  member of a valid frame is made frame-relative here, and parents precede children as React
+ *  Flow requires. Other kinds (panes, arrows, comments) are drawn by other layers. */
+export function buildWhiteboardNodes(items: readonly CanvasItem[]): WhiteboardNode[] {
+  const frames = new Map<string, Frame>()
+  for (const item of items) {
+    if (item.kind === 'frame') {
+      frames.set(item.id, item)
+    }
+  }
+  const ranked = items
+    .map((item, index) => ({ item, index, parent: parentOf(item, frames) }))
+    .sort((a, b) => {
+      const frameFirst = Number(b.item.kind === 'frame') - Number(a.item.kind === 'frame')
+      if (frameFirst !== 0) {
+        return frameFirst
+      }
+      const depth = (a.parent?.depth ?? 0) - (b.parent?.depth ?? 0)
+      const byDepth = a.item.kind === 'frame' ? depth : 0
+      return byDepth || a.item.z - b.item.z || a.index - b.index
+    })
+  const nodes: WhiteboardNode[] = []
+  for (const { item, parent } of ranked) {
+    const node = toNode(item, parent?.frame ?? null)
+    if (node) {
+      nodes.push(node)
+    }
+  }
+  return nodes
+}

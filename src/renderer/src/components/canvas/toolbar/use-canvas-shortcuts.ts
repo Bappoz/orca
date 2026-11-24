@@ -13,6 +13,7 @@ import type {
 import { useCanvasStore } from '../state/canvas-store'
 import type { CanvasTool } from '../state/canvas-tools'
 import { canvasShortcutAllowed } from './canvas-shortcut-policy'
+import { openNodeDraft } from '../whiteboard/note-draft-store'
 import { useCanvasLivePane } from '../focus/canvas-live-pane'
 import { canvasLiveKeyAction } from '../focus/canvas-live-keys'
 import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
@@ -148,6 +149,11 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
         event.stopPropagation()
         if (live.kind === 'close') {
           useCanvasLivePane.getState().close()
+        } else if (!event.repeat && live.kind === 'edit') {
+          const target = flow.getNodes().find((candidate) => candidate.id === live.nodeId)
+          if (target) {
+            openNodeDraft(boardId, target)
+          }
         } else if (!event.repeat) {
           openLive(live.nodeId)
         }
@@ -165,5 +171,5 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [flow, openLive, root, run])
+  }, [boardId, flow, openLive, root, run])
 }

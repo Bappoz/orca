@@ -1,7 +1,8 @@
 import type { Node } from '@xyflow/react'
-import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import type { CanvasBoard, CanvasItem } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import type { LiveNodeData } from './live-node-types'
+import { whiteboardDragOps } from '../whiteboard/frame-membership'
 
 type Point = { x: number; y: number }
 
@@ -14,33 +15,62 @@ function liveData(node: Node): LiveNodeData | null {
   return isLiveNodeData(node.data) ? node.data : null
 }
 
+const WHITEBOARD_KINDS: ReadonlySet<unknown> = new Set(['note', 'text', 'shape', 'frame'])
+
+function isWhiteboardData(data: unknown): data is { kind: string; itemId: string; rev: number } {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'kind' in data &&
+    WHITEBOARD_KINDS.has(data.kind) &&
+    'itemId' in data &&
+    typeof data.itemId === 'string' &&
+    'rev' in data &&
+    typeof data.rev === 'number'
+  )
+}
+
 /** Ops for every node of a finished drag, sent as one batch. A free pane item moves its own item,
  *  and so does the coordinator whose item anchors its Run frame (in board coordinates, so the frame
- *  follows); everything else (frames, tasks, Run agents) is a pin relative to its parent. */
-export function dragStopOps(nodes: readonly Node[], absolute: (node: Node) => Point): CanvasOp[] {
-  return nodes.map((node): CanvasOp => {
-    const data = liveData(node)
-    const round = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) })
-    if (data?.kind === 'agent' && data.itemId && data.itemRev) {
-      if (data.runKey === null) {
-        return {
-          op: 'update',
-          id: data.itemId,
-          expectedRev: data.itemRev,
-          patch: round(node.position)
+ *  follows); whiteboard nodes update their items (a frame drag carries its members); everything else
+ *  (Run frames, tasks, Run agents) is a pin relative to its parent. */
+export function dragStopOps(
+  nodes: readonly Node[],
+  absolute: (node: Node) => Point,
+  items: readonly CanvasItem[] = []
+): CanvasOp[] {
+  const whiteboard = nodes.flatMap((node) =>
+    isWhiteboardData(node.data)
+      ? [{ id: node.data.itemId, rev: node.data.rev, position: absolute(node) }]
+      : []
+  )
+  const pins = nodes
+    .filter((node) => !isWhiteboardData(node.data))
+    .map((node): CanvasOp => {
+      const data = liveData(node)
+      const round = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) })
+      if (data?.kind === 'agent' && data.itemId && data.itemRev) {
+        if (data.runKey === null) {
+          return {
+            op: 'update',
+            id: data.itemId,
+            expectedRev: data.itemRev,
+            patch: round(node.position)
+          }
+        }
+        if (data.anchorsFrame) {
+          return {
+            op: 'update',
+            id: data.itemId,
+            expectedRev: data.itemRev,
+            patch: round(absolute(node))
+          }
         }
       }
-      if (data.anchorsFrame) {
-        return {
-          op: 'update',
-          id: data.itemId,
-          expectedRev: data.itemRev,
-          patch: round(absolute(node))
-        }
-      }
-    }
-    return { op: 'pin', nodeId: node.id, position: round(node.position) }
-  })
+      return { op: 'pin', nodeId: node.id, position: round(node.position) }
+    })
+  const livePathItems = new Set(pins.flatMap((op) => (op.op === 'update' ? [op.id] : [])))
+  return [...pins, ...whiteboardDragOps(whiteboard, items, livePathItems)]
 }
 
 /** "Re-layout Run": drop the pins of the Run's frame and children so the layout places them again. */

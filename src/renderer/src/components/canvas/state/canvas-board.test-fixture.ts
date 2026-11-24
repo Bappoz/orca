@@ -39,3 +39,24 @@ export function makeNote(id: string, rev = 1): CanvasItem {
     color: 'default'
   }
 }
+
+type FrameItem = Extract<CanvasItem, { kind: 'frame' }>
+
+export function makeFrame(id: string, overrides: Partial<FrameItem> = {}): FrameItem {
+  return {
+    id,
+    kind: 'frame',
+    x: 0,
+    y: 0,
+    w: 640,
+    h: 400,
+    z: 0,
+    frameId: null,
+    author: { kind: 'user' },
+    createdAt: 1,
+    updatedAt: 1,
+    rev: 1,
+    title: id,
+    ...overrides
+  }
+}

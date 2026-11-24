@@ -8,6 +8,7 @@ import {
 } from '../../../shared/canvas/canvas-model'
 import type {
   CanvasActor,
+  CanvasApplyReceipt,
   CanvasBoardFrame,
   CanvasBoardSummary,
   CanvasOp
@@ -151,11 +152,7 @@ export class CanvasService {
     })
   }
 
-  apply(
-    actor: CanvasActor,
-    boardId: string,
-    ops: readonly CanvasOp[]
-  ): { rev: number; upserted: CanvasItem[]; removed: string[] } {
+  apply(actor: CanvasActor, boardId: string, ops: readonly CanvasOp[]): CanvasApplyReceipt {
     const board = this.getBoard(boardId)
     const result = applyCanvasOps(board, ops, actor, {
       now: this.deps.now(),

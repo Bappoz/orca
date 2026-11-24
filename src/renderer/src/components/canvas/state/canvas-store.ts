@@ -6,6 +6,7 @@ import type { CanvasBoardFrame, CanvasBoardSummary } from '../../../../../shared
 import * as client from './canvas-board-client'
 import { applyCanvasBoardFrame } from './canvas-board-frames'
 import type { CanvasTool } from './canvas-tools'
+import { whiteboardCreateOp, type CanvasShapeVariant } from '../whiteboard/place-whiteboard-item'
 
 export type CanvasViewport = { x: number; y: number; zoom: number }
 export type CanvasCreateRequest = {
@@ -23,6 +24,8 @@ type CanvasState = {
   /** Session-only in PR 3; view options persist per profile later. */
   viewportByBoardId: Record<string, CanvasViewport>
   activeTool: CanvasTool
+  shapeVariant: CanvasShapeVariant
+  pendingSelectId: string | null
   minimapOpen: boolean
   /** Flow-space point where the New agent / Terminal popover opens; null when closed. */
   createRequest: CanvasCreateRequest | null
@@ -41,6 +44,9 @@ type CanvasActions = {
   applyFrame: (boardId: string, frame: CanvasBoardFrame) => void
   setViewport: (boardId: string, viewport: CanvasViewport) => void
   setActiveTool: (tool: CanvasTool) => void
+  chooseShape: (shape: CanvasShapeVariant) => void
+  placeWhiteboardItem: (boardId: string, point: CanvasCreateRequest['point']) => Promise<void>
+  takePendingSelection: (id: string) => boolean
   toggleMinimap: () => void
   requestCreate: (kind: CanvasCreateRequest['kind'], point: CanvasCreateRequest['point']) => void
   clearCreate: () => void
@@ -54,6 +60,8 @@ const initialState: CanvasState = {
   boardsById: {},
   viewportByBoardId: {},
   activeTool: 'select',
+  shapeVariant: 'rectangle',
+  pendingSelectId: null,
   minimapOpen: false,
   createRequest: null
 }
@@ -79,6 +87,7 @@ export function reportCanvasFailure(error: unknown, failedMessage: string): void
 
 export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) => {
   let listRequest = 0
+  const placingBoards = new Set<string>()
   const refreshList = async (): Promise<void> => {
     const request = ++listRequest
     try {
@@ -138,7 +147,9 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
     openBoard: (boardId, options) =>
       set((state) => {
         if (state.openBoardIds.includes(boardId)) {
-          return { activeBoardId: boardId }
+          return state.activeBoardId === boardId
+            ? state
+            : { activeBoardId: boardId, pendingSelectId: null }
         }
         const activeIndex = state.activeBoardId
           ? state.openBoardIds.indexOf(state.activeBoardId)
@@ -147,7 +158,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
           options?.newTab || activeIndex < 0
             ? [...state.openBoardIds, boardId]
             : state.openBoardIds.map((id, index) => (index === activeIndex ? boardId : id))
-        return { openBoardIds, activeBoardId: boardId }
+        return { openBoardIds, activeBoardId: boardId, pendingSelectId: null }
       }),
     closeBoard: (boardId) =>
       set((state) => {
@@ -160,7 +171,11 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
           state.activeBoardId === boardId
             ? (openBoardIds[index] ?? openBoardIds[index - 1] ?? null)
             : state.activeBoardId
-        return { openBoardIds, activeBoardId }
+        return {
+          openBoardIds,
+          activeBoardId,
+          pendingSelectId: activeBoardId === state.activeBoardId ? state.pendingSelectId : null
+        }
       }),
     createBoard: async (name) => {
       try {
@@ -226,6 +241,50 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
     setViewport: (boardId, viewport) =>
       set((state) => ({ viewportByBoardId: { ...state.viewportByBoardId, [boardId]: viewport } })),
     setActiveTool: (tool) => set({ activeTool: tool }),
+    chooseShape: (shapeVariant) => set({ activeTool: 'shape', shapeVariant }),
+    placeWhiteboardItem: async (boardId, point) => {
+      const { activeTool, activeBoardId, boardsById, shapeVariant } = get()
+      const board = boardsById[boardId]
+      if (boardId !== activeBoardId || !board || placingBoards.has(boardId)) {
+        return
+      }
+      const op = whiteboardCreateOp(activeTool, point, shapeVariant, board.items)
+      if (!op) {
+        return
+      }
+
+      placingBoards.add(boardId)
+      try {
+        const result = await client.applyOps(boardId, [op])
+        const created = result.upserted[0]
+        if (!created) {
+          throw new Error('Canvas placement returned no created item')
+        }
+        if (get().activeBoardId === boardId) {
+          set((state) => ({
+            pendingSelectId: created.id,
+            activeTool:
+              state.activeTool === activeTool && state.shapeVariant === shapeVariant
+                ? 'select'
+                : state.activeTool
+          }))
+        }
+      } catch (error) {
+        reportCanvasFailure(
+          error,
+          translate('canvas.toast.placeItemFailed', 'Could not place the item.')
+        )
+      } finally {
+        placingBoards.delete(boardId)
+      }
+    },
+    takePendingSelection: (id) => {
+      if (get().pendingSelectId !== id) {
+        return false
+      }
+      set({ pendingSelectId: null })
+      return true
+    },
     toggleMinimap: () => set((state) => ({ minimapOpen: !state.minimapOpen })),
     requestCreate: (kind, point) => set({ createRequest: { kind, point } }),
     clearCreate: () => set({ createRequest: null })

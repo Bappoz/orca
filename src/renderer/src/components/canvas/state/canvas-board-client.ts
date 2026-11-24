@@ -1,7 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import type {
-  CanvasApplyResult,
+  CanvasApplyReceipt,
   CanvasBoardSummary,
   CanvasOp
 } from '../../../../../shared/canvas/canvas-ops'
@@ -44,8 +44,8 @@ export async function deleteBoard(boardId: string): Promise<void> {
   await callRuntimeRpc(LOCAL, 'canvas.boardDelete', { boardId })
 }
 
-export async function applyOps(boardId: string, ops: CanvasOp[]): Promise<CanvasApplyResult> {
-  return callRuntimeRpc<CanvasApplyResult>(LOCAL, 'canvas.apply', { boardId, ops })
+export async function applyOps(boardId: string, ops: CanvasOp[]): Promise<CanvasApplyReceipt> {
+  return callRuntimeRpc<CanvasApplyReceipt>(LOCAL, 'canvas.apply', { boardId, ops })
 }
 
 export async function setBoardSettings(

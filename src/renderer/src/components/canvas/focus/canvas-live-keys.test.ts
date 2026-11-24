@@ -42,4 +42,48 @@ describe('canvasLiveKeyAction', () => {
     expect(canvasLiveKeyAction(key({ key: 'Enter', metaKey: true }), [agent], null)).toBeNull()
     expect(canvasLiveKeyAction(key({ key: 'Escape', shiftKey: true }), [], live)).toBeNull()
   })
+
+  it('Enter edits the one selected note or text', () => {
+    const note = { id: 'w1', data: { kind: 'note' } }
+    const text = { id: 'w2', data: { kind: 'text' } }
+    expect(canvasLiveKeyAction(key({ key: 'Enter' }), [note], null)).toEqual({
+      kind: 'edit',
+      nodeId: 'w1'
+    })
+    expect(canvasLiveKeyAction(key({ key: 'Enter' }), [text], null)).toEqual({
+      kind: 'edit',
+      nodeId: 'w2'
+    })
+  })
+
+  it('with several selected, Enter edits the focused note and nothing otherwise', () => {
+    const first = { id: 'w1', data: { kind: 'note' } }
+    const second = { id: 'w2', data: { kind: 'note' } }
+    const wrapper = document.createElement('div')
+    wrapper.className = 'react-flow__node'
+    wrapper.dataset.id = 'w2'
+    const inner = document.createElement('div')
+    wrapper.append(inner)
+    expect(canvasLiveKeyAction(key({ key: 'Enter' }, inner), [first, second], null)).toEqual({
+      kind: 'edit',
+      nodeId: 'w2'
+    })
+    expect(canvasLiveKeyAction(key({ key: 'Enter' }), [first, second], null)).toBeNull()
+  })
+
+  it('Enter on a focused link stays with the link when a note is selected', () => {
+    const note = { id: 'w1', data: { kind: 'note' } }
+    const link = document.createElement('a')
+    expect(canvasLiveKeyAction(key({ key: 'Enter' }, link), [note], null)).toBeNull()
+  })
+
+  it('Enter on a focused but unselected node does not edit the selected note', () => {
+    const note = { id: 'w1', data: { kind: 'note' } }
+    const wrapper = document.createElement('div')
+    wrapper.className = 'react-flow__node'
+    wrapper.dataset.id = 'w9'
+    const inner = document.createElement('div')
+    wrapper.append(inner)
+    expect(canvasLiveKeyAction(key({ key: 'Enter' }, inner), [note], null)).toBeNull()
+  })
 })

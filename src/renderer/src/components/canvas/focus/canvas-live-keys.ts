@@ -1,12 +1,25 @@
 type SelectedNode = { id: string; data: unknown }
 
-export type CanvasLiveKeyAction = { kind: 'open'; nodeId: string } | { kind: 'close' }
+export type CanvasLiveKeyAction =
+  | { kind: 'open'; nodeId: string }
+  | { kind: 'edit'; nodeId: string }
+  | { kind: 'close' }
 
-function isAgentData(data: unknown): boolean {
-  return typeof data === 'object' && data !== null && 'kind' in data && data.kind === 'agent'
+function dataKind(data: unknown): unknown {
+  return typeof data === 'object' && data !== null && 'kind' in data ? data.kind : undefined
 }
 
-/** Enter opens the one selected agent card; Esc returns a live card to its preview. The caller has
+function isAgentData(data: unknown): boolean {
+  return dataKind(data) === 'agent'
+}
+
+function isEditableItemData(data: unknown): boolean {
+  const kind = dataKind(data)
+  return kind === 'note' || kind === 'text'
+}
+
+/** Enter opens the one selected agent card, or edits the focused selected note/text (or the only
+ *  selected one); Esc returns a live card to its preview. The caller has
  *  already refused events from the terminal or any editable field (canvasShortcutAllowed). */
 export function canvasLiveKeyAction(
   event: KeyboardEvent,
@@ -26,7 +39,20 @@ export function canvasLiveKeyAction(
   if (event.target instanceof Element && event.target.closest('button, a, [role="button"]')) {
     return null
   }
+  const focusedId =
+    event.target instanceof Element
+      ? event.target.closest<HTMLElement>('.react-flow__node')?.dataset.id
+      : undefined
   const [only] = selected
+  // A focused node owns the key; only without one does the single selection stand in.
+  const editable = focusedId
+    ? selected.find((node) => node.id === focusedId)
+    : selected.length === 1
+      ? only
+      : undefined
+  if (editable && isEditableItemData(editable.data)) {
+    return { kind: 'edit', nodeId: editable.id }
+  }
   return selected.length === 1 && only && isAgentData(only.data)
     ? { kind: 'open', nodeId: only.id }
     : null

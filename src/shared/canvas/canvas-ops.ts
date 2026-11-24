@@ -141,6 +141,7 @@ export type CanvasBoardSummary = {
 }
 
 export type CanvasApplyResult = { board: CanvasBoard; upserted: CanvasItem[]; removed: string[] }
+export type CanvasApplyReceipt = { rev: number; upserted: CanvasItem[]; removed: string[] }
 
 /** Frames of `canvas.subscribe`: the whole board first, then item diffs (with the board's own
  *  fields when they changed), `deleted` once the board is gone, `end` when the stream closes. */

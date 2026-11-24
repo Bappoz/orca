@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Node } from '@xyflow/react'
 import { dragStopOps, relayoutRunOps } from './live-drag-ops'
 import type { LiveNodeData } from './live-node-types'
+import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
+import { makeNote } from '../state/canvas-board.test-fixture'
 
 function node(id: string, position: { x: number; y: number }, data: LiveNodeData): Node {
   return { id, position, data }
@@ -77,6 +79,42 @@ describe('dragStopOps', () => {
       { op: 'pin', nodeId: 'local:r1:t1', position: { x: 1, y: 2 } },
       { op: 'pin', nodeId: 'local:r1:t2', position: { x: 5, y: 6 } }
     ])
+  })
+})
+
+describe('dragStopOps whiteboard nodes', () => {
+  it('updates the item instead of pinning it', () => {
+    const noteNode: Node = {
+      id: 'n1',
+      position: { x: 5, y: 5 },
+      data: { kind: 'note', itemId: 'n1', rev: 2, markdown: '', color: 'default' }
+    }
+    expect(dragStopOps([noteNode], () => ({ x: 70.4, y: 80 }), [makeNote('n1', 9)])).toEqual([
+      { op: 'update', id: 'n1', expectedRev: 2, patch: { x: 70, y: 80 } }
+    ])
+  })
+})
+
+describe('dragStopOps frame subtree', () => {
+  it('does not duplicate an item the live path already moves', () => {
+    const frameNode: Node = {
+      id: 'f',
+      position: { x: 0, y: 0 },
+      data: { kind: 'frame', itemId: 'f', rev: 3, title: '' }
+    }
+    const pane = node('tw:9', { x: 60, y: 70 }, agent({ itemId: 'p', itemRev: 4 }))
+    const items: CanvasItem[] = [
+      { ...makeNote('f', 3), kind: 'frame', title: '', w: 400, h: 400 },
+      {
+        ...makeNote('p', 4),
+        kind: 'pane',
+        pane: { target: { kind: 'local' }, worktreeId: 'w', tabId: 't', paneKey: 'tw:9' },
+        endedAt: null,
+        frameId: 'f'
+      }
+    ]
+    const ops = dragStopOps([frameNode, pane], (n) => n.position, items)
+    expect(ops.filter((op) => op.op === 'update' && op.id === 'p')).toHaveLength(1)
   })
 })
 

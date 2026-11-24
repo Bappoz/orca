@@ -35,3 +35,54 @@
   border-radius: var(--radius-lg, 0.5rem);
   overflow: hidden;
 }
+
+/* Whiteboard items: the colour class sets one fill; stroke and ink derive from it. */
+.orca-canvas .canvas-item-default {
+  --canvas-item-fill: var(--canvas-note-default);
+}
+.orca-canvas .canvas-item-yellow {
+  --canvas-item-fill: var(--canvas-note-yellow);
+}
+.orca-canvas .canvas-item-green {
+  --canvas-item-fill: var(--canvas-note-green);
+}
+.orca-canvas .canvas-item-blue {
+  --canvas-item-fill: var(--canvas-note-blue);
+}
+.orca-canvas .canvas-item-purple {
+  --canvas-item-fill: var(--canvas-note-purple);
+}
+.orca-canvas .canvas-item-red {
+  --canvas-item-fill: var(--canvas-note-red);
+}
+.orca-canvas .canvas-item-gray {
+  --canvas-item-fill: var(--canvas-note-gray);
+}
+.orca-canvas [class*='canvas-item-'],
+.orca-canvas [data-canvas-item] {
+  --canvas-item-stroke: color-mix(in oklab, var(--canvas-item-fill) 45%, var(--foreground));
+  /* Ink keeps 85% foreground: at least 6.8:1 on every palette fill, light and dark. */
+  --canvas-item-ink: color-mix(in oklab, var(--canvas-item-fill) 15%, var(--foreground));
+  --canvas-item-shape-stroke: color-mix(
+    in oklab,
+    var(--canvas-item-fill) 35%,
+    var(--canvas-shape-stroke)
+  );
+  --canvas-item-frame-tint: color-mix(
+    in oklab,
+    var(--canvas-item-fill) 30%,
+    var(--canvas-frame-fill)
+  );
+}
+
+/* Resize controls follow Orca tokens, not React Flow's blue and white defaults. */
+.orca-canvas .react-flow__resize-control.handle {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--background);
+  border-radius: 2px;
+  background: var(--ring);
+}
+.orca-canvas .react-flow__resize-control.line {
+  border-color: var(--ring);
+}

@@ -1,16 +1,20 @@
 import React from 'react'
-import {
-  useNodesState,
-  useReactFlow,
-  type Node,
-  type OnNodeDrag,
-  type SelectionDragHandler
-} from '@xyflow/react'
+import { useNodesState, useReactFlow, type Node, type OnNodeDrag } from '@xyflow/react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import { CANVAS_MAX_OPS_PER_APPLY } from '../../../../../shared/canvas/canvas-model'
 import { applyOps } from '../state/canvas-board-client'
 import { reportCanvasFailure } from '../state/canvas-store'
+import { buildWhiteboardNodes } from '../whiteboard/whiteboard-nodes'
+import type { WhiteboardNode } from '../whiteboard/whiteboard-node-types'
 import { dragStopOps } from './live-drag-ops'
+import {
+  claimGeometry,
+  registerGeometryRestorer,
+  rollbackGeometry,
+  releaseGeometry,
+  settleGeometry
+} from './geometry-rollback'
 import type { LiveEdge, LiveNode } from './live-node-types'
 import { useLiveRunsStore } from './live-runs-store'
 import { reuseStableNodes } from './reuse-stable-nodes'
@@ -19,14 +23,17 @@ import { useRunGraphSubscriptions } from './use-run-graph-subscriptions'
 import { useMinuteClock } from './use-minute-clock'
 import './live-layer.css'
 
+/** Every node the surface draws: whiteboard items first, then the derived live layer. */
+export type CanvasNode = WhiteboardNode | LiveNode
+
 const NO_ENDED: ReadonlySet<string> = new Set()
 
 export type LiveLayer = {
-  nodes: LiveNode[]
+  nodes: CanvasNode[]
   edges: LiveEdge[]
-  onNodesChange: ReturnType<typeof useNodesState<LiveNode>>[2]
+  onNodesChange: ReturnType<typeof useNodesState<CanvasNode>>[2]
+  onNodeDragStart: OnNodeDrag<Node>
   onNodeDragStop: OnNodeDrag<Node>
-  onSelectionDragStop: SelectionDragHandler<Node>
 }
 
 /** The board's derived live layer, kept in React Flow node state so drags and selection work;
@@ -53,34 +60,123 @@ export function useLiveLayer(
       ),
     [board.items, board.pins, board.runs, runs, endedPaneKeys, collapsed, now]
   )
-  const [nodes, setNodes, onNodesChange] = useNodesState<LiveNode>(built.nodes)
+  const whiteboard = React.useMemo(() => buildWhiteboardNodes(board.items), [board.items])
+  const merged = React.useMemo<CanvasNode[]>(
+    () => [...whiteboard, ...built.nodes],
+    [whiteboard, built.nodes]
+  )
+  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(merged)
   React.useEffect(() => {
-    setNodes((previous) => reuseStableNodes(previous, built.nodes))
-  }, [built.nodes, setNodes])
+    setNodes((previous) => reuseStableNodes(previous, merged))
+  }, [merged, setNodes])
 
   const boardId = board.id
   const flow = useReactFlow()
+  const mergedRef = React.useRef(merged)
+  React.useEffect(() => {
+    mergedRef.current = merged
+  }, [merged])
+  // Items as the gesture started on: held while any node is mid-drag, so revs and geometry match
+  // what the user saw, and a concurrent agent edit makes the write stale instead of being overwritten.
+  const gestureItems = React.useRef(board.items)
+  const dragging = nodes.some((node) => node.dragging)
+  React.useEffect(() => {
+    if (!dragging) {
+      gestureItems.current = board.items
+    }
+  }, [dragging, board.items])
+
+  const restoreNodes = React.useCallback(
+    (ids: ReadonlySet<string>) => {
+      const authoritative = new Map(mergedRef.current.map((node) => [node.id, node]))
+      setNodes((previous) =>
+        previous.map((node) => {
+          const saved = authoritative.get(node.id)
+          return saved && ids.has(node.id) ? { ...saved, selected: node.selected } : node
+        })
+      )
+    },
+    [setNodes]
+  )
+  React.useEffect(() => registerGeometryRestorer(board.id, restoreNodes), [board.id, restoreNodes])
+  // The gesture's token: claimed at drag start for the dragged nodes and their frame descendants.
+  const gesture = React.useRef<number | null>(null)
+  const nodesRef = React.useRef(nodes)
+  React.useEffect(() => {
+    nodesRef.current = nodes
+  }, [nodes])
+  const onNodeDragStart = React.useCallback<OnNodeDrag<Node>>(
+    (_event, _node, dragged) => {
+      const owned = new Set(dragged.map((node) => node.id))
+      let grew = true
+      while (grew) {
+        grew = false
+        for (const node of nodesRef.current) {
+          if (!owned.has(node.id) && node.parentId !== undefined && owned.has(node.parentId)) {
+            owned.add(node.id)
+            grew = true
+          }
+        }
+      }
+      if (gesture.current !== null) {
+        releaseGeometry(boardId, gesture.current)
+      }
+      gesture.current = claimGeometry(boardId, owned)
+    },
+    [boardId]
+  )
+  // A drag that ends without a drop (aborted) gives its nodes back.
+  React.useEffect(() => {
+    if (!dragging && gesture.current !== null) {
+      releaseGeometry(boardId, gesture.current)
+      gesture.current = null
+    }
+  }, [dragging, boardId])
   const persistDrag = React.useCallback(
     (dragged: Node[]) => {
+      const token =
+        gesture.current ??
+        claimGeometry(
+          boardId,
+          dragged.map((node) => node.id)
+        )
+      gesture.current = null
       const absolute = (node: Node) =>
         flow.getInternalNode(node.id)?.internals.positionAbsolute ?? node.position
-      const ops = dragStopOps(dragged, absolute)
-      if (ops.length > 0) {
-        applyOps(boardId, ops).catch((error: unknown) =>
-          reportCanvasFailure(error, t('canvas.live.moveFailed', 'Could not move that card.'))
-        )
+      const ops = dragStopOps(dragged, absolute, gestureItems.current)
+      gestureItems.current = board.items
+      if (ops.length === 0) {
+        releaseGeometry(boardId, token)
+        return
       }
+      const affected = new Set([
+        ...dragged.map((node) => node.id),
+        ...ops.flatMap((op) => (op.op === 'update' ? [op.id] : []))
+      ])
+      claimGeometry(boardId, affected, token)
+      if (ops.length > CANVAS_MAX_OPS_PER_APPLY) {
+        reportCanvasFailure(
+          null,
+          t('canvas.live.moveTooLarge', 'That frame has too many items to move at once.')
+        )
+        rollbackGeometry(boardId, token)
+        return
+      }
+      applyOps(boardId, ops).then(
+        () => settleGeometry(boardId, token),
+        (error: unknown) => {
+          reportCanvasFailure(error, t('canvas.live.moveFailed', 'Could not move that card.'))
+          rollbackGeometry(boardId, token)
+        }
+      )
     },
-    [boardId, flow, t]
+    [boardId, board.items, flow, t]
   )
-  // Every dragged node is persisted, not only the one under the pointer.
+  // XYFlow calls onNodeDragStop for every drag, then onSelectionDragStop for a selection-box drag
+  // with the same nodes: this one callback owns the write so the batch is sent once.
   const onNodeDragStop = React.useCallback<OnNodeDrag<Node>>(
     (_event, _node, dragged) => persistDrag(dragged),
     [persistDrag]
   )
-  const onSelectionDragStop = React.useCallback<SelectionDragHandler<Node>>(
-    (_event, dragged) => persistDrag(dragged),
-    [persistDrag]
-  )
-  return { nodes, edges: built.edges, onNodesChange, onNodeDragStop, onSelectionDragStop }
+  return { nodes, edges: built.edges, onNodesChange, onNodeDragStart, onNodeDragStop }
 }

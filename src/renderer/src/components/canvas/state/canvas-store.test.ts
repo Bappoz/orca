@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeBoard } from './canvas-board.test-fixture'
+import type { CanvasApplyReceipt } from '../../../../../shared/canvas/canvas-ops'
+import type { applyOps } from './canvas-board-client'
+import { makeBoard, makeNote } from './canvas-board.test-fixture'
+import type { CanvasTool } from './canvas-tools'
 
 const client = vi.hoisted(() => ({
   listBoards: vi.fn(),
@@ -7,7 +10,8 @@ const client = vi.hoisted(() => ({
   createBoard: vi.fn(),
   renameBoard: vi.fn(),
   duplicateBoard: vi.fn(),
-  deleteBoard: vi.fn()
+  deleteBoard: vi.fn(),
+  applyOps: vi.fn<typeof applyOps>()
 }))
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
 vi.mock('./canvas-board-client', () => client)
@@ -17,6 +21,26 @@ const { useCanvasStore } = await import('./canvas-store')
 
 function rpcError(code: string): Error {
   return Object.assign(new Error(code), { code })
+}
+
+function openPlacementBoard() {
+  const store = useCanvasStore.getState()
+  store.openBoard('b1', { newTab: true })
+  store.applyFrame('b1', { type: 'snapshot', board: makeBoard() })
+  store.setActiveTool('note')
+  return store
+}
+
+function deferPlacement() {
+  const created = makeNote('new-note')
+  const response = Promise.withResolvers<CanvasApplyReceipt>()
+  client.applyOps.mockReturnValue(response.promise)
+  return () =>
+    response.resolve({
+      rev: 6,
+      upserted: [created],
+      removed: []
+    })
 }
 
 function summary(id: string): {
@@ -35,6 +59,130 @@ beforeEach(() => {
 })
 
 describe('canvas store', () => {
+  it('selects the created item and returns to Select after placing it', async () => {
+    const store = openPlacementBoard()
+    client.applyOps.mockResolvedValue({
+      rev: 6,
+      upserted: [makeNote('new-note')],
+      removed: []
+    })
+
+    await store.placeWhiteboardItem('b1', { x: 10, y: 20 })
+
+    expect(client.applyOps).toHaveBeenCalledExactlyOnceWith('b1', [
+      { op: 'create', item: { kind: 'note', x: 10, y: 20, markdown: '' } }
+    ])
+    expect(useCanvasStore.getState().pendingSelectId).toBe('new-note')
+    expect(useCanvasStore.getState().activeTool).toBe('select')
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(useCanvasStore.getState().boardsById.b1.items).toEqual([])
+    expect(store.takePendingSelection('another-note')).toBe(false)
+    expect(store.takePendingSelection('new-note')).toBe(true)
+    expect(store.takePendingSelection('new-note')).toBe(false)
+  })
+
+  it('applies only the first click while a placement is pending', async () => {
+    const store = openPlacementBoard()
+    const resolve = deferPlacement()
+
+    const first = store.placeWhiteboardItem('b1', { x: 10, y: 20 })
+    const second = store.placeWhiteboardItem('b1', { x: 30, y: 40 })
+    resolve()
+    await Promise.all([first, second])
+
+    expect(client.applyOps).toHaveBeenCalledExactlyOnceWith('b1', [
+      { op: 'create', item: { kind: 'note', x: 10, y: 20, markdown: '' } }
+    ])
+  })
+
+  it('selects the created item without resetting a tool chosen while placing', async () => {
+    const store = openPlacementBoard()
+    const resolve = deferPlacement()
+
+    const placement = store.placeWhiteboardItem('b1', { x: 10, y: 20 })
+    store.setActiveTool('text')
+    resolve()
+    await placement
+
+    expect(useCanvasStore.getState().pendingSelectId).toBe('new-note')
+    expect(useCanvasStore.getState().activeTool).toBe('text')
+  })
+
+  it('leaves the active board and tool alone when a placement resolves on another board', async () => {
+    const store = openPlacementBoard()
+    const resolve = deferPlacement()
+
+    const placement = store.placeWhiteboardItem('b1', { x: 10, y: 20 })
+    store.openBoard('b2', { newTab: true })
+    resolve()
+    await placement
+
+    expect(useCanvasStore.getState().activeBoardId).toBe('b2')
+    expect(useCanvasStore.getState().pendingSelectId).toBeNull()
+    expect(useCanvasStore.getState().activeTool).toBe('note')
+  })
+
+  it.each(['existing', 'new', 'close'])(
+    'clears a pending selection when switching boards (%s)',
+    async (switchKind) => {
+      useCanvasStore.getState().openBoard('b2')
+      const store = openPlacementBoard()
+      const resolve = deferPlacement()
+
+      const placement = store.placeWhiteboardItem('b1', { x: 10, y: 20 })
+      resolve()
+      await placement
+      expect(useCanvasStore.getState().pendingSelectId).toBe('new-note')
+
+      if (switchKind === 'close') {
+        store.closeBoard('b1')
+      } else {
+        store.openBoard(switchKind === 'existing' ? 'b2' : 'b3')
+      }
+
+      expect(store.takePendingSelection('new-note')).toBe(false)
+    }
+  )
+
+  it('reports a placement receipt with no returned item', async () => {
+    const store = openPlacementBoard()
+    client.applyOps.mockResolvedValue({
+      rev: 5,
+      upserted: [],
+      removed: []
+    })
+
+    await store.placeWhiteboardItem('b1', { x: 10, y: 20 })
+
+    expect(toast.error).toHaveBeenCalled()
+    expect(useCanvasStore.getState().pendingSelectId).toBeNull()
+    expect(useCanvasStore.getState().activeTool).toBe('note')
+  })
+
+  it('reports a failed placement and leaves the chosen tool and shape active', async () => {
+    const store = openPlacementBoard()
+    store.chooseShape('diamond')
+    client.applyOps.mockRejectedValue(new Error('connection closed'))
+
+    await store.placeWhiteboardItem('b1', { x: 10, y: 20 })
+
+    expect(client.applyOps).toHaveBeenCalledExactlyOnceWith('b1', [
+      { op: 'create', item: { kind: 'shape', shape: 'diamond', x: 10, y: 20 } }
+    ])
+    expect(toast.error).toHaveBeenCalled()
+    expect(useCanvasStore.getState().activeTool).toBe('shape')
+    expect(useCanvasStore.getState().pendingSelectId).toBeNull()
+  })
+
+  it('does not apply placement ops for tools without a whiteboard create action', async () => {
+    const store = openPlacementBoard()
+    for (const tool of ['select', 'hand', 'pen', 'arrow', 'comment'] satisfies CanvasTool[]) {
+      store.setActiveTool(tool)
+      await store.placeWhiteboardItem('b1', { x: 10, y: 20 })
+    }
+    expect(client.applyOps).not.toHaveBeenCalled()
+  })
+
   it('loads boards and opens the most recent one', async () => {
     client.listBoards.mockResolvedValue([summary('a'), summary('b')])
     await useCanvasStore.getState().loadBoards()

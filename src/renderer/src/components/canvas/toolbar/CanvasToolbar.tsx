@@ -2,12 +2,15 @@ import React from 'react'
 import {
   ArrowUpRight,
   Bot,
+  Circle,
+  Diamond,
   Frame,
   Hand,
   MessageSquare,
   MousePointer2,
   Pencil,
   Shapes,
+  Square,
   SquareTerminal,
   StickyNote,
   Type,
@@ -16,19 +19,29 @@ import {
 } from 'lucide-react'
 import { Panel, useReactFlow } from '@xyflow/react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { CANVAS_SHAPES } from '../../../../../shared/canvas/canvas-model'
 import { useCanvasStore } from '../state/canvas-store'
 import type { CanvasTool } from '../state/canvas-tools'
+import type { CanvasShapeVariant } from '../whiteboard/place-whiteboard-item'
 import { canvasCenterPoint } from './use-canvas-shortcuts'
 
 type ToolbarItem =
   | { kind: 'tool'; tool: CanvasTool; icon: LucideIcon; actionId: KeybindingActionId }
   | { kind: 'create'; id: 'agent' | 'terminal'; icon: LucideIcon; actionId: KeybindingActionId }
+  | { kind: 'shape' }
   | { kind: 'soon'; id: string; icon: LucideIcon; actionId?: KeybindingActionId }
   | { kind: 'separator'; id: string }
 
@@ -41,7 +54,7 @@ const ITEMS: readonly ToolbarItem[] = [
   { kind: 'separator', id: 's2' },
   { kind: 'tool', tool: 'note', icon: StickyNote, actionId: 'canvas.tool.note' },
   { kind: 'tool', tool: 'text', icon: Type, actionId: 'canvas.tool.text' },
-  { kind: 'tool', tool: 'shape', icon: Shapes, actionId: 'canvas.tool.shape' },
+  { kind: 'shape' },
   { kind: 'tool', tool: 'pen', icon: Pencil, actionId: 'canvas.tool.pen' },
   { kind: 'tool', tool: 'arrow', icon: ArrowUpRight, actionId: 'canvas.tool.arrow' },
   { kind: 'tool', tool: 'frame', icon: Frame, actionId: 'canvas.tool.frame' },
@@ -76,7 +89,8 @@ function ToolbarButton({
   actionId,
   active,
   disabled,
-  onClick
+  onClick,
+  menu
 }: {
   id: string
   icon: LucideIcon
@@ -84,25 +98,29 @@ function ToolbarButton({
   active?: boolean
   disabled?: boolean
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
+  menu?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const label = useItemLabel(id)
   const shortcut = useShortcutKeyDetails(actionId ?? 'canvas.tool.select')
+  const button = (
+    <Button
+      size="icon-sm"
+      variant={active ? 'secondary' : 'ghost'}
+      aria-label={label}
+      aria-pressed={menu ? undefined : active}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon className="size-4" />
+    </Button>
+  )
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {/* A disabled button gets no pointer events, so the tooltip hangs on a wrapper. */}
         <span className="inline-flex">
-          <Button
-            size="icon-sm"
-            variant={active ? 'secondary' : 'ghost'}
-            aria-label={label}
-            aria-pressed={active}
-            disabled={disabled}
-            onClick={onClick}
-          >
-            <Icon className="size-4" />
-          </Button>
+          {menu ? <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger> : button}
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom">
@@ -115,7 +133,54 @@ function ToolbarButton({
           ) : null}
         </span>
       </TooltipContent>
+      {menu}
     </Tooltip>
+  )
+}
+
+const SHAPE_ICONS: Record<CanvasShapeVariant, LucideIcon> = {
+  rectangle: Square,
+  ellipse: Circle,
+  diamond: Diamond
+}
+
+function ShapeToolButton({ active }: { active: boolean }): React.JSX.Element {
+  const t = useTranslate()
+  const shapeVariant = useCanvasStore((s) => s.shapeVariant)
+  const chooseShape = useCanvasStore((s) => s.chooseShape)
+  const labels: Record<CanvasShapeVariant, string> = {
+    rectangle: t('canvas.shape.rectangle', 'Rectangle'),
+    ellipse: t('canvas.shape.ellipse', 'Ellipse'),
+    diamond: t('canvas.shape.diamond', 'Diamond')
+  }
+  return (
+    <DropdownMenu>
+      <ToolbarButton
+        id="shape"
+        icon={Shapes}
+        actionId="canvas.tool.shape"
+        active={active}
+        menu={
+          <DropdownMenuContent side="bottom">
+            <DropdownMenuRadioGroup value={shapeVariant}>
+              {CANVAS_SHAPES.map((shape) => {
+                const Icon = SHAPE_ICONS[shape]
+                return (
+                  <DropdownMenuRadioItem
+                    key={shape}
+                    value={shape}
+                    onSelect={() => chooseShape(shape)}
+                  >
+                    <Icon className="size-4" />
+                    {labels[shape]}
+                  </DropdownMenuRadioItem>
+                )
+              })}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        }
+      />
+    </DropdownMenu>
   )
 }
 
@@ -142,6 +207,8 @@ export function CanvasToolbar(): React.JSX.Element {
             active={activeTool === item.tool}
             onClick={() => setActiveTool(item.tool)}
           />
+        ) : item.kind === 'shape' ? (
+          <ShapeToolButton key="shape" active={activeTool === 'shape'} />
         ) : item.kind === 'create' ? (
           <ToolbarButton
             key={item.id}

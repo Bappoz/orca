@@ -3,8 +3,11 @@ import {
   Background,
   BackgroundVariant,
   MiniMap,
+  NodeChangeset,
   ReactFlow,
   ReactFlowProvider,
+  useReactFlow,
+  type SelectionChange,
   type Viewport
 } from '@xyflow/react'
 import '@xyflow/react/style.css'
@@ -69,6 +72,10 @@ function BoardFlow({
   const minimapOpen = useCanvasStore((s) => s.minimapOpen)
   const setViewport = useCanvasStore((s) => s.setViewport)
   const board = useCanvasStore((s) => s.boardsById[boardId])
+  const pendingSelectId = useCanvasStore((s) =>
+    s.activeBoardId === boardId ? s.pendingSelectId : null
+  )
+  const flow = useReactFlow()
   // Read once per mount: React Flow owns the live viewport, the store only remembers it.
   const [defaultViewport] = React.useState(
     () => useCanvasStore.getState().viewportByBoardId[boardId] ?? DEFAULT_VIEWPORT
@@ -76,6 +83,22 @@ function BoardFlow({
   const { panOnDrag, selectionOnDrag } = panModeForTool(tool)
   const shown = React.useMemo(() => board ?? emptyBoard(boardId), [board, boardId])
   const live = useLiveLayer(shown, useEndedPanes(shown, useLocalRunPaneKeys(shown.runs)))
+  const { nodes, onNodesChange } = live
+  React.useEffect(() => {
+    if (!pendingSelectId || !nodes.some((node) => node.id === pendingSelectId)) {
+      return
+    }
+    if (useCanvasStore.getState().takePendingSelection(pendingSelectId)) {
+      const changes: SelectionChange[] = []
+      for (const node of nodes) {
+        const selected = node.id === pendingSelectId
+        if (Boolean(node.selected) !== selected) {
+          changes.push({ type: 'select', id: node.id, selected })
+        }
+      }
+      onNodesChange(new NodeChangeset(changes))
+    }
+  }, [nodes, onNodesChange, pendingSelectId])
   const nodeIdFor = React.useMemo(() => {
     const map = new Map<string, string>()
     for (const node of live.nodes) {
@@ -89,6 +112,11 @@ function BoardFlow({
   useApplyCanvasFocus(boardId, nodeIdFor)
   const openLive = useCanvasLiveFocus(boardId)
   useCloseLivePaneOnLeave(boardId)
+  const placing = tool === 'note' || tool === 'text' || tool === 'shape' || tool === 'frame'
+  const placeOnBoard = (event: React.MouseEvent): void => {
+    const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    void useCanvasStore.getState().placeWhiteboardItem(boardId, point)
+  }
   return (
     <ReactFlow
       nodes={live.nodes}
@@ -96,9 +124,20 @@ function BoardFlow({
       nodeTypes={LIVE_NODE_TYPES}
       edgeTypes={LIVE_EDGE_TYPES}
       onNodesChange={live.onNodesChange}
+      onPaneClick={placing ? placeOnBoard : undefined}
+      // React Flow only calls onPaneClick for the pane element itself.
+      onNodeClick={
+        placing
+          ? (event, node) => {
+              if (node.data.kind === 'frame') {
+                placeOnBoard(event)
+              }
+            }
+          : undefined
+      }
       onNodeDoubleClick={(_event, node) => openLive(node.id)}
+      onNodeDragStart={live.onNodeDragStart}
       onNodeDragStop={live.onNodeDragStop}
-      onSelectionDragStop={live.onSelectionDragStop}
       // Deleting from the board arrives with the whiteboard tools (PR 5); until then a key must not
       // drop live cards from the local view only.
       deleteKeyCode={null}
