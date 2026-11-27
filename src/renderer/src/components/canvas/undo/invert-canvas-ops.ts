@@ -1,4 +1,5 @@
 import { prepareMaterialization } from './complete-canvas-undo'
+import { absentFieldDefault } from './absent-field-defaults'
 import type {
   CanvasAnchor,
   CanvasBoard,
@@ -96,12 +97,7 @@ export function invertCanvasOps(
         const fields = Object.fromEntries(Object.entries(old).filter(([key]) => key in op.patch))
         for (const key of Object.keys(op.patch)) {
           if (fields[key] === undefined) {
-            if (key === 'locked') {
-              fields[key] = false
-            }
-            if (key === 'color' || key === 'stroke') {
-              fields[key] = 'default'
-            }
+            fields[key] = absentFieldDefault(old, key)
           }
         }
         const parsed = CanvasItemPatchSchema.safeParse(fields)

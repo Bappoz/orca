@@ -27,6 +27,7 @@ const TOOL_ACTIONS: readonly (readonly [KeybindingActionId, CanvasTool])[] = [
   ['canvas.tool.text', 'text'],
   ['canvas.tool.shape', 'shape'],
   ['canvas.tool.pen', 'pen'],
+  ['canvas.tool.eraser', 'eraser'],
   ['canvas.tool.arrow', 'arrow'],
   ['canvas.tool.frame', 'frame'],
   ['canvas.tool.comment', 'comment']

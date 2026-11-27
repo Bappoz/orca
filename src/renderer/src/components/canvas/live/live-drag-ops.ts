@@ -15,7 +15,7 @@ function liveData(node: Node): LiveNodeData | null {
   return isLiveNodeData(node.data) ? node.data : null
 }
 
-const WHITEBOARD_KINDS: ReadonlySet<unknown> = new Set(['note', 'text', 'shape', 'frame'])
+const WHITEBOARD_KINDS: ReadonlySet<unknown> = new Set(['note', 'text', 'shape', 'frame', 'ink'])
 
 function isWhiteboardData(data: unknown): data is { kind: string; itemId: string; rev: number } {
   return (

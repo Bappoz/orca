@@ -78,13 +78,11 @@ describe('CanvasPropertiesBar', () => {
     ])
   })
 
-  it('disables colour on locked items but keeps the lock toggle working', async () => {
+  it('hides styling on locked items but keeps the lock toggle working', async () => {
     seed(true)
     mount(['n'])
-    expect(await screen.findByRole('button', { name: 'Green fill' })).toHaveProperty(
-      'disabled',
-      true
-    )
+    await screen.findByRole('button', { name: 'Unlock' })
+    expect(screen.queryByRole('button', { name: 'Green fill' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Unlock' }))
     expect(applyOps).toHaveBeenCalledWith('b1', [
       { op: 'update', id: 'n', expectedRev: 3, patch: { locked: false } }

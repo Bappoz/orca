@@ -9,7 +9,15 @@ function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): b
   return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]))
 }
 
-/** Node data is flat except for small records (summary, target); compare those one level down. */
+/** Ink points are the one list in node data; a board snapshot brings equal ones in new arrays. */
+function listEqual(a: unknown, b: unknown): boolean {
+  if (!Array.isArray(a) || !Array.isArray(b)) {
+    return Object.is(a, b)
+  }
+  return a.length === b.length && a.every((value, index) => listEqual(value, b[index]))
+}
+
+/** Node data is flat except for small records (summary, target), compared one level down, and lists. */
 function dataEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   const keys = Object.keys(a)
   return (
@@ -17,7 +25,7 @@ function dataEqual(a: Record<string, unknown>, b: Record<string, unknown>): bool
     keys.every((key) => {
       const x = a[key]
       const y = b[key]
-      return Object.is(x, y) || (isPlainObject(x) && isPlainObject(y) && shallowEqual(x, y))
+      return listEqual(x, y) || (isPlainObject(x) && isPlainObject(y) && shallowEqual(x, y))
     })
   )
 }

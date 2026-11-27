@@ -12,6 +12,14 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { parseCanvasAnchor, resolveCanvasBoardId } from './canvas-board-resolution'
 import {
+  choiceFlag,
+  numberFlag,
+  parseCanvasInkPoints,
+  stringFlag,
+  strokeFlags
+} from './canvas-drawing-flags'
+import {
+  summarizeCanvasBoard,
   formatCanvasBoard,
   formatCanvasBoards,
   formatCanvasFocus,
@@ -19,11 +27,6 @@ import {
 } from './canvas-format'
 
 type WriteResult = { rev: number; upserted: CanvasItem[]; removed: string[] }
-
-function stringFlag(ctx: HandlerContext, name: string): string | undefined {
-  const value = ctx.flags.get(name)
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
 
 function requireStringFlag(ctx: HandlerContext, name: string): string {
   const value = stringFlag(ctx, name)
@@ -47,18 +50,6 @@ function textFlag(ctx: HandlerContext, name: string): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-function numberFlag(ctx: HandlerContext, name: string): number | undefined {
-  const value = stringFlag(ctx, name)
-  if (value === undefined) {
-    return undefined
-  }
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed)) {
-    throw new RuntimeClientError('invalid_argument', `--${name} must be a number, not "${value}".`)
-  }
-  return parsed
-}
-
 function requiredShape(ctx: HandlerContext): (typeof CANVAS_SHAPES)[number] {
   const shape = choiceFlag(ctx, 'shape', CANVAS_SHAPES)
   if (!shape) {
@@ -79,22 +70,6 @@ function revFlag(ctx: HandlerContext): number {
     )
   }
   return rev
-}
-
-function choiceFlag<const T extends string>(
-  ctx: HandlerContext,
-  name: string,
-  choices: readonly T[]
-): T | undefined {
-  const value = stringFlag(ctx, name)
-  if (value === undefined) {
-    return undefined
-  }
-  const choice = choices.find((entry) => entry === value)
-  if (!choice) {
-    throw new RuntimeClientError('invalid_argument', `--${name} is one of ${choices.join(', ')}.`)
-  }
-  return choice
 }
 
 /** The caller's terminal, which the host trusts only with its terminal proof; a session caller
@@ -133,6 +108,8 @@ function size(ctx: HandlerContext) {
 /** Which field `--text` edits on each kind; a comment's thread changes only by reply. */
 function textPatch(item: CanvasItem, text: string): CanvasItemPatch {
   switch (item.kind) {
+    case 'ink':
+      throw new RuntimeClientError('invalid_argument', 'Ink has no text to edit.')
     case 'note':
       return { markdown: text }
     case 'text':
@@ -162,7 +139,11 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
   'canvas show': async (ctx) => {
     const boardId = localBoard(ctx)
     const response = await ctx.client.call<{ board: CanvasBoard }>('canvas.boardGet', { boardId })
-    printResult(response, ctx.json, formatCanvasBoard)
+    const result =
+      ctx.json && ctx.flags.get('points') !== true
+        ? summarizeCanvasBoard(response.result)
+        : response.result
+    printResult({ ...response, result }, ctx.json, () => formatCanvasBoard(response.result))
   },
   'canvas focus': async (ctx) => {
     const boardId = localBoard(ctx)
@@ -208,6 +189,18 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
           color: choiceFlag(ctx, 'color', CANVAS_COLORS),
           ...placement(ctx),
           ...size(ctx)
+        }
+      }
+    ]),
+  'canvas ink add': (ctx) =>
+    apply(ctx, [
+      {
+        op: 'create',
+        item: {
+          kind: 'ink',
+          points: parseCanvasInkPoints(requireStringFlag(ctx, 'points')),
+          ...strokeFlags(ctx),
+          ...placement(ctx)
         }
       }
     ]),
@@ -262,6 +255,7 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
       label: textFlag(ctx, 'label'),
       title: textFlag(ctx, 'title'),
       color: choiceFlag(ctx, 'color', CANVAS_COLORS),
+      ...strokeFlags(ctx),
       ...placement(ctx),
       ...size(ctx)
     }
@@ -281,7 +275,7 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
     if (Object.values(patch).every((value) => value === undefined)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Nothing to update. Pass --text, --label, --title, --color, --x, --y, --w or --h.'
+        'Nothing to update. Pass --text, --label, --title, --color, --stroke, --stroke-width, --x, --y, --w or --h.'
       )
     }
     await apply(ctx, [{ op: 'update', id, expectedRev, patch }])

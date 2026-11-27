@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
+import { reuseStableNodes } from '../live/reuse-stable-nodes'
 import { buildWhiteboardNodes } from './whiteboard-nodes'
 
 const base = {
@@ -151,5 +152,56 @@ describe('buildWhiteboardNodes', () => {
     expect(framed).toMatchObject({ id: 'f', data: { color: 'blue', stroke: 'red', locked: false } })
     expect(free).toMatchObject({ id: 'free', data: { locked: false } })
     expect(free?.draggable).toBeUndefined()
+  })
+})
+
+const ink = (over: Partial<Extract<CanvasItem, { kind: 'ink' }>> = {}): CanvasItem => ({
+  ...base,
+  id: 'i',
+  x: 130,
+  y: 250,
+  kind: 'ink',
+  points: [
+    [0, 0],
+    [100, 50, 0.5]
+  ],
+  ...over
+})
+
+describe('buildWhiteboardNodes ink', () => {
+  it('maps ink to a click-through canvasInk node', () => {
+    const [node] = buildWhiteboardNodes([ink({ stroke: 'red', strokeWidth: 8 })])
+    expect(node).toMatchObject({
+      id: 'i',
+      type: 'canvasInk',
+      position: { x: 130, y: 250 },
+      width: 100,
+      height: 50,
+      style: { pointerEvents: 'none' },
+      data: {
+        kind: 'ink',
+        itemId: 'i',
+        rev: 3,
+        locked: false,
+        points: [
+          [0, 0],
+          [100, 50, 0.5]
+        ],
+        stroke: 'red',
+        strokeWidth: 8
+      }
+    })
+  })
+
+  it('places a framed stroke relative to its frame', () => {
+    const nodes = buildWhiteboardNodes([ink({ frameId: 'f' }), frame('f')])
+    expect(nodes[1]).toMatchObject({ id: 'i', parentId: 'f', position: { x: 30, y: 50 } })
+  })
+
+  it('keeps a stroke node when a snapshot brings equal points in new arrays', () => {
+    const previous = buildWhiteboardNodes([ink()])
+    expect(reuseStableNodes(previous, buildWhiteboardNodes(structuredClone([ink()])))).toBe(
+      previous
+    )
   })
 })

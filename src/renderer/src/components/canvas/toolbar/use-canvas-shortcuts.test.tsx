@@ -99,6 +99,16 @@ describe('canvas create shortcuts', () => {
   })
 })
 
+describe('canvas eraser shortcut', () => {
+  it('picks the eraser on bare E, but not while typing', () => {
+    const { getByTestId } = render(<Harness />)
+    press(getByTestId('note'), { key: 'e', code: 'KeyE' })
+    expect(useCanvasStore.getState().activeTool).toBe('select')
+    press(getByTestId('surface'), { key: 'e', code: 'KeyE' })
+    expect(useCanvasStore.getState().activeTool).toBe('eraser')
+  })
+})
+
 describe('canvas history and delete shortcuts', () => {
   it('undoes on Ctrl+Z and redoes on Ctrl+Shift+Z for this board', () => {
     const { getByTestId } = render(<Harness />)

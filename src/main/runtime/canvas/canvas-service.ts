@@ -1,5 +1,4 @@
 import {
-  CANVAS_SCHEMA_VERSION,
   CanvasBoardNameSchema,
   type CanvasAnchor,
   type CanvasBoard,
@@ -16,6 +15,7 @@ import type {
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { CanvasFocusHub } from './canvas-focus-hub'
 import { applyCanvasOps } from './canvas-board-ops'
+import { canvasApplyFrame, canvasMetaFrame } from './canvas-change-frame'
 import { CanvasError } from './canvas-error'
 import { canMutateBoard } from './canvas-permission'
 import { bindRunToBoards } from './canvas-run-binding'
@@ -67,7 +67,7 @@ export class CanvasService {
     requireBoardActor(actor)
     const now = this.deps.now()
     const board: CanvasBoard = {
-      schemaVersion: CANVAS_SCHEMA_VERSION,
+      schemaVersion: 1,
       id: this.deps.newId('cb_'),
       name: boardName(input.name),
       createdAt: now,
@@ -160,13 +160,7 @@ export class CanvasService {
     })
     if (result.board !== board) {
       this.write(result.board)
-      this.emit(boardId, {
-        type: 'changes',
-        rev: result.board.rev,
-        upserted: result.upserted,
-        removed: result.removed,
-        ...(result.board.pins === board.pins ? {} : { meta: boardMeta(result.board) })
-      })
+      this.emit(boardId, canvasApplyFrame(board, result))
     }
     return { rev: result.board.rev, upserted: result.upserted, removed: result.removed }
   }
@@ -266,13 +260,7 @@ export class CanvasService {
   }
 
   private emitMeta(board: CanvasBoard): void {
-    this.emit(board.id, {
-      type: 'changes',
-      rev: board.rev,
-      upserted: [],
-      removed: [],
-      meta: boardMeta(board)
-    })
+    this.emit(board.id, canvasMetaFrame(board))
   }
 
   private emit(boardId: string, frame: CanvasBoardFrame): void {
@@ -302,11 +290,6 @@ function boardName(name: string): string {
     throw new CanvasError('invalid_argument', 'A board name is 1 to 200 characters.')
   }
   return parsed.data
-}
-
-function boardMeta(board: CanvasBoard): Omit<CanvasBoard, 'items'> {
-  const { items: _items, ...meta } = board
-  return meta
 }
 
 function sameTarget(a: CanvasTarget, b: CanvasTarget): boolean {

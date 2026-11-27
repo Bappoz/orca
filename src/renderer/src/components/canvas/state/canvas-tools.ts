@@ -5,6 +5,7 @@ export const CANVAS_TOOLS = [
   'text',
   'shape',
   'pen',
+  'eraser',
   'arrow',
   'frame',
   'comment'

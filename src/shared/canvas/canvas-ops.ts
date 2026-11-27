@@ -30,6 +30,7 @@ const commentBody = lazyZodSchema(() => z.string().min(1).max(CANVAS_MAX_TEXT_CH
  *  A comment starts from its first message, which becomes the thread's opening entry. */
 export const CanvasItemDraftSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('ink'), ...placement(), ...CANVAS_ITEM_KIND_FIELDS.ink }),
     z.object({
       kind: z.literal('note'),
       ...placement(),
@@ -74,6 +75,8 @@ export type CanvasItemDraft = z.input<typeof CanvasItemDraftSchema>
  *  thread and resolved state change only through comment-reply and comment-resolve. */
 export const CanvasItemPatchSchema = lazyZodSchema(() =>
   z.object({
+    points: CANVAS_ITEM_KIND_FIELDS.ink.points.optional(),
+    strokeWidth: CANVAS_ITEM_KIND_FIELDS.ink.strokeWidth,
     x: coordinate.optional(),
     y: coordinate.optional(),
     w: size.optional(),

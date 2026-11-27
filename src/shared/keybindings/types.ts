@@ -142,6 +142,7 @@ export type KeybindingActionId =
   | 'canvas.tool.text'
   | 'canvas.tool.shape'
   | 'canvas.tool.pen'
+  | 'canvas.tool.eraser'
   | 'canvas.tool.arrow'
   | 'canvas.tool.frame'
   | 'canvas.tool.comment'

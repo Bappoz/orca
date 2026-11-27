@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { CanvasItem, CanvasItemKind } from '../../../shared/canvas/canvas-model'
 import type { CanvasActor, CanvasOpSchema } from '../../../shared/canvas/canvas-ops'
+import { normalizeInkGeometry } from '../../../shared/canvas/canvas-ink-geometry'
 import { checkReferences, definedFields, validItem } from './canvas-item-checks'
 
 type CreateDraft = Extract<z.output<typeof CanvasOpSchema>, { op: 'create' }>['item']
@@ -9,6 +10,7 @@ type Deps = { now: number; newItemId: () => string }
 const PLACEMENT_GAP = 40
 
 const DEFAULT_SIZE: Record<CanvasItemKind, { w: number; h: number }> = {
+  ink: { w: 1, h: 1 },
   note: { w: 240, h: 160 },
   text: { w: 200, h: 40 },
   shape: { w: 160, h: 100 },
@@ -31,8 +33,12 @@ export function createItem(
     {
       id,
       ...DEFAULT_SIZE[draft.kind],
-      ...definedFields({ w: placement?.w, h: placement?.h }),
-      ...(placement ? nextPosition(items, placement.x, placement.y) : { x: 0, y: 0 }),
+      ...(draft.kind === 'ink'
+        ? normalizeInkGeometry(draft)
+        : {
+            ...definedFields({ w: placement?.w, h: placement?.h }),
+            ...(placement ? nextPosition(items, placement.x, placement.y) : { x: 0, y: 0 })
+          }),
       z: topZ(items),
       frameId: placement?.frameId ?? null,
       author: actor,
@@ -49,6 +55,11 @@ export function createItem(
 /** The kind and the fields only that kind has; a comment opens its thread with the writer's body. */
 function ownFields(draft: CreateDraft, actor: CanvasActor, deps: Deps): Record<string, unknown> {
   switch (draft.kind) {
+    case 'ink':
+      return {
+        kind: draft.kind,
+        ...definedFields({ stroke: draft.stroke, strokeWidth: draft.strokeWidth })
+      }
     case 'note':
       return { kind: draft.kind, markdown: draft.markdown, color: draft.color }
     case 'text':

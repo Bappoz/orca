@@ -156,6 +156,7 @@ const STATIC_TITLE_COPY = {
   'canvas.tool.text': () => translate('keybindings.title.canvasToolText', 'Text tool'),
   'canvas.tool.shape': () => translate('keybindings.title.canvasToolShape', 'Shape tool'),
   'canvas.tool.pen': () => translate('keybindings.title.canvasToolPen', 'Pen tool'),
+  'canvas.tool.eraser': () => translate('keybindings.title.canvasToolEraser', 'Eraser tool'),
   'canvas.tool.arrow': () => translate('keybindings.title.canvasToolArrow', 'Arrow tool'),
   'canvas.tool.frame': () => translate('keybindings.title.canvasToolFrame', 'Frame tool'),
   'canvas.tool.comment': () => translate('keybindings.title.canvasToolComment', 'Comment tool'),

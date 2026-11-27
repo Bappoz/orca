@@ -8,6 +8,21 @@ import type { CanvasBoardSummary } from '../../shared/canvas/canvas-ops'
 
 const TEXT_PREVIEW_CHARS = 80
 
+export function summarizeCanvasBoard({ board }: { board: CanvasBoard }) {
+  return {
+    board: {
+      ...board,
+      items: board.items.map((item) => {
+        if (item.kind !== 'ink') {
+          return item
+        }
+        const { points, ...fields } = item
+        return { ...fields, pointCount: points.length }
+      })
+    }
+  }
+}
+
 export function formatCanvasFocus(nodeId: string | null) {
   return ({ delivered }: { delivered: number }): string =>
     delivered === 0
@@ -66,6 +81,8 @@ function authorLabel(author: CanvasAuthor): string {
 
 function itemText(item: CanvasItem): string {
   switch (item.kind) {
+    case 'ink':
+      return `${item.points.length} points at ${item.x},${item.y} ${item.w}×${item.h}`
     case 'note':
       return item.markdown
     case 'text':

@@ -27212,7 +27212,8 @@
       "canvasBoardPrevious": "Previous board",
       "canvasUndo": "Undo canvas change",
       "canvasRedo": "Redo canvas change",
-      "canvasDelete": "Delete selected items"
+      "canvasDelete": "Delete selected items",
+      "canvasToolEraser": "Eraser tool"
     },
     "group": {
       "global": "Global",
@@ -32019,7 +32020,8 @@
       "frame": "Frame",
       "comment": "Comment",
       "askAi": "Ask AI",
-      "soon": "{{label}} (coming soon)"
+      "soon": "{{label}} (coming soon)",
+      "eraser": "Eraser"
     },
     "shape": {
       "rectangle": "Rectangle",
@@ -32050,7 +32052,8 @@
       "undoSkipped": "Not undone: those items changed since. Nothing was changed.",
       "undoFailed": "Could not undo that change.",
       "redoSkipped": "Not redone: those items changed since. Nothing was changed.",
-      "redoFailed": "Could not redo that change."
+      "redoFailed": "Could not redo that change.",
+      "requestLimit": "This selection is too large to undo in one step. Select fewer items and try again."
     },
     "properties": {
       "label": "Item properties",
@@ -32073,7 +32076,8 @@
         "purple": "Purple",
         "red": "Red",
         "gray": "Gray"
-      }
+      },
+      "strokeWidth": "{{width}} stroke width"
     },
     "live": {
       "pulse": {
@@ -32144,6 +32148,10 @@
       "alreadyThere": "This terminal is already on the board.",
       "failed": "Could not add the terminal to the board.",
       "menu": "Add to Canvas"
+    },
+    "eraser": {
+      "limit": "One drag erases at most {{count}} strokes. Drag again to erase more.",
+      "undoLimit": "This drag reached the undo size limit. Release and drag again."
     }
   }
 }

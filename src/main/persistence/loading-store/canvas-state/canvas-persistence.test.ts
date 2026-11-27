@@ -128,7 +128,7 @@ it('writes back boards and items a newer build saved, untouched, when it saves a
     state: 'bound',
     source: 'auto'
   }
-  const newer = { ...board, id: 'cb_v2', schemaVersion: 2, layers: ['a'] }
+  const newer = { ...board, id: 'cb_v3', schemaVersion: 3, layers: ['a'] }
   const { open, saved } = profile({
     canvasBoards: [
       newer,
@@ -157,7 +157,7 @@ it('writes back boards and items a newer build saved, untouched, when it saves a
 
 it('deletes every entry that reads as the board id, so a duplicate does not come back', () => {
   const other = { ...board, id: 'cb_2' }
-  const newer = { ...board, schemaVersion: 2 }
+  const newer = { ...board, schemaVersion: 3 }
   const { open, saved } = profile({
     canvasBoards: [board, other, { ...board, name: 'Twin' }, newer]
   })

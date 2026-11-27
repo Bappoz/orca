@@ -16,6 +16,7 @@ import { focusSurfaceOnPointerDown } from '../create/surface-pointer-focus'
 import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
 import { CanvasPropertiesBar } from '../properties/CanvasPropertiesBar'
 import { CanvasToolbar } from '../toolbar/CanvasToolbar'
+import { InkDraftLayer } from '../ink/InkDraftLayer'
 import { useCanvasShortcuts } from '../toolbar/use-canvas-shortcuts'
 import { useCanvasStore } from '../state/canvas-store'
 import { CanvasZoomControls } from './CanvasZoomControls'
@@ -143,6 +144,7 @@ function BoardFlow({
       // React Flow's own key would also drop live cards from the local view only.
       deleteKeyCode={null}
       nodesDraggable={tool === 'select'}
+      elementsSelectable={tool !== 'pen' && tool !== 'eraser'}
       nodesConnectable={false}
       onlyRenderVisibleElements
       defaultViewport={defaultViewport}
@@ -155,6 +157,12 @@ function BoardFlow({
       onMoveEnd={(_event, viewport) => setViewport(boardId, viewport)}
     >
       <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+      <InkDraftLayer
+        root={root}
+        boardId={boardId}
+        enabled={tool === 'pen' || tool === 'eraser'}
+        eraser={tool === 'eraser'}
+      />
       {/* Bottom-right holds the zoom controls and the app's floating panel toggle. */}
       {minimapOpen ? <MiniMap position="bottom-left" pannable zoomable /> : null}
       <CanvasToolbar />
@@ -175,10 +183,14 @@ export function CanvasSurface({
   children?: React.ReactNode
 }): React.JSX.Element {
   const root = React.useRef<HTMLDivElement>(null)
+  const drawing = useCanvasStore(
+    (state) => state.activeTool === 'pen' || state.activeTool === 'eraser'
+  )
   return (
     <div
       ref={root}
       tabIndex={-1}
+      style={{ touchAction: drawing ? 'none' : undefined }}
       className="relative flex min-h-0 min-w-0 flex-1 outline-none"
       // Clicking the surface gives it focus, so its keys reach the canvas instead of the page.
       onPointerDownCapture={(event) => focusSurfaceOnPointerDown(root.current, event)}

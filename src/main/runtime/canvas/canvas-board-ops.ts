@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import {
   CANVAS_MAX_ITEMS_PER_BOARD,
   CANVAS_MAX_OPS_PER_APPLY,
+  CANVAS_MAX_BOARD_INK_POINTS,
   type CanvasBoard,
   type CanvasItem,
   type CanvasItemKind
@@ -22,6 +23,7 @@ type Deps = { now: number; newItemId: () => string }
 
 const GEOMETRY_FIELDS = ['x', 'y', 'w', 'h', 'z', 'frameId', 'locked']
 const PATCHABLE_FIELDS: Record<CanvasItemKind, ReadonlySet<string>> = {
+  ink: new Set(['x', 'y', 'z', 'frameId', 'locked', 'stroke', 'strokeWidth']),
   note: new Set([...GEOMETRY_FIELDS, 'markdown', 'color']),
   text: new Set([...GEOMETRY_FIELDS, 'text', 'fontSize', 'color']),
   shape: new Set([...GEOMETRY_FIELDS, 'shape', 'label', 'color', 'stroke']),
@@ -65,6 +67,11 @@ export function applyCanvasOps(
   const removed = new Set<string>()
   let pins = board.pins
   let pinsChanged = false
+  let schemaVersion = board.schemaVersion
+  let inkPoints = board.items.reduce(
+    (count, item) => count + (item.kind === 'ink' ? item.points.length : 0),
+    0
+  )
 
   const put = (item: CanvasItem): void => {
     items.set(item.id, item)
@@ -75,6 +82,13 @@ export function applyCanvasOps(
     const op = parseOp(raw)
     switch (op.op) {
       case 'create': {
+        if (op.item.kind === 'ink') {
+          inkPoints += op.item.points.length
+          if (inkPoints > CANVAS_MAX_BOARD_INK_POINTS) {
+            throw new CanvasError('limit_exceeded', 'A board holds at most 100000 ink points.')
+          }
+          schemaVersion = 2
+        }
         if (items.size >= CANVAS_MAX_ITEMS_PER_BOARD) {
           throw new CanvasError(
             'limit_exceeded',
@@ -91,7 +105,7 @@ export function applyCanvasOps(
         if (refused.length > 0) {
           throw new CanvasError(
             'invalid_argument',
-            `A ${item.kind} has no ${refused.join(', ')} to update.`,
+            `Cannot update ${refused.join(', ')} on ${item.kind} items.`,
             { id: item.id, fields: refused }
           )
         }
@@ -106,6 +120,7 @@ export function applyCanvasOps(
       }
       case 'delete': {
         const item = writableItem(items, op.id, op.expectedRev, actor, board)
+        inkPoints -= item.kind === 'ink' ? item.points.length : 0
         items.delete(item.id)
         touched.delete(item.id)
         removed.add(item.id)
@@ -150,6 +165,7 @@ export function applyCanvasOps(
   }
   const next: CanvasBoard = {
     ...board,
+    schemaVersion,
     rev: board.rev + 1,
     updatedAt: deps.now,
     pins,

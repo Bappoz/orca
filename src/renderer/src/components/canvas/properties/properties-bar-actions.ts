@@ -18,6 +18,7 @@ export function isWhiteboardItem(item: CanvasItem): boolean {
     case 'text':
     case 'shape':
     case 'frame':
+    case 'ink':
       return true
     case 'arrow':
     case 'comment':
@@ -26,12 +27,14 @@ export function isWhiteboardItem(item: CanvasItem): boolean {
   }
 }
 
-function hasColor(item: CanvasItem): boolean {
-  return isWhiteboardItem(item)
+export function hasColor(item: CanvasItem): boolean {
+  return item.kind !== 'ink' && isWhiteboardItem(item)
 }
 
-function hasStroke(item: CanvasItem): boolean {
-  return item.kind === 'shape' || item.kind === 'frame'
+export function hasStroke(
+  item: CanvasItem
+): item is Extract<CanvasItem, { kind: 'shape' | 'frame' | 'ink' }> {
+  return item.kind === 'shape' || item.kind === 'frame' || item.kind === 'ink'
 }
 
 const editable = (items: readonly CanvasItem[], applies: (item: CanvasItem) => boolean) =>
@@ -43,6 +46,10 @@ export function colorOps(items: readonly CanvasItem[], color: CanvasColor): Canv
 
 export function strokeOps(items: readonly CanvasItem[], stroke: CanvasColor): CanvasOp[] {
   return editable(items, hasStroke).map((item) => update(item, { stroke }))
+}
+
+export function strokeWidthOps(items: readonly CanvasItem[], strokeWidth: number): CanvasOp[] {
+  return editable(items, (item) => item.kind === 'ink').map((item) => update(item, { strokeWidth }))
 }
 
 const FONT_SIZE_MIN = 8

@@ -12,5 +12,6 @@ describe('canvas zoom', () => {
     expect(panModeForTool('hand')).toEqual({ panOnDrag: true, selectionOnDrag: false })
     expect(panModeForTool('select')).toEqual({ panOnDrag: [1, 2], selectionOnDrag: true })
     expect(panModeForTool('note')).toEqual({ panOnDrag: [1, 2], selectionOnDrag: true })
+    expect(panModeForTool('eraser')).toEqual({ panOnDrag: [1, 2], selectionOnDrag: false })
   })
 })

@@ -19,6 +19,19 @@ function service(runs: Record<string, string | null> = {}) {
 }
 
 describe('CanvasService', () => {
+  it('delivers the first ink schema bump in subscriber metadata', () => {
+    const { svc } = service()
+    const board = svc.createBoard(USER, { name: 'B' })
+    const frames: CanvasBoardFrame[] = []
+    svc.subscribe(board.id, (frame) => frames.push(frame))
+    svc.apply(USER, board.id, [{ op: 'create', item: { kind: 'ink', points: [[0, 0]] } }])
+    expect(frames[0]).toMatchObject({ type: 'snapshot', board: { schemaVersion: 1 } })
+    expect(frames[1]).toMatchObject({
+      type: 'changes',
+      meta: { schemaVersion: 2 },
+      upserted: [{ kind: 'ink' }]
+    })
+  })
   it('emits a snapshot then item changes to subscribers, and deleted on board removal', () => {
     const { svc } = service()
     const board = svc.createBoard(USER, { name: 'B' })

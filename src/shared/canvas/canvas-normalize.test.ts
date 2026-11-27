@@ -33,6 +33,40 @@ const board = {
 }
 
 describe('normalizePersistedCanvasBoards', () => {
+  it('loads a v1 board unchanged and a v2 board including its ink', () => {
+    const inkBoard = {
+      ...board,
+      id: 'cb_ink',
+      schemaVersion: 2,
+      items: [
+        {
+          ...item,
+          kind: 'ink',
+          points: [
+            [0, 0],
+            [10, 20]
+          ],
+          markdown: undefined,
+          color: undefined
+        }
+      ]
+    }
+    const result = normalizePersistedCanvasBoards([board, inkBoard])
+    expect(result.dropped).toBe(0)
+    expect(result.boards[0]).toEqual(board)
+    expect(result.boards[1]).toMatchObject({
+      schemaVersion: 2,
+      items: [
+        {
+          kind: 'ink',
+          points: [
+            [0, 0],
+            [10, 20]
+          ]
+        }
+      ]
+    })
+  })
   it('keeps valid boards and drops only invalid items', () => {
     const { boards, dropped } = normalizePersistedCanvasBoards([
       {
@@ -175,7 +209,7 @@ describe('mergeCanvasBoardForSave', () => {
   })
 
   it('keeps an occurrence this build cannot read when the readable item with its id is deleted', () => {
-    const ink = { id: item.id, kind: 'ink', points: [[0, 0]], rev: 1 }
+    const ink = { id: item.id, kind: 'sketch', points: [[0, 0]], rev: 1 }
     const raw = { ...board, items: [item, ink] }
     const saved = mergeCanvasBoardForSave(raw, { ...read(raw), items: [] })
     expect(saved).toEqual({ ...raw, items: [ink] })
@@ -186,7 +220,7 @@ describe('mergeCanvasBoardForSave', () => {
     ['unknown item first', false]
   ])('keeps both occurrences of a duplicated item id (%s)', (_label, noteFirst) => {
     const note = { ...item, glow: true }
-    const ink = { id: item.id, kind: 'ink', points: [[0, 0]], rev: 1 }
+    const ink = { id: item.id, kind: 'sketch', points: [[0, 0]], rev: 1 }
     const raw = { ...board, items: noteFirst ? [note, ink] : [ink, note] }
     const saved = mergeCanvasBoardForSave(raw, { ...read(raw), name: 'Renamed', rev: 2 })
     // Readable items stay first; what this build rejected follows, whatever the raw order was.

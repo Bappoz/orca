@@ -95,6 +95,23 @@ describe('dragStopOps whiteboard nodes', () => {
   })
 })
 
+describe('dragStopOps ink nodes', () => {
+  it('updates a dragged stroke once, into the frame it lands in, and never pins it', () => {
+    const stroke: Node = {
+      id: 'i',
+      position: { x: 0, y: 0 },
+      data: { kind: 'ink', itemId: 'i', rev: 2, points: [[0, 0]] }
+    }
+    const items: CanvasItem[] = [
+      { ...makeNote('f', 1), kind: 'frame', title: '', x: 100, y: 100, w: 400, h: 400 },
+      { ...makeNote('i', 2), kind: 'ink', points: [[0, 0]], x: 0, y: 0, w: 10, h: 10 }
+    ]
+    expect(dragStopOps([stroke], () => ({ x: 200, y: 210 }), items)).toEqual([
+      { op: 'update', id: 'i', expectedRev: 2, patch: { x: 200, y: 210, frameId: 'f' } }
+    ])
+  })
+})
+
 describe('dragStopOps frame subtree', () => {
   it('does not duplicate an item the live path already moves', () => {
     const frameNode: Node = {

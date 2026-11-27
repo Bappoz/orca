@@ -2,7 +2,7 @@
 name: orca-canvas
 description: >-
   Read and write an Orca Agents Canvas board through `orca canvas`: notes,
-  text, shapes, arrows, frames and comment threads beside the agents and Runs
+  text, shapes, ink, arrows, frames and comment threads beside the agents and Runs
   on the board. Use when you were started from a board (ORCA_CANVAS_BOARD_ID
   is set), when the user asks you to sketch, plan or annotate on the canvas,
   or when Ask AI hands you a board. Use `orchestration` to run workers and

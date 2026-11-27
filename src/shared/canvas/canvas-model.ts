@@ -4,13 +4,22 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 /** Boards and their items, persisted in the profile as `canvasBoards` and served by `canvas.*`.
  *  Objects are not strict: a field a newer build adds is dropped on read instead of losing the item. */
 
-export const CANVAS_SCHEMA_VERSION = 1
+export const CANVAS_SCHEMA_VERSION = 2
+export const CANVAS_MAX_INK_POINTS = 2000
+export const CANVAS_MAX_BOARD_INK_POINTS = 100_000
 export const CANVAS_MAX_ITEMS_PER_BOARD = 2000
 export const CANVAS_MAX_TEXT_CHARS = 20_000
 export const CANVAS_MAX_OPS_PER_APPLY = 200
 const CANVAS_MAX_NAME_CHARS = 200
 
 const coordinate = lazyZodSchema(() => z.number().finite())
+export const CanvasInkPointSchema = lazyZodSchema(() =>
+  z.union([
+    z.tuple([coordinate, coordinate]),
+    z.tuple([coordinate, coordinate, z.number().finite().min(0).max(1)])
+  ])
+)
+export type CanvasInkPoint = z.infer<typeof CanvasInkPointSchema>
 const size = lazyZodSchema(() => z.number().finite().nonnegative())
 const timestamp = lazyZodSchema(() => z.number().finite().nonnegative())
 const revision = lazyZodSchema(() => z.number().int().positive())
@@ -89,6 +98,11 @@ const itemBase = () => ({
 
 /** The fields each kind adds to the base; the ops layer reuses them to check drafts and patches. */
 export const CANVAS_ITEM_KIND_FIELDS = {
+  ink: {
+    points: lazyZodSchema(() => z.array(CanvasInkPointSchema).min(1).max(CANVAS_MAX_INK_POINTS)),
+    stroke: lazyZodSchema(() => CanvasColorSchema.optional()),
+    strokeWidth: lazyZodSchema(() => z.number().finite().min(1).max(64).optional())
+  },
   note: { markdown: text, color: CanvasColorSchema },
   text: {
     text,
@@ -118,6 +132,7 @@ export type CanvasItemKind = keyof typeof CANVAS_ITEM_KIND_FIELDS
 
 export const CanvasItemSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
+    z.object({ ...itemBase(), kind: z.literal('ink'), ...CANVAS_ITEM_KIND_FIELDS.ink }),
     z.object({ ...itemBase(), kind: z.literal('note'), ...CANVAS_ITEM_KIND_FIELDS.note }),
     z.object({ ...itemBase(), kind: z.literal('text'), ...CANVAS_ITEM_KIND_FIELDS.text }),
     z.object({ ...itemBase(), kind: z.literal('shape'), ...CANVAS_ITEM_KIND_FIELDS.shape }),
@@ -148,7 +163,7 @@ export const CanvasBoardNameSchema = lazyZodSchema(() =>
 )
 
 const boardShellFields = () => ({
-  schemaVersion: z.literal(CANVAS_SCHEMA_VERSION),
+  schemaVersion: z.union([z.literal(1), z.literal(CANVAS_SCHEMA_VERSION)]),
   id: z.string().min(1),
   name: CanvasBoardNameSchema,
   createdAt: timestamp,

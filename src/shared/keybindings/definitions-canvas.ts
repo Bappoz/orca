@@ -39,6 +39,7 @@ export const KEYBINDING_DEFINITION_CANVAS: readonly KeybindingDefinition[] = [
   canvasTool('canvas.tool.text', 'Text tool', 'T', ['text', 'label']),
   canvasTool('canvas.tool.shape', 'Shape tool', 'R', ['shape', 'rectangle', 'ellipse']),
   canvasTool('canvas.tool.pen', 'Pen tool', 'P', ['pen', 'ink', 'draw']),
+  canvasTool('canvas.tool.eraser', 'Eraser tool', 'E', ['eraser', 'erase', 'ink']),
   canvasTool('canvas.tool.arrow', 'Arrow tool', 'A', ['arrow', 'connector']),
   canvasTool('canvas.tool.frame', 'Frame tool', 'F', ['frame', 'section']),
   canvasTool('canvas.tool.comment', 'Comment tool', 'C', ['comment', 'pin']),

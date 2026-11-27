@@ -29,6 +29,7 @@ export function whiteboardCreateOp(
     case 'select':
     case 'hand':
     case 'pen':
+    case 'eraser':
     case 'arrow':
     case 'comment':
       return null

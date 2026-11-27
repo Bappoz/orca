@@ -81,6 +81,20 @@ function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
           stroke: item.stroke
         }
       }
+    case 'ink':
+      return {
+        ...common,
+        type: 'canvasInk',
+        // Overrides React Flow's inline `all`: a stroke's empty box must not block what is under it.
+        style: { pointerEvents: 'none' },
+        data: {
+          kind: 'ink',
+          ...data,
+          points: item.points,
+          stroke: item.stroke,
+          strokeWidth: item.strokeWidth
+        }
+      }
     case 'arrow':
     case 'comment':
     case 'pane':

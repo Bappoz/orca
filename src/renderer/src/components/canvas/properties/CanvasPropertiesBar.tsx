@@ -18,9 +18,7 @@ import {
   useViewport,
   type OnSelectionChangeParams
 } from '@xyflow/react'
-import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   CANVAS_COLORS,
@@ -38,9 +36,13 @@ import {
   fontSizeStepOps,
   lockOps,
   orderOps,
-  strokeOps,
+  hasColor,
+  isWhiteboardItem,
   type ZOrderAction
 } from './properties-bar-actions'
+
+import { PropertyButton } from './PropertyButton'
+import { StrokeControls } from './StrokeControls'
 
 const FONT_STEP = 2
 const EDGE_MARGIN = 8
@@ -54,16 +56,6 @@ const FILL_SWATCH: Record<CanvasColor, string> = {
   purple: 'bg-[var(--canvas-note-purple)]',
   red: 'bg-[var(--canvas-note-red)]',
   gray: 'bg-[var(--canvas-note-gray)]'
-}
-
-const STROKE_SWATCH: Record<CanvasColor, string> = {
-  default: 'border-[var(--canvas-shape-stroke)]',
-  yellow: 'border-[var(--canvas-note-yellow)]',
-  green: 'border-[var(--canvas-note-green)]',
-  blue: 'border-[var(--canvas-note-blue)]',
-  purple: 'border-[var(--canvas-note-purple)]',
-  red: 'border-[var(--canvas-note-red)]',
-  gray: 'border-[var(--canvas-note-gray)]'
 }
 
 const NO_ITEMS: readonly CanvasItem[] = []
@@ -84,47 +76,6 @@ function fillOf(item: CanvasItem): CanvasColor | undefined {
     item.kind === 'frame'
     ? (item.color ?? 'default')
     : undefined
-}
-
-function strokeOf(item: CanvasItem): CanvasColor | undefined {
-  return item.kind === 'shape' || item.kind === 'frame' ? (item.stroke ?? 'default') : undefined
-}
-
-function BarButton({
-  icon: Icon,
-  label,
-  pressed,
-  disabled,
-  onClick,
-  children
-}: {
-  icon?: LucideIcon
-  label: string
-  pressed?: boolean
-  disabled?: boolean
-  onClick: () => void
-  children?: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* A disabled button gets no pointer events, so the tooltip hangs on a wrapper. */}
-        <span className="inline-flex">
-          <Button
-            size="icon-sm"
-            variant={pressed ? 'secondary' : 'ghost'}
-            aria-label={label}
-            aria-pressed={pressed}
-            disabled={disabled}
-            onClick={onClick}
-          >
-            {Icon ? <Icon className="size-4" /> : children}
-          </Button>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
-  )
 }
 
 function PropertiesBarContent({
@@ -205,14 +156,12 @@ function PropertiesBarContent({
     { action: 'back', icon: SendToBack, label: t('canvas.properties.back', 'Send to back') }
   ]
   const fillDisabled = colorOps(items, 'default').length === 0
-  const strokeShown = items.some((item) => item.kind === 'shape' || item.kind === 'frame')
-  const strokeDisabled = strokeOps(items, 'default').length === 0
+  const fillShown = items.some(hasColor)
   const hasText = items.some((item) => item.kind === 'text')
   const fontDisabled = fontSizeStepOps(items, 0).length === 0
   const orderDisabled = items.every((item) => item.locked === true)
   const allLocked = items.every((item) => item.locked === true)
-  const fill = sharedValue(items, fillOf)
-  const stroke = sharedValue(items, strokeOf)
+  const fill = sharedValue(items.filter(hasColor), fillOf)
   return (
     <div ref={setElement} className="w-max">
       <div
@@ -227,64 +176,62 @@ function PropertiesBarContent({
           }
         }}
       >
-        {CANVAS_COLORS.map((color) => (
-          <BarButton
-            key={color}
-            label={t('canvas.properties.fill', '{{color}} fill', { color: colorLabels[color] })}
-            pressed={fill === color}
-            disabled={fillDisabled}
-            onClick={() => run(colorOps(items, color))}
-          >
-            <span className={`size-4 rounded-full border border-border ${FILL_SWATCH[color]}`} />
-          </BarButton>
-        ))}
-        {strokeShown ? (
+        {!allLocked ? (
           <>
+            {fillShown
+              ? CANVAS_COLORS.map((color) => (
+                  <PropertyButton
+                    key={color}
+                    label={t('canvas.properties.fill', '{{color}} fill', {
+                      color: colorLabels[color]
+                    })}
+                    pressed={fill === color}
+                    disabled={fillDisabled}
+                    onClick={() => run(colorOps(items, color))}
+                  >
+                    <span
+                      className={`size-4 rounded-full border border-border ${FILL_SWATCH[color]}`}
+                    />
+                  </PropertyButton>
+                ))
+              : null}
+            <StrokeControls
+              items={items}
+              colorLabels={colorLabels}
+              leadingSeparator={fillShown}
+              run={run}
+            />
+            {hasText ? (
+              <>
+                <Separator orientation="vertical" className="mx-0.5 h-5" />
+                <PropertyButton
+                  icon={Minus}
+                  label={t('canvas.properties.smaller', 'Smaller text')}
+                  disabled={fontDisabled}
+                  onClick={() => run(fontSizeStepOps(items, -FONT_STEP))}
+                />
+                <PropertyButton
+                  icon={Plus}
+                  label={t('canvas.properties.larger', 'Larger text')}
+                  disabled={fontDisabled}
+                  onClick={() => run(fontSizeStepOps(items, FONT_STEP))}
+                />
+              </>
+            ) : null}
             <Separator orientation="vertical" className="mx-0.5 h-5" />
-            {CANVAS_COLORS.map((color) => (
-              <BarButton
-                key={color}
-                label={t('canvas.properties.stroke', '{{color}} stroke', {
-                  color: colorLabels[color]
-                })}
-                pressed={stroke === color}
-                disabled={strokeDisabled}
-                onClick={() => run(strokeOps(items, color))}
-              >
-                <span className={`size-4 rounded-full border-2 ${STROKE_SWATCH[color]}`} />
-              </BarButton>
+            {orderButtons.map(({ action, icon, label }) => (
+              <PropertyButton
+                key={action}
+                icon={icon}
+                label={label}
+                disabled={orderDisabled}
+                onClick={() => run(orderOps(items, board, action))}
+              />
             ))}
-          </>
-        ) : null}
-        {hasText ? (
-          <>
             <Separator orientation="vertical" className="mx-0.5 h-5" />
-            <BarButton
-              icon={Minus}
-              label={t('canvas.properties.smaller', 'Smaller text')}
-              disabled={fontDisabled}
-              onClick={() => run(fontSizeStepOps(items, -FONT_STEP))}
-            />
-            <BarButton
-              icon={Plus}
-              label={t('canvas.properties.larger', 'Larger text')}
-              disabled={fontDisabled}
-              onClick={() => run(fontSizeStepOps(items, FONT_STEP))}
-            />
           </>
         ) : null}
-        <Separator orientation="vertical" className="mx-0.5 h-5" />
-        {orderButtons.map(({ action, icon, label }) => (
-          <BarButton
-            key={action}
-            icon={icon}
-            label={label}
-            disabled={orderDisabled}
-            onClick={() => run(orderOps(items, board, action))}
-          />
-        ))}
-        <Separator orientation="vertical" className="mx-0.5 h-5" />
-        <BarButton
+        <PropertyButton
           icon={allLocked ? Lock : LockOpen}
           label={
             allLocked
@@ -318,14 +265,7 @@ export function CanvasPropertiesBar({
   const items = React.useMemo(
     () =>
       board
-        ? board.items.filter(
-            (item) =>
-              selected.has(item.id) &&
-              (item.kind === 'note' ||
-                item.kind === 'text' ||
-                item.kind === 'shape' ||
-                item.kind === 'frame')
-          )
+        ? board.items.filter((item) => selected.has(item.id) && isWhiteboardItem(item))
         : NO_ITEMS,
     [board, selected]
   )

@@ -13,5 +13,5 @@ export function panModeForTool(tool: CanvasTool): {
 } {
   return tool === 'hand'
     ? { panOnDrag: true, selectionOnDrag: false }
-    : { panOnDrag: [1, 2], selectionOnDrag: true }
+    : { panOnDrag: [1, 2], selectionOnDrag: tool !== 'pen' && tool !== 'eraser' }
 }

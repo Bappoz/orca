@@ -111,6 +111,17 @@ describe('colorOps', () => {
   })
 })
 
+describe('ink', () => {
+  const ink: CanvasItem = { ...base, id: 'i', rev: 7, kind: 'ink', points: [[0, 0]] }
+
+  it('locks like other whiteboard items but takes no fill colour', () => {
+    expect(colorOps([ink], 'green')).toEqual([])
+    expect(lockOps([ink])).toEqual([
+      { op: 'update', id: 'i', expectedRev: 7, patch: { locked: true } }
+    ])
+  })
+})
+
 describe('strokeOps', () => {
   it('applies to shapes and frames only', () => {
     expect(strokeOps([note('n'), text('t'), shape('s'), frame('f')], 'purple')).toEqual([

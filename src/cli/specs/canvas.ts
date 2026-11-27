@@ -16,8 +16,9 @@ export const CANVAS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['canvas', 'show'],
     summary: 'Show a board compactly: frames, item counts, bound Runs and every item with its rev',
-    usage: `orca canvas show [--board <id>] [--json]. ${BOARD_HINT}`,
-    allowedFlags: BOARD
+    usage: `orca canvas show [--board <id>] [--json] [--points]. ${BOARD_HINT}`,
+    allowedFlags: [...BOARD, 'points'],
+    booleanFlags: ['points']
   },
   {
     path: ['canvas', 'focus'],
@@ -47,6 +48,17 @@ export const CANVAS_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca canvas shape add --shape rectangle|ellipse|diamond [--label <text>] [--color <color>] [--x <n> --y <n> --w <n> --h <n>] [--board <id>] [--json]',
     allowedFlags: [...BOARD, 'shape', 'label', 'color', ...AT, ...SIZE]
+  },
+  {
+    path: ['canvas', 'ink', 'add'],
+    summary: 'Add a freehand ink stroke from relative point tuples',
+    usage:
+      'orca canvas ink add --points "x,y[,p] x,y …" [--stroke <color>] [--stroke-width <n>] [--x <n> --y <n>] [--board <id>] [--json]',
+    allowedFlags: [...BOARD, 'points', 'stroke', 'stroke-width', ...AT],
+    valueFlags: ['points'],
+    notes: [
+      'For shell portability, send at most 100 points per command, keep --points under 6000 characters, and split long strokes (host limit: 2000 points per stroke).'
+    ]
   },
   {
     path: ['canvas', 'arrow', 'add'],
@@ -86,8 +98,20 @@ export const CANVAS_COMMAND_SPECS: CommandSpec[] = [
     path: ['canvas', 'item', 'update'],
     summary: 'Change an item you authored, at the rev you last read',
     usage:
-      'orca canvas item update --id <ci_id> --rev <n> [--text <text>] [--label <text>] [--title <text>] [--color <color>] [--x <n> --y <n> --w <n> --h <n>] [--board <id>] [--json]',
-    allowedFlags: [...BOARD, 'id', 'rev', 'text', 'label', 'title', 'color', ...AT, ...SIZE]
+      'orca canvas item update --id <ci_id> --rev <n> [--text <text>] [--label <text>] [--title <text>] [--color <color>] [--stroke <color>] [--stroke-width <n>] [--x <n> --y <n> --w <n> --h <n>] [--board <id>] [--json]',
+    allowedFlags: [
+      ...BOARD,
+      'id',
+      'rev',
+      'text',
+      'label',
+      'title',
+      'color',
+      'stroke',
+      'stroke-width',
+      ...AT,
+      ...SIZE
+    ]
   },
   {
     path: ['canvas', 'item', 'delete'],
