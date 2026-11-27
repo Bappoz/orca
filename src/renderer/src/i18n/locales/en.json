@@ -27209,7 +27209,10 @@
       "canvasNewAgent": "New agent",
       "canvasNewTerminal": "New terminal",
       "canvasBoardNext": "Next board",
-      "canvasBoardPrevious": "Previous board"
+      "canvasBoardPrevious": "Previous board",
+      "canvasUndo": "Undo canvas change",
+      "canvasRedo": "Redo canvas change",
+      "canvasDelete": "Delete selected items"
     },
     "group": {
       "global": "Global",
@@ -32027,6 +32030,7 @@
       "noteEditor": "Edit note",
       "textEditor": "Edit text",
       "saveFailed": "Could not save the change",
+      "deleteFailed": "Could not delete",
       "conflictTitle": "Changed elsewhere",
       "conflictDescription": "The saved version changed while you were editing. Your edit is kept until you choose.",
       "conflictSavedVersion": "Saved version",
@@ -32037,6 +32041,39 @@
       "resolveConflict": "Resolve conflict",
       "overwrite": "Overwrite",
       "discardEdit": "Discard my edit"
+    },
+    "sync": {
+      "changesNotSaved": "Changes not saved: the board was closed.",
+      "appliedAfterClose": "A change may have been applied after the board was closed."
+    },
+    "undo": {
+      "undoSkipped": "Not undone: those items changed since. Nothing was changed.",
+      "undoFailed": "Could not undo that change.",
+      "redoSkipped": "Not redone: those items changed since. Nothing was changed.",
+      "redoFailed": "Could not redo that change."
+    },
+    "properties": {
+      "label": "Item properties",
+      "saveFailed": "Could not update the item",
+      "fill": "{{color}} fill",
+      "stroke": "{{color}} stroke",
+      "smaller": "Smaller text",
+      "larger": "Larger text",
+      "front": "Bring to front",
+      "forward": "Bring forward",
+      "backward": "Send backward",
+      "back": "Send to back",
+      "lock": "Lock",
+      "unlock": "Unlock",
+      "colors": {
+        "default": "Default",
+        "yellow": "Yellow",
+        "green": "Green",
+        "blue": "Blue",
+        "purple": "Purple",
+        "red": "Red",
+        "gray": "Gray"
+      }
     },
     "live": {
       "pulse": {

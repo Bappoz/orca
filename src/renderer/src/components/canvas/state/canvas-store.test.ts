@@ -18,6 +18,7 @@ vi.mock('./canvas-board-client', () => client)
 vi.mock('sonner', () => ({ toast }))
 
 const { useCanvasStore } = await import('./canvas-store')
+const { forgetCanvasHistory } = await import('../undo/canvas-undo-history')
 
 function rpcError(code: string): Error {
   return Object.assign(new Error(code), { code })
@@ -55,7 +56,28 @@ function summary(id: string): {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  forgetCanvasHistory('b1')
   useCanvasStore.setState(useCanvasStore.getInitialState(), true)
+})
+
+describe('canvas store snapshots', () => {
+  it('discards a snapshot older than a gap that arrived while it was in flight', async () => {
+    const store = useCanvasStore.getState()
+    store.applyFrame('b1', { type: 'snapshot', board: makeBoard({ rev: 5 }) })
+    const first = Promise.withResolvers<ReturnType<typeof makeBoard>>()
+    client.getBoard.mockReturnValueOnce(first.promise)
+    client.getBoard.mockResolvedValueOnce(makeBoard({ rev: 7, name: 'Fresh' }))
+
+    const refreshed = store.refreshBoardSnapshot('b1')
+    store.applyFrame('b1', { type: 'changes', rev: 7, upserted: [], removed: [] })
+    expect(useCanvasStore.getState().staleBoardIds['b1']).toBe(7)
+    first.resolve(makeBoard({ rev: 5, name: 'Old' }))
+    await refreshed
+
+    expect(client.getBoard).toHaveBeenCalledTimes(2)
+    expect(useCanvasStore.getState().boardsById['b1']).toMatchObject({ rev: 7, name: 'Fresh' })
+    expect(useCanvasStore.getState().staleBoardIds['b1']).toBeUndefined()
+  })
 })
 
 describe('canvas store', () => {

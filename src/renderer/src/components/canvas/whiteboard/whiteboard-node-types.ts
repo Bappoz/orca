@@ -5,18 +5,29 @@ import { NoteNode as NoteNodeView } from './NoteNode'
 import { ShapeNode as ShapeNodeView } from './ShapeNode'
 import { TextNode as TextNodeView } from './TextNode'
 
-type ItemRef = { itemId: string; rev: number }
+type ItemRef = { itemId: string; rev: number; locked: boolean }
 
 /** Node data holds the item's id, rev and fields only, all flat, so memoised nodes stay stable. */
 export type NoteNodeData = ItemRef & { kind: 'note'; markdown: string; color: CanvasColor }
-export type TextNodeData = ItemRef & { kind: 'text'; text: string; fontSize: number }
+export type TextNodeData = ItemRef & {
+  kind: 'text'
+  text: string
+  fontSize: number
+  color: CanvasColor | undefined
+}
 export type ShapeNodeData = ItemRef & {
   kind: 'shape'
   shape: (typeof CANVAS_SHAPES)[number]
   label: string
   color: CanvasColor
+  stroke: CanvasColor | undefined
 }
-export type FrameNodeData = ItemRef & { kind: 'frame'; title: string }
+export type FrameNodeData = ItemRef & {
+  kind: 'frame'
+  title: string
+  color: CanvasColor | undefined
+  stroke: CanvasColor | undefined
+}
 export type WhiteboardNodeData = NoteNodeData | TextNodeData | ShapeNodeData | FrameNodeData
 
 export type NoteNode = Node<NoteNodeData, 'canvasNote'>

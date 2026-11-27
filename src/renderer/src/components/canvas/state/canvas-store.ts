@@ -1,10 +1,13 @@
 import { create } from 'zustand'
-import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasBoardFrame, CanvasBoardSummary } from '../../../../../shared/canvas/canvas-ops'
 import * as client from './canvas-board-client'
-import { applyCanvasBoardFrame } from './canvas-board-frames'
+import { forgetCanvasHistory } from '../undo/canvas-undo-history'
+import { applyAndRecord } from '../undo/record-user-ops'
+import { foldCanvasBoardFrame } from './canvas-board-frames'
+import { errorCode, reportCanvasFailure } from './canvas-failure'
+import { createSnapshotRefresh } from './canvas-snapshot-refresh'
 import type { CanvasTool } from './canvas-tools'
 import { whiteboardCreateOp, type CanvasShapeVariant } from '../whiteboard/place-whiteboard-item'
 
@@ -21,6 +24,7 @@ type CanvasState = {
   openBoardIds: string[]
   activeBoardId: string | null
   boardsById: Record<string, CanvasBoard>
+  staleBoardIds: Record<string, number>
   /** Session-only in PR 3; view options persist per profile later. */
   viewportByBoardId: Record<string, CanvasViewport>
   activeTool: CanvasTool
@@ -42,6 +46,7 @@ type CanvasActions = {
   duplicateBoard: (boardId: string) => Promise<void>
   deleteBoard: (boardId: string) => Promise<void>
   applyFrame: (boardId: string, frame: CanvasBoardFrame) => void
+  refreshBoardSnapshot: (boardId: string, minRev?: number) => Promise<CanvasBoard>
   setViewport: (boardId: string, viewport: CanvasViewport) => void
   setActiveTool: (tool: CanvasTool) => void
   chooseShape: (shape: CanvasShapeVariant) => void
@@ -58,6 +63,7 @@ const initialState: CanvasState = {
   openBoardIds: [],
   activeBoardId: null,
   boardsById: {},
+  staleBoardIds: {},
   viewportByBoardId: {},
   activeTool: 'select',
   shapeVariant: 'rectangle',
@@ -66,24 +72,7 @@ const initialState: CanvasState = {
   createRequest: null
 }
 
-function errorCode(error: unknown): string | null {
-  return error instanceof Error && 'code' in error && typeof error.code === 'string'
-    ? error.code
-    : null
-}
-
-export function reportCanvasFailure(error: unknown, failedMessage: string): void {
-  if (errorCode(error) === 'stale_rev') {
-    toast.error(
-      translate(
-        'canvas.toast.staleRev',
-        'This board changed in the meantime. Check it and try again.'
-      )
-    )
-    return
-  }
-  toast.error(failedMessage, { description: error instanceof Error ? error.message : undefined })
-}
+export { reportCanvasFailure }
 
 export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) => {
   let listRequest = 0
@@ -123,10 +112,16 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
     }
   }
   const forgetBoard = (boardId: string): void => {
+    forgetCanvasHistory(boardId)
     get().closeBoard(boardId)
     set((state) => {
       const { [boardId]: _gone, ...boardsById } = state.boardsById
-      return { boardsById, boards: state.boards.filter((board) => board.id !== boardId) }
+      const { [boardId]: _stale, ...staleBoardIds } = state.staleBoardIds
+      return {
+        boardsById,
+        staleBoardIds,
+        boards: state.boards.filter((board) => board.id !== boardId)
+      }
     })
   }
 
@@ -232,12 +227,16 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
         forgetBoard(boardId)
         return
       }
-      const current = get().boardsById[boardId] ?? null
-      const next = applyCanvasBoardFrame(current, frame)
-      if (next && next !== current) {
-        set((state) => ({ boardsById: { ...state.boardsById, [boardId]: next } }))
+      const patch = foldCanvasBoardFrame(get(), boardId, frame)
+      if (patch) {
+        set(patch)
       }
     },
+    refreshBoardSnapshot: createSnapshotRefresh({
+      read: (id) => get().boardsById[id],
+      required: (id) => get().staleBoardIds[id] ?? 0,
+      adopt: (id, board) => get().applyFrame(id, { type: 'snapshot', board })
+    }),
     setViewport: (boardId, viewport) =>
       set((state) => ({ viewportByBoardId: { ...state.viewportByBoardId, [boardId]: viewport } })),
     setActiveTool: (tool) => set({ activeTool: tool }),
@@ -255,7 +254,11 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
 
       placingBoards.add(boardId)
       try {
-        const result = await client.applyOps(boardId, [op])
+        const result = await applyAndRecord(boardId, [op], {
+          read: () => get().boardsById[boardId],
+          isStale: () => get().staleBoardIds[boardId] !== undefined,
+          refresh: (minRev) => get().refreshBoardSnapshot(boardId, minRev)
+        })
         const created = result.upserted[0]
         if (!created) {
           throw new Error('Canvas placement returned no created item')

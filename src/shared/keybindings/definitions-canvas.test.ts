@@ -91,4 +91,34 @@ describe('canvas keybindings', () => {
       expect(keybindingMatchesAction('canvas.newAgent', bareA, platform)).toBe(false)
     }
   })
+
+  const modifiers: [NodeJS.Platform, { ctrlKey?: boolean; metaKey?: boolean }][] = [
+    ['linux', { ctrlKey: true }],
+    ['darwin', { metaKey: true }]
+  ]
+  it.each(modifiers)('undoes on Mod+Z and redoes on Mod+Shift+Z on %s', (platform, mod) => {
+    const z = { key: 'z', code: 'KeyZ', ...mod }
+    const shiftZ = { key: 'Z', code: 'KeyZ', shiftKey: true, ...mod }
+    expect(keybindingMatchesAction('canvas.undo', z, platform)).toBe(true)
+    expect(keybindingMatchesAction('canvas.undo', shiftZ, platform)).toBe(false)
+    expect(keybindingMatchesAction('canvas.redo', shiftZ, platform)).toBe(true)
+    expect(keybindingMatchesAction('canvas.redo', z, platform)).toBe(false)
+    expect(keybindingMatchesAction('canvas.undo', { key: 'z', code: 'KeyZ' }, platform)).toBe(false)
+  })
+
+  it('deletes on Delete and Backspace only when bare', () => {
+    expect(
+      keybindingMatchesAction('canvas.delete', { key: 'Delete', code: 'Delete' }, 'linux')
+    ).toBe(true)
+    expect(
+      keybindingMatchesAction('canvas.delete', { key: 'Backspace', code: 'Backspace' }, 'darwin')
+    ).toBe(true)
+    expect(
+      keybindingMatchesAction(
+        'canvas.delete',
+        { key: 'Delete', code: 'Delete', ctrlKey: true },
+        'linux'
+      )
+    ).toBe(false)
+  })
 })

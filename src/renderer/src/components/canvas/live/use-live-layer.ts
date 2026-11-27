@@ -3,7 +3,7 @@ import { useNodesState, useReactFlow, type Node, type OnNodeDrag } from '@xyflow
 import { useTranslate } from '@/i18n/use-translate'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import { CANVAS_MAX_OPS_PER_APPLY } from '../../../../../shared/canvas/canvas-model'
-import { applyOps } from '../state/canvas-board-client'
+import { applyUserOps } from '../undo/apply-user-ops'
 import { reportCanvasFailure } from '../state/canvas-store'
 import { buildWhiteboardNodes } from '../whiteboard/whiteboard-nodes'
 import type { WhiteboardNode } from '../whiteboard/whiteboard-node-types'
@@ -162,7 +162,7 @@ export function useLiveLayer(
         rollbackGeometry(boardId, token)
         return
       }
-      applyOps(boardId, ops).then(
+      applyUserOps(boardId, ops).then(
         () => settleGeometry(boardId, token),
         (error: unknown) => {
           reportCanvasFailure(error, t('canvas.live.moveFailed', 'Could not move that card.'))

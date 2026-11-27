@@ -21,7 +21,8 @@ const placement = () => ({
   y: coordinate.optional(),
   w: size.optional(),
   h: size.optional(),
-  frameId: frameId.optional()
+  frameId: frameId.optional(),
+  locked: z.boolean().optional()
 })
 const commentBody = lazyZodSchema(() => z.string().min(1).max(CANVAS_MAX_TEXT_CHARS))
 
@@ -39,21 +40,24 @@ export const CanvasItemDraftSchema = lazyZodSchema(() =>
       kind: z.literal('text'),
       ...placement(),
       text: CANVAS_ITEM_KIND_FIELDS.text.text,
-      fontSize: CANVAS_ITEM_KIND_FIELDS.text.fontSize.default(16)
+      fontSize: CANVAS_ITEM_KIND_FIELDS.text.fontSize.default(16),
+      color: CANVAS_ITEM_KIND_FIELDS.text.color
     }),
     z.object({
       kind: z.literal('shape'),
       ...placement(),
       shape: CANVAS_ITEM_KIND_FIELDS.shape.shape,
       label: CANVAS_ITEM_KIND_FIELDS.shape.label.default(''),
-      color: CANVAS_ITEM_KIND_FIELDS.shape.color.default('default')
+      color: CANVAS_ITEM_KIND_FIELDS.shape.color.default('default'),
+      stroke: CANVAS_ITEM_KIND_FIELDS.shape.stroke
     }),
     z.object({ kind: z.literal('frame'), ...placement(), ...CANVAS_ITEM_KIND_FIELDS.frame }),
     z.object({
       kind: z.literal('arrow'),
       from: CANVAS_ITEM_KIND_FIELDS.arrow.from,
       to: CANVAS_ITEM_KIND_FIELDS.arrow.to,
-      label: CANVAS_ITEM_KIND_FIELDS.arrow.label.default('')
+      label: CANVAS_ITEM_KIND_FIELDS.arrow.label.default(''),
+      locked: z.boolean().optional()
     }),
     z.object({ kind: z.literal('comment'), ...placement(), body: commentBody }),
     z.object({
@@ -76,12 +80,14 @@ export const CanvasItemPatchSchema = lazyZodSchema(() =>
     h: size.optional(),
     z: coordinate.optional(),
     frameId: frameId.optional(),
+    locked: z.boolean().optional(),
     markdown: CANVAS_ITEM_KIND_FIELDS.note.markdown.optional(),
     color: CANVAS_ITEM_KIND_FIELDS.note.color.optional(),
     text: CANVAS_ITEM_KIND_FIELDS.text.text.optional(),
     fontSize: CANVAS_ITEM_KIND_FIELDS.text.fontSize.optional(),
     shape: CANVAS_ITEM_KIND_FIELDS.shape.shape.optional(),
     label: CANVAS_ITEM_KIND_FIELDS.shape.label.optional(),
+    stroke: CANVAS_ITEM_KIND_FIELDS.shape.stroke.optional(),
     title: CANVAS_ITEM_KIND_FIELDS.frame.title.optional(),
     from: CANVAS_ITEM_KIND_FIELDS.arrow.from.optional(),
     to: CANVAS_ITEM_KIND_FIELDS.arrow.to.optional(),

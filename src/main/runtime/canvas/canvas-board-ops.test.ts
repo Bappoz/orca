@@ -222,6 +222,33 @@ describe('applyCanvasOps', () => {
     ).toMatchObject({ resolved: true, rev: 3 })
   })
 
+  it('refuses an agent reply or resolve on a locked comment and still lets the user', () => {
+    const d = deps()
+    const opened = applyCanvasOps(
+      emptyBoard(),
+      [{ op: 'create', item: { kind: 'comment', body: 'why?' } }],
+      agentA,
+      d
+    )
+    const locked: CanvasBoard = {
+      ...opened.board,
+      items: opened.board.items.map((item) => ({ ...item, locked: true }))
+    }
+    const id = opened.upserted[0].id
+    const reply: CanvasOp = { op: 'comment-reply', id, body: 'hi' }
+    const resolve: CanvasOp = { op: 'comment-resolve', id, resolved: true }
+    for (const op of [reply, resolve]) {
+      expect(() => applyCanvasOps(locked, [op], agentA, d)).toThrow(
+        expect.objectContaining({ code: 'not_permitted' })
+      )
+      expect(() => applyCanvasOps(locked, [op], agentB, d)).toThrow(
+        expect.objectContaining({ code: 'not_permitted' })
+      )
+    }
+    expect(applyCanvasOps(locked, [reply], USER, d).upserted[0]).toMatchObject({ rev: 2 })
+    expect(applyCanvasOps(locked, [resolve], USER, d).upserted[0]).toMatchObject({ resolved: true })
+  })
+
   it('keeps pins for the user only and bumps the board rev once per apply', () => {
     const d = deps()
     const pinned = applyCanvasOps(
@@ -262,5 +289,93 @@ describe('applyCanvasOps', () => {
     )
     expect(moved.removed).toEqual([noteId])
     expect(moved.upserted[0]).toMatchObject({ resolved: true })
+  })
+  describe('style fields and the lock', () => {
+    const frameDraft: CanvasItemDraft = { kind: 'frame', title: 'F' }
+
+    function boardWithKinds(): { board: CanvasBoard; ids: string[] } {
+      const { board, upserted } = applyCanvasOps(
+        emptyBoard(),
+        [
+          { op: 'create', item: frameDraft },
+          { op: 'create', item: { kind: 'text', text: 't' } },
+          { op: 'create', item: { kind: 'shape', shape: 'rectangle' } },
+          { op: 'create', item: note('n') }
+        ],
+        USER,
+        deps()
+      )
+      return { board, ids: upserted.map((item) => item.id) }
+    }
+
+    it('patches locked, color and stroke for the user and can unlock', () => {
+      const { board, ids } = boardWithKinds()
+      const [frameId, textId, shapeId, noteId] = ids
+      const styled = applyCanvasOps(
+        board,
+        [
+          { op: 'update', id: frameId, expectedRev: 1, patch: { color: 'blue', stroke: 'red' } },
+          { op: 'update', id: textId, expectedRev: 1, patch: { color: 'green' } },
+          { op: 'update', id: shapeId, expectedRev: 1, patch: { stroke: 'purple' } },
+          { op: 'update', id: noteId, expectedRev: 1, patch: { locked: true } }
+        ],
+        USER,
+        deps()
+      )
+      expect(styled.upserted).toMatchObject([
+        { color: 'blue', stroke: 'red' },
+        { color: 'green' },
+        { stroke: 'purple' },
+        { locked: true }
+      ])
+      const unlocked = applyCanvasOps(
+        styled.board,
+        [{ op: 'update', id: noteId, expectedRev: 2, patch: { locked: false } }],
+        USER,
+        deps()
+      )
+      expect(unlocked.upserted[0]).toMatchObject({ locked: false, rev: 3 })
+    })
+
+    it('refuses an agent update or delete of a locked item and changes nothing', () => {
+      const { board: created } = applyCanvasOps(
+        emptyBoard(),
+        [{ op: 'create', item: { ...note('mine'), locked: true } }],
+        agentA,
+        deps()
+      )
+      const target = created.items[0]
+      expect(target).toMatchObject({ locked: true })
+      for (const op of [
+        { op: 'update', id: target.id, expectedRev: 1, patch: { markdown: 'x' } },
+        { op: 'update', id: target.id, expectedRev: 1, patch: { locked: false } },
+        { op: 'delete', id: target.id, expectedRev: 1 }
+      ] satisfies CanvasOp[]) {
+        expect(() => applyCanvasOps(created, [op], agentA, deps())).toThrow(
+          expect.objectContaining({ code: 'not_permitted' })
+        )
+      }
+      expect(created.items[0]).toEqual(target)
+      const byUser = applyCanvasOps(
+        created,
+        [{ op: 'delete', id: target.id, expectedRev: 1 }],
+        USER,
+        deps()
+      )
+      expect(byUser.removed).toEqual([target.id])
+    })
+
+    it('refuses a style field its kind lacks', () => {
+      const { board, ids } = boardWithKinds()
+      const [, textId, , noteId] = ids
+      for (const [id, patch] of [
+        [noteId, { stroke: 'red' }],
+        [textId, { stroke: 'red' }]
+      ] as const) {
+        expect(() =>
+          applyCanvasOps(board, [{ op: 'update', id, expectedRev: 1, patch }], USER, deps())
+        ).toThrow(expect.objectContaining({ code: 'invalid_argument' }))
+      }
+    })
   })
 })

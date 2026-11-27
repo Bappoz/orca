@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import type * as XyflowReact from '@xyflow/react'
 import type { Node } from '@xyflow/react'
@@ -24,6 +24,9 @@ vi.mock('../state/canvas-board-client', () => ({ applyOps }))
 
 const { CanvasSurface } = await import('./CanvasSurface')
 
+const { forgetCanvasHistory } = await import('../undo/canvas-undo-history')
+
+beforeEach(() => forgetCanvasHistory('b1'))
 afterEach(cleanup)
 
 describe('CanvasSurface flow wiring', () => {
@@ -36,7 +39,7 @@ describe('CanvasSurface flow wiring', () => {
 
   // XYFlow calls onNodeDragStop and then onSelectionDragStop for a selection-box drag.
   it('persists a selection-box drag exactly once', () => {
-    applyOps.mockResolvedValue({})
+    applyOps.mockResolvedValue({ rev: 2, upserted: [], removed: [] })
     render(<CanvasSurface boardId="b1" />)
     const card: Node = {
       id: 'tw:9',

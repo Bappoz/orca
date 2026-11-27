@@ -58,7 +58,8 @@
 .orca-canvas .canvas-item-gray {
   --canvas-item-fill: var(--canvas-note-gray);
 }
-.orca-canvas [class*='canvas-item-'],
+.orca-canvas [class^='canvas-item-'],
+.orca-canvas [class*=' canvas-item-'],
 .orca-canvas [data-canvas-item] {
   --canvas-item-stroke: color-mix(in oklab, var(--canvas-item-fill) 45%, var(--foreground));
   /* Ink keeps 85% foreground: at least 6.8:1 on every palette fill, light and dark. */
@@ -73,6 +74,32 @@
     var(--canvas-item-fill) 30%,
     var(--canvas-frame-fill)
   );
+}
+
+/* An explicit stroke colour overrides the stroke derived from the fill. */
+.orca-canvas .canvas-stroke-yellow {
+  --canvas-item-shape-stroke: color-mix(in oklab, var(--canvas-note-yellow) 45%, var(--foreground));
+  --canvas-item-frame-border: color-mix(in oklab, var(--canvas-note-yellow) 45%, var(--foreground));
+}
+.orca-canvas .canvas-stroke-green {
+  --canvas-item-shape-stroke: color-mix(in oklab, var(--canvas-note-green) 45%, var(--foreground));
+  --canvas-item-frame-border: color-mix(in oklab, var(--canvas-note-green) 45%, var(--foreground));
+}
+.orca-canvas .canvas-stroke-blue {
+  --canvas-item-shape-stroke: color-mix(in oklab, var(--canvas-note-blue) 45%, var(--foreground));
+  --canvas-item-frame-border: color-mix(in oklab, var(--canvas-note-blue) 45%, var(--foreground));
+}
+.orca-canvas .canvas-stroke-purple {
+  --canvas-item-shape-stroke: color-mix(in oklab, var(--canvas-note-purple) 45%, var(--foreground));
+  --canvas-item-frame-border: color-mix(in oklab, var(--canvas-note-purple) 45%, var(--foreground));
+}
+.orca-canvas .canvas-stroke-red {
+  --canvas-item-shape-stroke: color-mix(in oklab, var(--canvas-note-red) 45%, var(--foreground));
+  --canvas-item-frame-border: color-mix(in oklab, var(--canvas-note-red) 45%, var(--foreground));
+}
+.orca-canvas .canvas-stroke-gray {
+  --canvas-item-shape-stroke: color-mix(in oklab, var(--canvas-note-gray) 45%, var(--foreground));
+  --canvas-item-frame-border: color-mix(in oklab, var(--canvas-note-gray) 45%, var(--foreground));
 }
 
 /* Resize controls follow Orca tokens, not React Flow's blue and white defaults. */

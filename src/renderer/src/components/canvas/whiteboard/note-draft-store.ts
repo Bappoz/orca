@@ -78,7 +78,7 @@ export function openNodeDraft(boardId: string, node: { id: string; data: unknown
   if (typeof data !== 'object' || data === null || !('kind' in data) || !('rev' in data)) {
     return
   }
-  if (typeof data.rev !== 'number') {
+  if (typeof data.rev !== 'number' || ('locked' in data && data.locked === true)) {
     return
   }
   const text =

@@ -8,7 +8,7 @@ const flow = vi.hoisted(() => ({
   zoomOut: vi.fn(),
   zoomTo: vi.fn(),
   fitView: vi.fn(),
-  getNodes: () => [],
+  getNodes: vi.fn<() => { id: string; selected?: boolean }[]>(() => []),
   screenToFlowPosition: ({ x, y }: { x: number; y: number }) => ({ x: x * 2, y: y * 2 })
 }))
 vi.mock('@xyflow/react', () => ({ useReactFlow: () => flow }))
@@ -18,6 +18,19 @@ vi.mock('@/i18n/use-translate', () => ({
 }))
 vi.mock('@/lib/keyboard/shortcut-platform', () => ({ getShortcutPlatform: () => 'linux' }))
 vi.mock('../focus/use-canvas-live-focus', () => ({ useCanvasLiveFocus: () => vi.fn() }))
+
+const history = vi.hoisted(() => ({
+  undoBoard: vi.fn(),
+  redoBoard: vi.fn(),
+  deleteWhiteboardSelection: vi.fn()
+}))
+vi.mock('../undo/canvas-undo-actions', () => ({
+  undoBoard: history.undoBoard,
+  redoBoard: history.redoBoard
+}))
+vi.mock('../whiteboard/delete-whiteboard-selection', () => ({
+  deleteWhiteboardSelection: history.deleteWhiteboardSelection
+}))
 
 const listeners = vi.hoisted(() => new Set<(event: KeyboardEvent) => void>())
 vi.mock('@/lib/keyboard/app-keyboard-router', () => ({
@@ -32,8 +45,9 @@ function Harness(): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   useCanvasShortcuts(ref, 'b1')
   return (
-    <div ref={ref} data-testid="root">
+    <div ref={ref} data-testid="root" tabIndex={-1}>
       <input data-testid="field" />
+      <textarea data-testid="note" />
       <button data-testid="surface" />
     </div>
   )
@@ -46,6 +60,10 @@ function press(target: Element, init: KeyboardEventInit): void {
 }
 
 beforeEach(() => {
+  history.undoBoard.mockReset()
+  history.redoBoard.mockReset()
+  history.deleteWhiteboardSelection.mockReset()
+  flow.getNodes.mockReturnValue([])
   useCanvasStore.setState(useCanvasStore.getInitialState(), true)
 })
 afterEach(() => {
@@ -78,5 +96,43 @@ describe('canvas create shortcuts', () => {
     const { getByTestId } = render(<Harness />)
     press(getByTestId('field'), { key: 'A', code: 'KeyA', shiftKey: true })
     expect(useCanvasStore.getState().createRequest).toBeNull()
+  })
+})
+
+describe('canvas history and delete shortcuts', () => {
+  it('undoes on Ctrl+Z and redoes on Ctrl+Shift+Z for this board', () => {
+    const { getByTestId } = render(<Harness />)
+    press(getByTestId('surface'), { key: 'z', code: 'KeyZ', ctrlKey: true })
+    expect(history.undoBoard).toHaveBeenCalledWith('b1')
+    press(getByTestId('surface'), { key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true })
+    expect(history.redoBoard).toHaveBeenCalledWith('b1')
+  })
+
+  it('leaves Ctrl+Z to the note textarea while typing', () => {
+    const { getByTestId } = render(<Harness />)
+    press(getByTestId('note'), { key: 'z', code: 'KeyZ', ctrlKey: true })
+    press(getByTestId('note'), { key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true })
+    press(getByTestId('note'), { key: 'Backspace', code: 'Backspace' })
+    expect(history.undoBoard).not.toHaveBeenCalled()
+    expect(history.redoBoard).not.toHaveBeenCalled()
+    expect(history.deleteWhiteboardSelection).not.toHaveBeenCalled()
+  })
+
+  it('deletes the selected nodes on Delete and Backspace', () => {
+    flow.getNodes.mockReturnValue([{ id: 'n1', selected: true }, { id: 'n2' }])
+    const { getByTestId } = render(<Harness />)
+    press(getByTestId('surface'), { key: 'Delete', code: 'Delete' })
+    press(getByTestId('surface'), { key: 'Backspace', code: 'Backspace' })
+    expect(history.deleteWhiteboardSelection).toHaveBeenCalledTimes(2)
+    expect(history.deleteWhiteboardSelection).toHaveBeenCalledWith('b1', ['n1'])
+  })
+
+  it('returns focus to the canvas root on Delete so Ctrl+Z keeps working', () => {
+    flow.getNodes.mockReturnValue([{ id: 'n1', selected: true }])
+    const { getByTestId } = render(<Harness />)
+    const surface = getByTestId('surface')
+    surface.focus()
+    press(surface, { key: 'Delete', code: 'Delete' })
+    expect(document.activeElement).toBe(getByTestId('root'))
   })
 })

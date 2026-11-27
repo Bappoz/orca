@@ -12,8 +12,9 @@ export function applyCanvasBoardFrame(
     case 'deleted':
       return null
     case 'changes': {
-      // A diff needs its base; a replayed or reordered frame must not move the board backwards.
-      if (!board || frame.rev <= board.rev) {
+      // A diff needs its base: a replay must not move the board backwards, and a skipped rev is a gap
+      // the caller resolves with a snapshot (isCanvasFrameGap).
+      if (!board || frame.rev !== board.rev + 1) {
         return board
       }
       const removed = new Set([...frame.removed, ...frame.upserted.map((item) => item.id)])
@@ -25,4 +26,45 @@ export function applyCanvasBoardFrame(
   }
   // A frame type from a newer runtime leaves the board as it is.
   return board
+}
+
+/** Every host rev bump emits exactly one frame, so a delta that skips a rev lost a message. */
+export function isCanvasFrameGap(board: CanvasBoard | null, frame: CanvasBoardFrame): boolean {
+  return frame.type === 'changes' && board !== null && frame.rev > board.rev + 1
+}
+
+type FrameState = {
+  boardsById: Record<string, CanvasBoard>
+  /** Boards that skipped a rev, with the rev a snapshot must reach to end the gap. */
+  staleBoardIds: Record<string, number>
+}
+
+/** The store change one frame makes. A gap raises the board's required rev; a snapshot replaces the
+ *  board unless the stored one is already at or past it, and ends the gap only if it reaches the
+ *  required rev; a delta applies when it is exactly the next rev. Null when nothing changes. */
+export function foldCanvasBoardFrame(
+  state: FrameState,
+  boardId: string,
+  frame: CanvasBoardFrame
+): FrameState | null {
+  const current = state.boardsById[boardId] ?? null
+  if (isCanvasFrameGap(current, frame) && frame.type === 'changes') {
+    const required = Math.max(state.staleBoardIds[boardId] ?? 0, frame.rev)
+    return { ...state, staleBoardIds: { ...state.staleBoardIds, [boardId]: required } }
+  }
+  if (frame.type === 'snapshot') {
+    if (current && current.rev >= frame.board.rev) {
+      return null
+    }
+    const { [boardId]: required, ...rest } = state.staleBoardIds
+    const covered = required === undefined || frame.board.rev >= required
+    return {
+      boardsById: { ...state.boardsById, [boardId]: frame.board },
+      staleBoardIds: covered ? rest : state.staleBoardIds
+    }
+  }
+  const next = applyCanvasBoardFrame(current, frame)
+  return next && next !== current
+    ? { ...state, boardsById: { ...state.boardsById, [boardId]: next } }
+    : null
 }

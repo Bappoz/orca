@@ -172,6 +172,9 @@ const STATIC_TITLE_COPY = {
   'canvas.board.next': () => translate('keybindings.title.canvasBoardNext', 'Next board'),
   'canvas.board.previous': () =>
     translate('keybindings.title.canvasBoardPrevious', 'Previous board'),
+  'canvas.undo': () => translate('keybindings.title.canvasUndo', 'Undo canvas change'),
+  'canvas.redo': () => translate('keybindings.title.canvasRedo', 'Redo canvas change'),
+  'canvas.delete': () => translate('keybindings.title.canvasDelete', 'Delete selected items'),
   'terminal.toggleNativeChat': () =>
     translate('keybindings.title.terminalToggleNativeChat', 'Switch between Chat UI and terminal'),
   'sidebar.childWorkspaces.toggle': () =>

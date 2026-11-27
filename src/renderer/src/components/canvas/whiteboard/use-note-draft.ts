@@ -1,7 +1,7 @@
 import React from 'react'
 import { translate } from '@/i18n/i18n'
 import type { CanvasApplyReceipt } from '../../../../../shared/canvas/canvas-ops'
-import { applyOps } from '../state/canvas-board-client'
+import { applyUserOps } from '../undo/apply-user-ops'
 import { reportCanvasFailure } from '../state/canvas-store'
 import { useNoteDraftStore, type NoteDraft, type NoteDraftField } from './note-draft-store'
 
@@ -11,6 +11,8 @@ type NoteDraftInput = {
   rev: number
   field: NoteDraftField
   value: string
+  /** A locked item neither opens nor commits an edit; an open draft waits in the store. */
+  locked?: boolean
 }
 
 function isStaleRev(error: unknown): boolean {
@@ -29,7 +31,14 @@ type SaveResult = { saved: CanvasApplyReceipt } | { error: unknown }
  *  twice keeps the typed text, text typed during a slow save survives it, and a stale revision
  *  opens an explicit conflict instead of overwriting. Blur and Escape commit; an unchanged
  *  draft sends nothing. */
-export function useNoteDraft({ boardId, itemId, rev, field, value }: NoteDraftInput): {
+export function useNoteDraft({
+  boardId,
+  itemId,
+  rev,
+  field,
+  value,
+  locked = false
+}: NoteDraftInput): {
   editing: boolean
   draft: string
   conflict: boolean
@@ -49,7 +58,7 @@ export function useNoteDraft({ boardId, itemId, rev, field, value }: NoteDraftIn
     boardId === null ? undefined : s.draftsByBoardId[boardId]?.[itemId]
   )
   const begin = React.useCallback(() => {
-    if (boardId !== null) {
+    if (boardId !== null && !locked) {
       useNoteDraftStore.getState().open(boardId, itemId, {
         field,
         text: value,
@@ -60,7 +69,7 @@ export function useNoteDraft({ boardId, itemId, rev, field, value }: NoteDraftIn
         saving: false
       })
     }
-  }, [boardId, field, itemId, rev, value])
+  }, [boardId, field, itemId, locked, rev, value])
 
   // A new, empty item opens straight in edit.
   const startedEmpty = React.useRef(value === '')
@@ -95,7 +104,7 @@ export function useNoteDraft({ boardId, itemId, rev, field, value }: NoteDraftIn
       const drafts = useNoteDraftStore.getState()
       const snapshot = current.text
       drafts.patch(boardId, itemId, { saving: true })
-      const result: SaveResult = await applyOps(boardId, [
+      const result: SaveResult = await applyUserOps(boardId, [
         { op: 'update', id: itemId, expectedRev, patch: { [current.field]: snapshot } }
       ]).then(
         (applied) => ({ saved: applied }),
@@ -138,7 +147,7 @@ export function useNoteDraft({ boardId, itemId, rev, field, value }: NoteDraftIn
 
   const commit = React.useCallback(async (): Promise<void> => {
     const current = readDraft(boardId, itemId)
-    if (!current || current.conflict || current.saving) {
+    if (!current || locked || current.conflict || current.saving) {
       return
     }
     if (current.text === current.baseText) {
@@ -146,7 +155,7 @@ export function useNoteDraft({ boardId, itemId, rev, field, value }: NoteDraftIn
       return
     }
     await save(current.baseRev)
-  }, [boardId, discard, itemId, save])
+  }, [boardId, discard, itemId, locked, save])
 
   const onKey = React.useCallback(
     async (key: string): Promise<void> => {
@@ -184,13 +193,13 @@ export function useNoteDraft({ boardId, itemId, rev, field, value }: NoteDraftIn
 
   // Exactly the revision the user reviewed is overwritten; a newer one needs acknowledging first.
   const overwrite = React.useCallback(async (): Promise<void> => {
-    if (review === 'reviewed' && reviewed) {
+    if (!locked && review === 'reviewed' && reviewed) {
       await save(reviewed.rev)
     }
-  }, [review, reviewed, save])
+  }, [locked, review, reviewed, save])
 
   return {
-    editing: entry !== undefined,
+    editing: entry !== undefined && !locked,
     draft: entry?.text ?? value,
     conflict: entry?.conflict ?? false,
     saving: entry?.saving ?? false,

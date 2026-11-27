@@ -80,6 +80,7 @@ const itemBase = () => ({
   h: size,
   z: coordinate,
   frameId: z.string().min(1).nullable(),
+  locked: z.boolean().optional(),
   author: CanvasAuthorSchema,
   createdAt: timestamp,
   updatedAt: timestamp,
@@ -89,13 +90,22 @@ const itemBase = () => ({
 /** The fields each kind adds to the base; the ops layer reuses them to check drafts and patches. */
 export const CANVAS_ITEM_KIND_FIELDS = {
   note: { markdown: text, color: CanvasColorSchema },
-  text: { text, fontSize: lazyZodSchema(() => z.number().finite().positive()) },
+  text: {
+    text,
+    fontSize: lazyZodSchema(() => z.number().finite().positive()),
+    color: lazyZodSchema(() => CanvasColorSchema.optional())
+  },
   shape: {
     shape: lazyZodSchema(() => z.enum(CANVAS_SHAPES)),
     label: text,
-    color: CanvasColorSchema
+    color: CanvasColorSchema,
+    stroke: lazyZodSchema(() => CanvasColorSchema.optional())
   },
-  frame: { title: text },
+  frame: {
+    title: text,
+    color: lazyZodSchema(() => CanvasColorSchema.optional()),
+    stroke: lazyZodSchema(() => CanvasColorSchema.optional())
+  },
   arrow: { from: CanvasAnchorSchema, to: CanvasAnchorSchema, label: text },
   comment: {
     resolved: lazyZodSchema(() => z.boolean()),

@@ -76,7 +76,9 @@ describe('buildWhiteboardNodes', () => {
       rev: 3,
       shape: 'ellipse',
       label: 'L',
-      color: 'blue'
+      color: 'blue',
+      stroke: undefined,
+      locked: false
     })
   })
 
@@ -137,5 +139,17 @@ describe('buildWhiteboardNodes', () => {
       ['low-b', 1],
       ['top', 5]
     ])
+  })
+  it('marks a locked item as not draggable and carries the new fields', () => {
+    const items: CanvasItem[] = [
+      note('n', { locked: true }),
+      note('free'),
+      frame('f', { color: 'blue', stroke: 'red' })
+    ]
+    const [framed, locked, free] = buildWhiteboardNodes(items)
+    expect(locked).toMatchObject({ id: 'n', draggable: false, data: { locked: true } })
+    expect(framed).toMatchObject({ id: 'f', data: { color: 'blue', stroke: 'red', locked: false } })
+    expect(free).toMatchObject({ id: 'free', data: { locked: false } })
+    expect(free?.draggable).toBeUndefined()
   })
 })

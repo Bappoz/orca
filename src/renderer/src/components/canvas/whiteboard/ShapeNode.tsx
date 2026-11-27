@@ -1,5 +1,6 @@
 import React from 'react'
 import type { NodeProps } from '@xyflow/react'
+import { explicitColor } from './explicit-color'
 import { NodeResizeHandles } from './NodeResizeHandles'
 import type { ShapeNode as ShapeNodeType } from './whiteboard-node-types'
 
@@ -8,8 +9,11 @@ export const ShapeNode = React.memo(function ShapeNode({
   data,
   selected
 }: NodeProps<ShapeNodeType>): React.JSX.Element {
+  const strokeColor = explicitColor(data.stroke)
   return (
-    <div className={`canvas-item-${data.color} relative h-full w-full`}>
+    <div
+      className={`canvas-item-${data.color} ${strokeColor ? `canvas-stroke-${strokeColor}` : ''} relative h-full w-full`}
+    >
       {data.shape === 'diamond' ? (
         <svg
           className="absolute inset-0 size-full"
@@ -34,7 +38,7 @@ export const ShapeNode = React.memo(function ShapeNode({
           {data.label}
         </div>
       ) : null}
-      <NodeResizeHandles nodeId={id} rev={data.rev} selected={selected} />
+      <NodeResizeHandles nodeId={id} rev={data.rev} selected={selected && !data.locked} />
     </div>
   )
 })

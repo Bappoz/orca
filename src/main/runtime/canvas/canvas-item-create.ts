@@ -39,6 +39,7 @@ export function createItem(
       createdAt: deps.now,
       updatedAt: deps.now,
       rev: 1,
+      ...definedFields({ locked: draft.locked }),
       ...ownFields(draft, actor, deps)
     },
     `create ${draft.kind}`
@@ -51,11 +52,26 @@ function ownFields(draft: CreateDraft, actor: CanvasActor, deps: Deps): Record<s
     case 'note':
       return { kind: draft.kind, markdown: draft.markdown, color: draft.color }
     case 'text':
-      return { kind: draft.kind, text: draft.text, fontSize: draft.fontSize }
+      return {
+        kind: draft.kind,
+        text: draft.text,
+        fontSize: draft.fontSize,
+        ...definedFields({ color: draft.color })
+      }
     case 'shape':
-      return { kind: draft.kind, shape: draft.shape, label: draft.label, color: draft.color }
+      return {
+        kind: draft.kind,
+        shape: draft.shape,
+        label: draft.label,
+        color: draft.color,
+        ...definedFields({ stroke: draft.stroke })
+      }
     case 'frame':
-      return { kind: draft.kind, title: draft.title }
+      return {
+        kind: draft.kind,
+        title: draft.title,
+        ...definedFields({ color: draft.color, stroke: draft.stroke })
+      }
     case 'arrow':
       return { kind: draft.kind, from: draft.from, to: draft.to, label: draft.label }
     case 'comment':

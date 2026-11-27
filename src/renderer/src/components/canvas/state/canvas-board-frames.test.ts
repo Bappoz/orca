@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyCanvasBoardFrame } from './canvas-board-frames'
+import { applyCanvasBoardFrame, isCanvasFrameGap } from './canvas-board-frames'
 import { makeBoard, makeNote } from './canvas-board.test-fixture'
 
 const { items: _items, ...meta } = makeBoard()
@@ -42,11 +42,21 @@ describe('applyCanvasBoardFrame', () => {
   it('advances rev on item-only changes', () => {
     const next = applyCanvasBoardFrame(makeBoard({ rev: 5 }), {
       type: 'changes',
-      rev: 7,
+      rev: 6,
       upserted: [makeNote('a')],
       removed: []
     })
-    expect(next?.rev).toBe(7)
+    expect(next?.rev).toBe(6)
+  })
+
+  it('does not apply a delta that skips a rev and reports the gap', () => {
+    const board = makeBoard({ rev: 5 })
+    const skipping = { type: 'changes' as const, rev: 7, upserted: [makeNote('a')], removed: [] }
+    expect(applyCanvasBoardFrame(board, skipping)).toBe(board)
+    expect(isCanvasFrameGap(board, skipping)).toBe(true)
+    expect(isCanvasFrameGap(board, { ...skipping, rev: 6 })).toBe(false)
+    expect(isCanvasFrameGap(board, { ...skipping, rev: 5 })).toBe(false)
+    expect(isCanvasFrameGap(null, skipping)).toBe(false)
   })
 
   it('returns null once the board is deleted', () => {

@@ -1,7 +1,7 @@
 import React from 'react'
 import { NodeResizer, useReactFlow, type OnResizeEnd, type OnResizeStart } from '@xyflow/react'
 import { translate } from '@/i18n/i18n'
-import { applyOps } from '../state/canvas-board-client'
+import { applyUserOps } from '../undo/apply-user-ops'
 import { reportCanvasFailure } from '../state/canvas-store'
 import {
   claimGeometry,
@@ -63,7 +63,7 @@ export function NodeResizeHandles({
       }
       const originX = internal.internals.positionAbsolute.x - internal.position.x
       const originY = internal.internals.positionAbsolute.y - internal.position.y
-      applyOps(boardId, [
+      applyUserOps(boardId, [
         {
           op: 'update',
           id: nodeId,

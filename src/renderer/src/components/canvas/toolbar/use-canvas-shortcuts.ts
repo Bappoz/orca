@@ -14,6 +14,8 @@ import { useCanvasStore } from '../state/canvas-store'
 import type { CanvasTool } from '../state/canvas-tools'
 import { canvasShortcutAllowed } from './canvas-shortcut-policy'
 import { openNodeDraft } from '../whiteboard/note-draft-store'
+import { deleteWhiteboardSelection } from '../whiteboard/delete-whiteboard-selection'
+import { redoBoard, undoBoard } from '../undo/canvas-undo-actions'
 import { useCanvasLivePane } from '../focus/canvas-live-pane'
 import { canvasLiveKeyAction } from '../focus/canvas-live-keys'
 import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
@@ -41,7 +43,10 @@ const COMMANDS = [
   'canvas.newTerminal',
   'canvas.board.new',
   'canvas.board.next',
-  'canvas.board.previous'
+  'canvas.board.previous',
+  'canvas.undo',
+  'canvas.redo',
+  'canvas.delete'
 ] as const satisfies readonly KeybindingActionId[]
 type CanvasCommand = (typeof COMMANDS)[number]
 type CanvasKeyAction =
@@ -116,7 +121,20 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       'canvas.board.new': () =>
         void store.createBoard(t('canvas.board.untitled', 'Untitled board')),
       'canvas.board.next': () => stepBoard(1),
-      'canvas.board.previous': () => stepBoard(-1)
+      'canvas.board.previous': () => stepBoard(-1),
+      'canvas.undo': () => void undoBoard(boardId),
+      'canvas.redo': () => void redoBoard(boardId),
+      'canvas.delete': () => {
+        // The deleted node held focus; keep the surface focused so Mod+Z needs no click.
+        root.current?.focus()
+        void deleteWhiteboardSelection(
+          boardId,
+          flow
+            .getNodes()
+            .filter((node) => node.selected)
+            .map((node) => node.id)
+        )
+      }
     }
     commands[action.command]()
   })

@@ -33,9 +33,10 @@ function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
     width: item.w,
     height: item.h,
     zIndex: item.z,
-    ...(parent ? { parentId: parent.id } : {})
+    ...(parent ? { parentId: parent.id } : {}),
+    ...(item.locked === true ? { draggable: false } : {})
   }
-  const data = { itemId: item.id, rev: item.rev }
+  const data = { itemId: item.id, rev: item.rev, locked: item.locked === true }
   switch (item.kind) {
     case 'note':
       return {
@@ -47,7 +48,13 @@ function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
       return {
         ...common,
         type: 'canvasText',
-        data: { kind: 'text', ...data, text: item.text, fontSize: item.fontSize }
+        data: {
+          kind: 'text',
+          ...data,
+          text: item.text,
+          fontSize: item.fontSize,
+          color: item.color
+        }
       }
     case 'shape':
       return {
@@ -58,11 +65,22 @@ function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
           ...data,
           shape: item.shape,
           label: item.label,
-          color: item.color
+          color: item.color,
+          stroke: item.stroke
         }
       }
     case 'frame':
-      return { ...common, type: 'canvasFrame', data: { kind: 'frame', ...data, title: item.title } }
+      return {
+        ...common,
+        type: 'canvasFrame',
+        data: {
+          kind: 'frame',
+          ...data,
+          title: item.title,
+          color: item.color,
+          stroke: item.stroke
+        }
+      }
     case 'arrow':
     case 'comment':
     case 'pane':

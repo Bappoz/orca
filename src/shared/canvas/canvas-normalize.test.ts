@@ -49,6 +49,26 @@ describe('normalizePersistedCanvasBoards', () => {
     expect(dropped).toBe(2)
   })
 
+  it('keeps an item stored before the optional style fields and reads the new ones', () => {
+    const frame = {
+      ...item,
+      id: 'ci_f',
+      kind: 'frame',
+      title: 'F',
+      markdown: undefined,
+      color: undefined
+    }
+    const styled = { ...frame, id: 'ci_s', color: 'blue', stroke: 'red', locked: true }
+    const { boards, dropped } = normalizePersistedCanvasBoards([
+      { ...board, items: [item, frame, styled] }
+    ])
+    expect(dropped).toBe(0)
+    expect(boards[0].items[0]).toMatchObject({ markdown: 'hi', color: 'yellow', rev: 1 })
+    expect(boards[0].items[0]).not.toHaveProperty('locked')
+    expect(boards[0].items[1]).toMatchObject({ kind: 'frame', title: 'F' })
+    expect(boards[0].items[2]).toMatchObject({ color: 'blue', stroke: 'red', locked: true })
+  })
+
   it('drops a board whose shell is invalid and ignores non-arrays', () => {
     expect(normalizePersistedCanvasBoards([{ ...board, id: 42 }]).boards).toEqual([])
     expect(normalizePersistedCanvasBoards({ not: 'array' }).boards).toEqual([])

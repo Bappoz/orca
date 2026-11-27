@@ -1,0 +1,50 @@
+import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import { getBoard } from './canvas-board-client'
+
+type SnapshotStore = {
+  read: (boardId: string) => CanvasBoard | undefined
+  /** The rev the stored board must reach before it is no longer behind (a gap's rev), or 0. */
+  required: (boardId: string) => number
+  adopt: (boardId: string, board: CanvasBoard) => void
+}
+
+const MAX_FETCHES = 4
+
+/** Reads a board from the host, returning one at or above `minRev` and the board's own watermark.
+ *  Callers for one board share a read, but a read that began before a caller's rev was known is
+ *  discarded for it and repeated, so no caller gets a snapshot older than what it needs. */
+export function createSnapshotRefresh(
+  store: SnapshotStore
+): (boardId: string, minRev?: number) => Promise<CanvasBoard> {
+  const requests = new Map<string, Promise<CanvasBoard>>()
+  const needed = new Map<string, number>()
+
+  async function load(boardId: string): Promise<CanvasBoard> {
+    for (let fetches = 0; fetches < MAX_FETCHES; fetches++) {
+      const board = await getBoard(boardId)
+      if (board.rev < Math.max(needed.get(boardId) ?? 0, store.required(boardId))) {
+        continue
+      }
+      const current = store.read(boardId)
+      if (current && board.rev > current.rev) {
+        store.adopt(boardId, board)
+      }
+      return current && current.rev >= board.rev ? current : board
+    }
+    throw new Error('The board snapshot is behind the host.')
+  }
+
+  function refresh(boardId: string, minRev = 0): Promise<CanvasBoard> {
+    needed.set(boardId, Math.max(needed.get(boardId) ?? 0, minRev))
+    const pending = requests.get(boardId)
+    const request =
+      pending ??
+      load(boardId).finally(() => {
+        requests.delete(boardId)
+        needed.delete(boardId)
+      })
+    requests.set(boardId, request)
+    return request.then((board) => (board.rev >= minRev ? board : refresh(boardId, minRev)))
+  }
+  return refresh
+}

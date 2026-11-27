@@ -4,12 +4,12 @@ import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
 
 /** A safety rail against agent mistakes, not a boundary against a hostile local process: the user
  *  edits anything, an agent its own items (and the user's when the board allows it), an unverified
- *  CLI nothing it did not just create. */
+ *  CLI nothing it did not just create; a locked item is the user's alone. */
 export function canMutateItem(item: CanvasItem, actor: CanvasActor, board: CanvasBoard): boolean {
   if (actor.kind === 'user') {
     return true
   }
-  if (actor.kind === 'cli') {
+  if (actor.kind === 'cli' || item.locked) {
     return false
   }
   if (item.author.kind === 'agent') {

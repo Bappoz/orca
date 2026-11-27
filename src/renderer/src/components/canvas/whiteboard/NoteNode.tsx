@@ -19,6 +19,7 @@ export const NoteNode = React.memo(function NoteNode({
     boardId: useCanvasBoardId(),
     itemId: id,
     rev: data.rev,
+    locked: data.locked,
     field: 'markdown',
     value: data.markdown
   })
@@ -28,7 +29,7 @@ export const NoteNode = React.memo(function NoteNode({
     <div
       ref={root}
       className={`canvas-item-${data.color} relative h-full w-full`}
-      onDoubleClick={editor.begin}
+      onDoubleClick={data.locked ? undefined : editor.begin}
     >
       <div className="size-full overflow-hidden rounded-lg border border-[var(--canvas-item-stroke)] bg-[var(--canvas-item-fill)] p-3 text-sm text-[var(--canvas-item-ink)] shadow-xs">
         {editor.editing ? (
@@ -46,7 +47,7 @@ export const NoteNode = React.memo(function NoteNode({
           />
         )}
       </div>
-      <NodeResizeHandles nodeId={id} rev={data.rev} selected={selected} />
+      <NodeResizeHandles nodeId={id} rev={data.rev} selected={selected && !data.locked} />
     </div>
   )
 })

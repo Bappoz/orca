@@ -10,7 +10,7 @@ const calls = vi.hoisted(() => ({
   applyOps: vi.fn(),
   report: vi.fn()
 }))
-vi.mock('../state/canvas-board-client', () => ({ applyOps: calls.applyOps }))
+vi.mock('../undo/apply-user-ops', () => ({ applyUserOps: calls.applyOps }))
 vi.mock('../state/canvas-store', () => ({ reportCanvasFailure: calls.report }))
 vi.mock('./use-run-graph-subscriptions', () => ({ useRunGraphSubscriptions: () => {} }))
 

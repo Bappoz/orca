@@ -9,13 +9,13 @@ const store = vi.hoisted(() => ({
   reportCanvasFailure: vi.fn(),
   useCanvasStore: { subscribe: vi.fn(() => () => {}) }
 }))
-vi.mock('../state/canvas-board-client', () => client)
+vi.mock('../undo/apply-user-ops', () => ({ applyUserOps: client.applyOps }))
 vi.mock('../state/canvas-store', () => store)
 
 import { useNoteDraft } from './use-note-draft'
 import { useNoteDraftStore } from './note-draft-store'
 
-type Props = { rev: number; value: string }
+type Props = { rev: number; value: string; locked?: boolean }
 
 function saved(rev: number): CanvasApplyReceipt {
   return { rev, upserted: [makeNote('n1', rev)], removed: [] }
@@ -42,6 +42,34 @@ beforeEach(() => {
 })
 
 describe('useNoteDraft', () => {
+  it('does not auto-open a locked empty item', () => {
+    const { result } = renderHook(() =>
+      useNoteDraft({
+        boardId: 'b1',
+        itemId: 'n1',
+        field: 'markdown',
+        rev: 1,
+        value: '',
+        locked: true
+      })
+    )
+    expect(result.current.editing).toBe(false)
+    expect(useNoteDraftStore.getState().draftsByBoardId['b1']).toBeUndefined()
+  })
+
+  it('closes the editor when the item gets locked, keeps the draft and writes nothing', async () => {
+    const { result, rerender } = setup()
+    act(() => result.current.setDraft('Typed'))
+    rerender({ rev: 4, value: 'Old', locked: true })
+    expect(result.current.editing).toBe(false)
+    await act(async () => {
+      await result.current.onBlur()
+      await result.current.onKey('Escape')
+    })
+    expect(client.applyOps).not.toHaveBeenCalled()
+    expect(useNoteDraftStore.getState().draftsByBoardId['b1']?.['n1']?.text).toBe('Typed')
+  })
+
   it('commits once when Escape is followed by the closing blur', async () => {
     const { result } = setup()
     act(() => result.current.setDraft('New'))

@@ -97,5 +97,34 @@ export const KEYBINDING_DEFINITION_CANVAS: readonly KeybindingDefinition[] = [
     conflictGroups: CANVAS_CONFLICT_GROUPS,
     searchKeywords: ['shortcut', 'canvas', 'board', 'previous'],
     defaultBindings: platformBindings(['Ctrl+Alt+PageUp'])
+  },
+  {
+    id: 'canvas.undo',
+    title: 'Undo canvas change',
+    group: 'Canvas',
+    scope: 'canvas',
+    conflictGroups: CANVAS_CONFLICT_GROUPS,
+    searchKeywords: ['shortcut', 'canvas', 'undo', 'revert'],
+    defaultBindings: platformBindings(['Mod+Z'])
+  },
+  {
+    id: 'canvas.redo',
+    title: 'Redo canvas change',
+    group: 'Canvas',
+    scope: 'canvas',
+    conflictGroups: CANVAS_CONFLICT_GROUPS,
+    searchKeywords: ['shortcut', 'canvas', 'redo'],
+    defaultBindings: platformBindings(['Mod+Shift+Z'])
+  },
+  {
+    id: 'canvas.delete',
+    title: 'Delete selected items',
+    group: 'Canvas',
+    scope: 'canvas',
+    conflictGroups: CANVAS_CONFLICT_GROUPS,
+    searchKeywords: ['shortcut', 'canvas', 'delete', 'remove'],
+    defaultBindings: platformBindings(['Delete', 'Backspace']),
+    // The canvas refuses these while a note, input or terminal has focus (canvasShortcutAllowed).
+    allowBareKeybindings: true
   }
 ]

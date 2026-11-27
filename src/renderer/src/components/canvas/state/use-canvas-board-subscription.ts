@@ -80,7 +80,12 @@ export function useCanvasBoardSubscription(boardId: string | null): void {
             resubscribe()
             return
           }
-          useCanvasStore.getState().applyFrame(boardId, result)
+          const store = useCanvasStore.getState()
+          store.applyFrame(boardId, result)
+          // A skipped rev: the snapshot replaces the stale copy; a failed fetch retries on the next frame.
+          if (useCanvasStore.getState().staleBoardIds[boardId] !== undefined) {
+            store.refreshBoardSnapshot(boardId).catch(() => undefined)
+          }
           if (result.type === 'deleted') {
             close()
           }

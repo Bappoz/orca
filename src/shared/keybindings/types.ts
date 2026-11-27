@@ -156,6 +156,9 @@ export type KeybindingActionId =
   | 'canvas.board.new'
   | 'canvas.board.next'
   | 'canvas.board.previous'
+  | 'canvas.undo'
+  | 'canvas.redo'
+  | 'canvas.delete'
   | PluginKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>

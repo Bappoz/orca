@@ -20,12 +20,12 @@ import { createItem } from './canvas-item-create'
 type ParsedOp = z.output<typeof CanvasOpSchema>
 type Deps = { now: number; newItemId: () => string }
 
-const GEOMETRY_FIELDS = ['x', 'y', 'w', 'h', 'z', 'frameId']
+const GEOMETRY_FIELDS = ['x', 'y', 'w', 'h', 'z', 'frameId', 'locked']
 const PATCHABLE_FIELDS: Record<CanvasItemKind, ReadonlySet<string>> = {
   note: new Set([...GEOMETRY_FIELDS, 'markdown', 'color']),
-  text: new Set([...GEOMETRY_FIELDS, 'text', 'fontSize']),
-  shape: new Set([...GEOMETRY_FIELDS, 'shape', 'label', 'color']),
-  frame: new Set([...GEOMETRY_FIELDS, 'title']),
+  text: new Set([...GEOMETRY_FIELDS, 'text', 'fontSize', 'color']),
+  shape: new Set([...GEOMETRY_FIELDS, 'shape', 'label', 'color', 'stroke']),
+  frame: new Set([...GEOMETRY_FIELDS, 'title', 'color', 'stroke']),
   arrow: new Set([...GEOMETRY_FIELDS, 'from', 'to', 'label']),
   comment: new Set(GEOMETRY_FIELDS),
   pane: new Set([...GEOMETRY_FIELDS, 'pane', 'endedAt'])
@@ -36,6 +36,18 @@ const PATCHABLE_FIELDS: Record<CanvasItemKind, ReadonlySet<string>> = {
  * board passed in is left untouched. Updates and deletes must name the item's current `rev`, so a
  * writer working from an old read never overwrites someone else's change.
  */
+function refuseLockedComment(item: CanvasItem, actor: CanvasActor): void {
+  if (item.locked && actor.kind !== 'user') {
+    throw new CanvasError(
+      'not_permitted',
+      `Comment ${item.id} is locked; only the user can change it.`,
+      {
+        id: item.id
+      }
+    )
+  }
+}
+
 export function applyCanvasOps(
   board: CanvasBoard,
   ops: readonly CanvasOp[],
@@ -101,12 +113,14 @@ export function applyCanvasOps(
       }
       case 'comment-reply': {
         const item = commentItem(items, op.id)
+        refuseLockedComment(item, actor)
         const entry = { id: deps.newItemId(), author: actor, body: op.body, createdAt: deps.now }
         put({ ...item, thread: [...item.thread, entry], updatedAt: deps.now, rev: item.rev + 1 })
         break
       }
       case 'comment-resolve': {
         const item = commentItem(items, op.id)
+        refuseLockedComment(item, actor)
         if (!opensThread(item, actor)) {
           throw new CanvasError(
             'not_permitted',
@@ -162,13 +176,7 @@ function writableItem(
 ): CanvasItem {
   const item = existingItem(items, id)
   if (!canMutateItem(item, actor, board)) {
-    throw new CanvasError(
-      'not_permitted',
-      actor.kind === 'cli'
-        ? `Item ${id} can only be changed from a verified Orca terminal or by the user.`
-        : `Item ${id} is not yours; agents change only their own items unless the board allows editing the user's.`,
-      { id }
-    )
+    throw new CanvasError('not_permitted', refusalMessage(item, actor), { id })
   }
   if (item.rev !== expectedRev) {
     throw new CanvasError(
@@ -178,6 +186,16 @@ function writableItem(
     )
   }
   return item
+}
+
+function refusalMessage(item: CanvasItem, actor: CanvasActor): string {
+  if (actor.kind === 'cli') {
+    return `Item ${item.id} can only be changed from a verified Orca terminal or by the user.`
+  }
+  if (item.locked) {
+    return `Item ${item.id} is locked; only the user can change or unlock it.`
+  }
+  return `Item ${item.id} is not yours; agents change only their own items unless the board allows editing the user's.`
 }
 
 function existingItem(items: ReadonlyMap<string, CanvasItem>, id: string): CanvasItem {

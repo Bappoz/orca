@@ -14,6 +14,7 @@ import '@xyflow/react/style.css'
 import './canvas.css'
 import { focusSurfaceOnPointerDown } from '../create/surface-pointer-focus'
 import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
+import { CanvasPropertiesBar } from '../properties/CanvasPropertiesBar'
 import { CanvasToolbar } from '../toolbar/CanvasToolbar'
 import { useCanvasShortcuts } from '../toolbar/use-canvas-shortcuts'
 import { useCanvasStore } from '../state/canvas-store'
@@ -138,8 +139,8 @@ function BoardFlow({
       onNodeDoubleClick={(_event, node) => openLive(node.id)}
       onNodeDragStart={live.onNodeDragStart}
       onNodeDragStop={live.onNodeDragStop}
-      // Deleting from the board arrives with the whiteboard tools (PR 5); until then a key must not
-      // drop live cards from the local view only.
+      // Delete is the canvas.delete shortcut, which removes whiteboard items through the undo stack;
+      // React Flow's own key would also drop live cards from the local view only.
       deleteKeyCode={null}
       nodesDraggable={tool === 'select'}
       nodesConnectable={false}
@@ -157,6 +158,7 @@ function BoardFlow({
       {/* Bottom-right holds the zoom controls and the app's floating panel toggle. */}
       {minimapOpen ? <MiniMap position="bottom-left" pannable zoomable /> : null}
       <CanvasToolbar />
+      <CanvasPropertiesBar boardId={boardId} root={root} />
       <CanvasZoomControls />
       <CanvasShortcuts root={root} boardId={boardId} />
       <CanvasCreatePopover boardId={boardId} />
