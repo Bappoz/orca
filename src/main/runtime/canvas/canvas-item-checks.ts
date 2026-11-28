@@ -17,10 +17,20 @@ export function checkReferences(
     throw new CanvasError('invalid_argument', `Frame ${frameId} is not on this board.`, { frameId })
   }
   for (const anchor of [fields.from, fields.to]) {
-    if (anchor && 'itemId' in anchor && (anchor.itemId === selfId || !items.has(anchor.itemId))) {
-      throw new CanvasError('invalid_argument', `Item ${anchor.itemId} is not on this board.`, {
-        itemId: anchor.itemId
-      })
+    if (
+      anchor &&
+      'itemId' in anchor &&
+      (anchor.itemId === selfId ||
+        !items.has(anchor.itemId) ||
+        items.get(anchor.itemId)?.kind === 'arrow')
+    ) {
+      throw new CanvasError(
+        'invalid_argument',
+        `Item ${anchor.itemId} is not a valid arrow endpoint on this board.`,
+        {
+          itemId: anchor.itemId
+        }
+      )
     }
   }
 }

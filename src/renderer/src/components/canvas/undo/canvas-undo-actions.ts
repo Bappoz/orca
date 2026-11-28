@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { CanvasApplyReceipt } from '../../../../../shared/canvas/canvas-ops'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import {
   BoardClosedError,
@@ -11,6 +10,7 @@ import {
 } from './board-write-queue'
 import { storeBoardSource } from './apply-user-ops'
 import { boardAliases, canvasUndoHistory, mergeBoardAliases } from './canvas-undo-history'
+import { resumeCanvasUndo } from './resume-canvas-undo'
 import {
   completeRedo,
   completeUndo,
@@ -23,7 +23,16 @@ import {
 
 type Direction = 'undo' | 'redo'
 
-function warn(direction: Direction, reason: 'skipped' | 'failed'): void {
+function warn(direction: Direction, reason: 'skipped' | 'failed' | 'partial'): void {
+  if (reason === 'partial') {
+    toast.error(
+      translate(
+        'canvas.undo.partial',
+        'Items were restored, but some connections could not be restored.'
+      )
+    )
+    return
+  }
   if (direction === 'undo') {
     toast.error(
       reason === 'skipped'
@@ -59,7 +68,10 @@ async function applyUndoStep(
   step: CanvasUndoStep,
   board: CanvasBoard,
   context: ActionContext
-): Promise<CanvasUndoStep | 'skipped' | 'failed'> {
+): Promise<CanvasUndoStep | 'skipped' | 'failed' | 'partial'> {
+  if (step.continuation) {
+    return resumeCanvasUndo(boardId, step.continuation, context)
+  }
   const materialized = materializeUndo(step, board, boardAliases(boardId))
   if ('skipped' in materialized) {
     return 'skipped'
@@ -70,18 +82,21 @@ async function applyUndoStep(
   }
   const phaseOne = completeUndoPhaseOne(materialized.pending, receipt)
   if (!phaseOne) {
-    return 'failed'
+    return 'partial'
   }
   mergeBoardAliases(boardId, phaseOne.aliases)
   if (phaseOne.failed) {
-    return 'failed'
+    return 'partial'
   }
   const followup = materialized.followup(boardAliases(boardId))
   if ('skipped' in followup) {
-    return 'failed'
+    return 'partial'
   }
-  const followupReceipt: CanvasApplyReceipt = await sendBoardOps(boardId, followup.ops, context)
-  return settle(boardId, completeUndo(materialized.pending, receipt, followupReceipt))
+  return resumeCanvasUndo(
+    boardId,
+    { ops: followup.ops, pending: materialized.pending, receipt },
+    context
+  )
 }
 
 async function applyRedoStep(

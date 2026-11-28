@@ -8,7 +8,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-function setup() {
+function setup(handleOnly = false) {
   const root = document.createElement('div')
   root.tabIndex = -1
   root.innerHTML =
@@ -23,6 +23,9 @@ function setup() {
         root: { current: root },
         enabled,
         scopeId,
+        acceptTarget: handleOnly
+          ? (target) => target instanceof Element && target.matches('button')
+          : undefined,
         onStart: () => {},
         onMove: (events) => moved.push(...events.map((event) => event.clientX)),
         onEnd: (event) => committed.push(event.clientX),
@@ -56,6 +59,18 @@ function setup() {
 }
 
 describe('canvas draw gesture', () => {
+  it('captures only a requested handle while a second touch anywhere still cancels it', () => {
+    const { send, root, committed } = setup(true)
+    const handle = root.querySelector('button')!
+    send('pointerdown', 1)
+    send('pointerup', 2)
+    send('pointerdown', 40, {}, handle)
+    send('pointerup', 42)
+    send('pointerdown', 50, { pointerType: 'touch' }, handle)
+    send('pointerdown', 60, { pointerType: 'touch', pointerId: 2, isPrimary: false })
+    send('pointerup', 70, { pointerType: 'touch' })
+    expect(committed).toEqual([42])
+  })
   it('discards blur, lost capture and dropped releases before a fresh stroke', () => {
     const { send, root, committed } = setup()
     send('pointerdown', 1)

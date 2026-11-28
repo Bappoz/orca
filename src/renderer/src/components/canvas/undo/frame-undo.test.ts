@@ -132,6 +132,7 @@ it('restores a deleted frame before reattaching its members and redoes as one st
 
 it('resolves cross-step frame references in undo patches', () => {
   const inside = { ...note, frameId: 'frame' }
+  const frame: CanvasItem = { ...note, id: 'new-frame', kind: 'frame', title: 'Frame' }
   const step = invertCanvasOps(
     [{ op: 'update', id: 'n', expectedRev: 1, patch: { frameId: null } }],
     { ...board, items: [inside] },
@@ -141,7 +142,7 @@ it('resolves cross-step frame references in undo patches', () => {
     step &&
       materializeUndo(
         step,
-        { ...board, items: [{ ...inside, frameId: null, rev: 2 }] },
+        { ...board, items: [{ ...inside, frameId: null, rev: 2 }, frame] },
         new Map([[JSON.stringify(['frame', null]), { id: 'new-frame', rev: 1 }]])
       )
   ).toMatchObject({

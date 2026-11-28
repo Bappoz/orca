@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { useCanvasStore } from '../state/canvas-store'
 
-export type NoteDraftField = 'markdown' | 'text'
+export type NoteDraftField = 'markdown' | 'text' | 'label'
 
 /** An open edit. Its presence means the item is being edited; it outlives the node component, so
  *  panning an editing node out of the rendered set never loses the text. */
@@ -86,12 +86,14 @@ export function openNodeDraft(boardId: string, node: { id: string; data: unknown
       ? data.markdown
       : data.kind === 'text' && 'text' in data
         ? data.text
-        : undefined
+        : data.kind === 'arrow' && 'label' in data
+          ? data.label
+          : undefined
   if (typeof text !== 'string') {
     return
   }
   useNoteDraftStore.getState().open(boardId, node.id, {
-    field: data.kind === 'note' ? 'markdown' : 'text',
+    field: data.kind === 'note' ? 'markdown' : data.kind === 'arrow' ? 'label' : 'text',
     text,
     baseRev: data.rev,
     baseText: text,

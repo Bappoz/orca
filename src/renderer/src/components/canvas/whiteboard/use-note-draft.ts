@@ -13,6 +13,7 @@ type NoteDraftInput = {
   value: string
   /** A locked item neither opens nor commits an edit; an open draft waits in the store. */
   locked?: boolean
+  openEmpty?: boolean
 }
 
 function isStaleRev(error: unknown): boolean {
@@ -37,7 +38,8 @@ export function useNoteDraft({
   rev,
   field,
   value,
-  locked = false
+  locked = false,
+  openEmpty = true
 }: NoteDraftInput): {
   editing: boolean
   draft: string
@@ -72,7 +74,7 @@ export function useNoteDraft({
   }, [boardId, field, itemId, locked, rev, value])
 
   // A new, empty item opens straight in edit.
-  const startedEmpty = React.useRef(value === '')
+  const startedEmpty = React.useRef(openEmpty && value === '')
   React.useEffect(() => {
     if (startedEmpty.current) {
       startedEmpty.current = false

@@ -134,7 +134,11 @@ describe('canvas history and delete shortcuts', () => {
     press(getByTestId('surface'), { key: 'Delete', code: 'Delete' })
     press(getByTestId('surface'), { key: 'Backspace', code: 'Backspace' })
     expect(history.deleteWhiteboardSelection).toHaveBeenCalledTimes(2)
-    expect(history.deleteWhiteboardSelection).toHaveBeenCalledWith('b1', ['n1'])
+    expect(history.deleteWhiteboardSelection).toHaveBeenCalledWith(
+      'b1',
+      ['n1'],
+      [{ id: 'n1', selected: true }, { id: 'n2' }]
+    )
   })
 
   it('returns focus to the canvas root on Delete so Ctrl+Z keeps working', () => {

@@ -1,5 +1,7 @@
 import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
 import type { WhiteboardNode } from './whiteboard-node-types'
+import type { Node } from '@xyflow/react'
+import { buildArrowNodes } from '../arrows/arrow-nodes'
 
 type Frame = Extract<CanvasItem, { kind: 'frame' }>
 
@@ -105,7 +107,10 @@ function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
 /** Board items of the whiteboard kinds as React Flow nodes. Items keep board-absolute x/y; a
  *  member of a valid frame is made frame-relative here, and parents precede children as React
  *  Flow requires. Other kinds (panes, arrows, comments) are drawn by other layers. */
-export function buildWhiteboardNodes(items: readonly CanvasItem[]): WhiteboardNode[] {
+export function buildWhiteboardNodes(
+  items: readonly CanvasItem[],
+  live: readonly Node[] = []
+): WhiteboardNode[] {
   const frames = new Map<string, Frame>()
   for (const item of items) {
     if (item.kind === 'frame') {
@@ -130,5 +135,5 @@ export function buildWhiteboardNodes(items: readonly CanvasItem[]): WhiteboardNo
       nodes.push(node)
     }
   }
-  return nodes
+  return [...nodes, ...buildArrowNodes(items, live)]
 }

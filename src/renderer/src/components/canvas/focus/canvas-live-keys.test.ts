@@ -15,6 +15,11 @@ function key(init: KeyboardEventInit, target?: Element): KeyboardEvent {
 }
 
 describe('canvasLiveKeyAction', () => {
+  it('Enter edits the selected arrow label', () => {
+    expect(
+      canvasLiveKeyAction(key({ key: 'Enter' }), [{ id: 'a', data: { kind: 'arrow' } }], null)
+    ).toEqual({ kind: 'edit', nodeId: 'a' })
+  })
   it('Enter opens the one selected agent node', () => {
     expect(canvasLiveKeyAction(key({ key: 'Enter' }), [agent], null)).toEqual({
       kind: 'open',

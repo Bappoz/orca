@@ -12,6 +12,8 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { parseCanvasAnchor, resolveCanvasBoardId } from './canvas-board-resolution'
 import {
+  arrowHeadFlags,
+  arrowPatchFlags,
   choiceFlag,
   numberFlag,
   parseCanvasInkPoints,
@@ -212,7 +214,9 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
           kind: 'arrow',
           from: parseCanvasAnchor(requireStringFlag(ctx, 'from')),
           to: parseCanvasAnchor(requireStringFlag(ctx, 'to')),
-          label: textFlag(ctx, 'label')
+          label: textFlag(ctx, 'label'),
+          ...strokeFlags(ctx),
+          ...arrowHeadFlags(ctx)
         }
       }
     ]),
@@ -256,6 +260,7 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
       title: textFlag(ctx, 'title'),
       color: choiceFlag(ctx, 'color', CANVAS_COLORS),
       ...strokeFlags(ctx),
+      ...arrowPatchFlags(ctx),
       ...placement(ctx),
       ...size(ctx)
     }
@@ -275,7 +280,7 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
     if (Object.values(patch).every((value) => value === undefined)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Nothing to update. Pass --text, --label, --title, --color, --stroke, --stroke-width, --x, --y, --w or --h.'
+        'Nothing to update. Pass --text, --label, --title, --color, --stroke, --stroke-width, --from, --to, --start-head, --end-head, --x, --y, --w or --h.'
       )
     }
     await apply(ctx, [{ op: 'update', id, expectedRev, patch }])

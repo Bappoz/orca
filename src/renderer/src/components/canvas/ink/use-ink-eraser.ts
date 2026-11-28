@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CANVAS_MAX_OPS_PER_APPLY } from '../../../../../shared/canvas/canvas-model'
 import { reportCanvasFailure, useCanvasStore } from '../state/canvas-store'
 import { applyUserOps } from '../undo/apply-user-ops'
-import { InkEraseUndoBudget } from '../undo/canvas-delete-undo-budget'
+import { deleteUndoFits, InkEraseUndoBudget } from '../undo/canvas-delete-undo-budget'
 import { deleteWhiteboardOps } from '../whiteboard/delete-whiteboard-ops'
 import { inkStrokeHit } from './ink-erase-hit-test'
 import {
@@ -127,12 +127,24 @@ export function useInkEraser(boardId: string): InkEraser {
         // Topmost first: undo re-creates in reverse, which keeps the strokes' relative order.
         const ops = deleteWhiteboardOps(
           items.toSorted((a, b) => b.z - a.z),
-          items.filter((item) => current.hitRevs.get(item.id) === item.rev).map((item) => item.id)
+          items.filter((item) => current.hitRevs.get(item.id) === item.rev).map((item) => item.id),
+          flow.getNodes()
         )
         const sent = new Set(ops.map((op) => (op.op === 'delete' ? op.id : null)))
         const hits = [...current.hitRevs.keys()]
         unmarkErasedStrokes(hits.filter((id) => !sent.has(id)))
         if (ops.length === 0) {
+          return
+        }
+        const board = useCanvasStore.getState().boardsById[boardId]
+        if (!board || ops.length > CANVAS_MAX_OPS_PER_APPLY || !deleteUndoFits(board, ops)) {
+          unmarkErasedStrokes(hits)
+          toast.info(
+            t(
+              'canvas.undo.requestLimit',
+              'This selection is too large to undo in one step. Select fewer items and try again.'
+            )
+          )
           return
         }
         void applyUserOps(boardId, ops).catch((error: unknown) => {

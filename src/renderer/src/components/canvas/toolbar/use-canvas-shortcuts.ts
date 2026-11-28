@@ -133,7 +133,8 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
           flow
             .getNodes()
             .filter((node) => node.selected)
-            .map((node) => node.id)
+            .map((node) => node.id),
+          flow.getNodes()
         )
       }
     }

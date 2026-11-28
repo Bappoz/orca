@@ -5,6 +5,7 @@ import {
 } from '../../shared/canvas/canvas-model'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { parseCanvasAnchor } from './canvas-board-resolution'
 
 export function stringFlag(ctx: HandlerContext, name: string): string | undefined {
   const value = ctx.flags.get(name)
@@ -77,4 +78,32 @@ export function strokeFlags(ctx: HandlerContext) {
     throw new RuntimeClientError('invalid_argument', '--stroke-width must be between 1 and 64.')
   }
   return { stroke: choiceFlag(ctx, 'stroke', CANVAS_COLORS), strokeWidth }
+}
+
+function headFlag(ctx: HandlerContext, name: 'start-head' | 'end-head') {
+  if (ctx.flags.has(name) && !stringFlag(ctx, name)) {
+    throw new RuntimeClientError('invalid_argument', `--${name} requires none or arrow.`)
+  }
+  return choiceFlag(ctx, name, ['none', 'arrow'])
+}
+
+export function arrowHeadFlags(ctx: HandlerContext) {
+  return { startHead: headFlag(ctx, 'start-head'), endHead: headFlag(ctx, 'end-head') }
+}
+
+export function arrowPatchFlags(ctx: HandlerContext) {
+  const anchor = (name: 'from' | 'to') => {
+    if (!ctx.flags.has(name)) {
+      return undefined
+    }
+    const value = stringFlag(ctx, name)
+    if (!value) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--${name} requires an item id or x,y point.`
+      )
+    }
+    return parseCanvasAnchor(value)
+  }
+  return { from: anchor('from'), to: anchor('to'), ...arrowHeadFlags(ctx) }
 }

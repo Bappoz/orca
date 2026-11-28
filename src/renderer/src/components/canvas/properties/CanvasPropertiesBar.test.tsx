@@ -68,6 +68,29 @@ function seed(locked: boolean): void {
 }
 
 describe('CanvasPropertiesBar', () => {
+  it('changes the selected arrow head through the properties bar', async () => {
+    useCanvasStore.setState({
+      boardsById: {
+        b1: makeBoard({
+          items: [
+            {
+              ...makeNote('n', 3),
+              kind: 'arrow',
+              label: '',
+              from: { x: 0, y: 0 },
+              to: { x: 300, y: 60 }
+            }
+          ]
+        })
+      }
+    })
+    mount(['n'])
+    fireEvent.click(await screen.findByRole('button', { name: 'Start arrowhead' }))
+    expect(applyOps).toHaveBeenCalledWith('b1', [
+      { op: 'update', id: 'n', expectedRev: 3, patch: { startHead: 'arrow' } }
+    ])
+  })
+
   it('sends one colour update per selected item in a single batch', async () => {
     seed(false)
     mount(['n', 'f'])

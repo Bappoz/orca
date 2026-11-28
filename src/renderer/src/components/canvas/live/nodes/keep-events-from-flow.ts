@@ -7,7 +7,8 @@ const NO_EXTRA_EVENTS: readonly string[] = []
  *  element's clicks, drags and wheel from moving the board. Descendants still get them. */
 export function useKeepEventsFromFlow(
   element: HTMLElement | null,
-  extraEvents: readonly string[] = NO_EXTRA_EVENTS
+  extraEvents: readonly string[] = NO_EXTRA_EVENTS,
+  baseEvents: readonly string[] = KEEP_FROM_FLOW
 ): void {
   React.useEffect(() => {
     if (!element) {
@@ -15,9 +16,9 @@ export function useKeepEventsFromFlow(
     }
     const stop = (event: Event): void => event.stopPropagation()
     const listeners = new AbortController()
-    for (const type of [...KEEP_FROM_FLOW, ...extraEvents]) {
+    for (const type of [...baseEvents, ...extraEvents]) {
       element.addEventListener(type, stop, { signal: listeners.signal })
     }
     return () => listeners.abort()
-  }, [element, extraEvents])
+  }, [baseEvents, element, extraEvents])
 }

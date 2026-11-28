@@ -60,7 +60,10 @@ export function useLiveLayer(
       ),
     [board.items, board.pins, board.runs, runs, endedPaneKeys, collapsed, now]
   )
-  const whiteboard = React.useMemo(() => buildWhiteboardNodes(board.items), [board.items])
+  const whiteboard = React.useMemo(
+    () => buildWhiteboardNodes(board.items, built.nodes),
+    [board.items, built.nodes]
+  )
   const merged = React.useMemo<CanvasNode[]>(
     () => [...whiteboard, ...built.nodes],
     [whiteboard, built.nodes]

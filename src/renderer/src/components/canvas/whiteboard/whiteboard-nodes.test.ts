@@ -205,3 +205,31 @@ describe('buildWhiteboardNodes ink', () => {
     )
   })
 })
+
+describe('buildWhiteboardNodes arrows', () => {
+  it('uses resolved endpoint bounds and keeps bindings flat and non-draggable', () => {
+    const arrow: CanvasItem = {
+      ...base,
+      id: 'a',
+      x: 0,
+      y: 0,
+      kind: 'arrow',
+      label: 'Link',
+      from: { itemId: 'n' },
+      to: { x: 210, y: 45 }
+    }
+    const node = buildWhiteboardNodes([note('n'), arrow]).find((entry) => entry.id === 'a')
+    expect(node).toMatchObject({
+      type: 'canvasArrow',
+      position: { x: 114, y: 45 },
+      width: 96,
+      height: 1,
+      draggable: false,
+      style: { pointerEvents: 'none' },
+      data: { fromItemId: 'n', fromNodeId: 'n', toX: 210, toY: 45, label: 'Link' }
+    })
+    expect(
+      buildWhiteboardNodes([{ ...arrow, from: { itemId: 'gone' }, to: { itemId: 'missing' } }])
+    ).toEqual([])
+  })
+})

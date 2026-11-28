@@ -55,9 +55,14 @@ export const CanvasItemDraftSchema = lazyZodSchema(() =>
     z.object({ kind: z.literal('frame'), ...placement(), ...CANVAS_ITEM_KIND_FIELDS.frame }),
     z.object({
       kind: z.literal('arrow'),
+      frameId: frameId.optional(),
       from: CANVAS_ITEM_KIND_FIELDS.arrow.from,
       to: CANVAS_ITEM_KIND_FIELDS.arrow.to,
       label: CANVAS_ITEM_KIND_FIELDS.arrow.label.default(''),
+      stroke: CANVAS_ITEM_KIND_FIELDS.arrow.stroke,
+      strokeWidth: CANVAS_ITEM_KIND_FIELDS.arrow.strokeWidth,
+      startHead: CANVAS_ITEM_KIND_FIELDS.arrow.startHead,
+      endHead: CANVAS_ITEM_KIND_FIELDS.arrow.endHead,
       locked: z.boolean().optional()
     }),
     z.object({ kind: z.literal('comment'), ...placement(), body: commentBody }),
@@ -94,6 +99,8 @@ export const CanvasItemPatchSchema = lazyZodSchema(() =>
     title: CANVAS_ITEM_KIND_FIELDS.frame.title.optional(),
     from: CANVAS_ITEM_KIND_FIELDS.arrow.from.optional(),
     to: CANVAS_ITEM_KIND_FIELDS.arrow.to.optional(),
+    startHead: CANVAS_ITEM_KIND_FIELDS.arrow.startHead,
+    endHead: CANVAS_ITEM_KIND_FIELDS.arrow.endHead,
     pane: CANVAS_ITEM_KIND_FIELDS.pane.pane.optional(),
     endedAt: CANVAS_ITEM_KIND_FIELDS.pane.endedAt.optional()
   })

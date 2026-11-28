@@ -5,6 +5,7 @@ import type {
   CanvasInkPoint
 } from '../../../../../shared/canvas/canvas-model'
 import { InkNode as InkNodeView } from '../ink/InkNode'
+import { ArrowNode as ArrowNodeView } from '../arrows/ArrowNode'
 import { FrameNode as FrameNodeView } from './FrameNode'
 import { NoteNode as NoteNodeView } from './NoteNode'
 import { ShapeNode as ShapeNodeView } from './ShapeNode'
@@ -40,19 +41,42 @@ export type InkNodeData = ItemRef & {
   stroke: CanvasColor | undefined
   strokeWidth: number | undefined
 }
+type ArrowEndData = {
+  X: number
+  Y: number
+  W: number | undefined
+  H: number | undefined
+  Shape: string | undefined
+  ItemId: string | undefined
+  NodeId: string | undefined
+}
+export type ArrowNodeData = ItemRef & {
+  kind: 'arrow'
+  label: string
+  stroke: CanvasColor | undefined
+  strokeWidth: number | undefined
+  startHead: 'none' | 'arrow' | undefined
+  endHead: 'none' | 'arrow' | undefined
+  originX: number
+  originY: number
+} & { [K in keyof ArrowEndData as `from${K}`]: ArrowEndData[K] } & {
+  [K in keyof ArrowEndData as `to${K}`]: ArrowEndData[K]
+}
 export type WhiteboardNodeData =
   | NoteNodeData
   | TextNodeData
   | ShapeNodeData
   | FrameNodeData
   | InkNodeData
+  | ArrowNodeData
 
 export type NoteNode = Node<NoteNodeData, 'canvasNote'>
 export type TextNode = Node<TextNodeData, 'canvasText'>
 export type ShapeNode = Node<ShapeNodeData, 'canvasShape'>
 export type FrameNode = Node<FrameNodeData, 'canvasFrame'>
 export type InkNode = Node<InkNodeData, 'canvasInk'>
-export type WhiteboardNode = NoteNode | TextNode | ShapeNode | FrameNode | InkNode
+export type ArrowNode = Node<ArrowNodeData, 'canvasArrow'>
+export type WhiteboardNode = NoteNode | TextNode | ShapeNode | FrameNode | InkNode | ArrowNode
 
 // Module constant: React Flow re-creates every node when this object changes identity.
 export const WHITEBOARD_NODE_TYPES = {
@@ -60,5 +84,6 @@ export const WHITEBOARD_NODE_TYPES = {
   canvasText: TextNodeView,
   canvasShape: ShapeNodeView,
   canvasFrame: FrameNodeView,
-  canvasInk: InkNodeView
+  canvasInk: InkNodeView,
+  canvasArrow: ArrowNodeView
 } satisfies NodeTypes

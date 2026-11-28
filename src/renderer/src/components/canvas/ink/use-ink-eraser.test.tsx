@@ -6,6 +6,8 @@ import type { applyOps, getBoard } from '../state/canvas-board-client'
 import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
 import { makeBoard, makeNote } from '../state/canvas-board.test-fixture'
 import { createFakeCanvasHost } from '../undo/fake-canvas-host.test-fixture'
+import { serializeRemoteRuntimeRpcRequest } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import { undoBoard } from '../undo/canvas-undo-actions'
 
 const client = vi.hoisted(() => ({
   applyOps: vi.fn<typeof applyOps>(),
@@ -15,6 +17,7 @@ vi.mock('../state/canvas-board-client', () => client)
 vi.mock('@xyflow/react', () => ({
   useReactFlow: () => ({
     screenToFlowPosition: ({ x, y }: { x: number; y: number }) => ({ x, y }),
+    getNodes: () => [],
     getZoom: () => 1
   }),
   ViewportPortal: ({ children }: { children: React.ReactNode }) => children
@@ -100,6 +103,72 @@ function setup(items: CanvasItem[], eraser = true) {
 }
 
 describe('ink eraser', () => {
+  it('refuses a 200-op erase when connector inverse bytes exceed the undo envelope', async () => {
+    const arrows: CanvasItem[] = Array.from({ length: 199 }, (_, index) => ({
+      ...makeNote(`a${index}-${'x'.repeat(4000)}`),
+      kind: 'arrow',
+      label: '',
+      from: { itemId: 'ink' },
+      to: { x: 400, y: 100 }
+    }))
+    const { drag, host } = setup([strokeAt('ink', 100), ...arrows])
+    await drag(80, 120)
+    expect(client.applyOps).not.toHaveBeenCalled()
+    expect(host.current().items).toHaveLength(200)
+    expect(useInkErasePreview.getState().marked).toEqual({})
+  })
+
+  it('erases at exactly 200 ops and serializes both undo phases within the paired budget', async () => {
+    const arrows: CanvasItem[] = Array.from({ length: 199 }, (_, index) => ({
+      ...makeNote(`a${index}`),
+      kind: 'arrow',
+      label: '',
+      from: { itemId: 'ink' },
+      to: { x: 400, y: 100 }
+    }))
+    const { drag, host } = setup([strokeAt('ink', 100), ...arrows])
+    const requests: string[] = []
+    client.applyOps.mockImplementation((boardId, ops) => {
+      requests.push(
+        serializeRemoteRuntimeRpcRequest({
+          requestId: 'r',
+          deviceToken: 'd',
+          method: 'canvas.apply',
+          params: { boardId, ops },
+          maxBytes: 786304
+        })
+      )
+      expect(ops.length).toBeLessThanOrEqual(200)
+      return host.applyOps(boardId, ops)
+    })
+    await drag(80, 120)
+    expect(host.current().items).toHaveLength(199)
+    await act(async () => undoBoard('b1'))
+    expect(host.current().items).toHaveLength(200)
+    expect(host.current().items.filter((item) => item.kind === 'arrow')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'a0', from: { itemId: 'fake-1' } }),
+        expect.objectContaining({ id: 'a198', from: { itemId: 'fake-1' } })
+      ])
+    )
+    expect(requests.every((request) => Buffer.byteLength(request, 'utf8') <= 786304)).toBe(true)
+  })
+
+  it('refuses the entire erase when connector detaches exceed the batch limit', async () => {
+    const arrows: CanvasItem[] = Array.from({ length: 200 }, (_, index) => ({
+      ...makeNote(`a${index}`),
+      kind: 'arrow',
+      label: '',
+      from: { itemId: 'ink' },
+      to: { x: 400, y: 100 }
+    }))
+    const { drag, host } = setup([strokeAt('ink', 100), ...arrows])
+    await drag(80, 120)
+    expect(client.applyOps).not.toHaveBeenCalled()
+    expect(host.current().items).toHaveLength(201)
+    expect(useInkErasePreview.getState().marked).toEqual({})
+  })
+
   it('deletes the crossed unlocked strokes in one batch, topmost first', async () => {
     const { drag } = setup([
       strokeAt('low', 100, { z: 1, rev: 2 }),

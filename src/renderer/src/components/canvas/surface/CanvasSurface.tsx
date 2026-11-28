@@ -17,6 +17,7 @@ import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
 import { CanvasPropertiesBar } from '../properties/CanvasPropertiesBar'
 import { CanvasToolbar } from '../toolbar/CanvasToolbar'
 import { InkDraftLayer } from '../ink/InkDraftLayer'
+import { ArrowDraftLayer } from '../arrows/ArrowDraftLayer'
 import { useCanvasShortcuts } from '../toolbar/use-canvas-shortcuts'
 import { useCanvasStore } from '../state/canvas-store'
 import { CanvasZoomControls } from './CanvasZoomControls'
@@ -144,14 +145,14 @@ function BoardFlow({
       // React Flow's own key would also drop live cards from the local view only.
       deleteKeyCode={null}
       nodesDraggable={tool === 'select'}
-      elementsSelectable={tool !== 'pen' && tool !== 'eraser'}
+      elementsSelectable={tool !== 'pen' && tool !== 'eraser' && tool !== 'arrow'}
       nodesConnectable={false}
       onlyRenderVisibleElements
       defaultViewport={defaultViewport}
       minZoom={CANVAS_ZOOM.min}
       maxZoom={CANVAS_ZOOM.max}
       panOnDrag={panOnDrag}
-      selectionOnDrag={selectionOnDrag}
+      selectionOnDrag={selectionOnDrag && tool !== 'arrow'}
       panOnScroll
       zoomOnPinch
       onMoveEnd={(_event, viewport) => setViewport(boardId, viewport)}
@@ -163,6 +164,7 @@ function BoardFlow({
         enabled={tool === 'pen' || tool === 'eraser'}
         eraser={tool === 'eraser'}
       />
+      <ArrowDraftLayer root={root} boardId={boardId} enabled={tool === 'arrow'} />
       {/* Bottom-right holds the zoom controls and the app's floating panel toggle. */}
       {minimapOpen ? <MiniMap position="bottom-left" pannable zoomable /> : null}
       <CanvasToolbar />
@@ -184,7 +186,8 @@ export function CanvasSurface({
 }): React.JSX.Element {
   const root = React.useRef<HTMLDivElement>(null)
   const drawing = useCanvasStore(
-    (state) => state.activeTool === 'pen' || state.activeTool === 'eraser'
+    (state) =>
+      state.activeTool === 'pen' || state.activeTool === 'eraser' || state.activeTool === 'arrow'
   )
   return (
     <div

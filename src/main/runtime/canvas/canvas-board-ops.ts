@@ -28,7 +28,16 @@ const PATCHABLE_FIELDS: Record<CanvasItemKind, ReadonlySet<string>> = {
   text: new Set([...GEOMETRY_FIELDS, 'text', 'fontSize', 'color']),
   shape: new Set([...GEOMETRY_FIELDS, 'shape', 'label', 'color', 'stroke']),
   frame: new Set([...GEOMETRY_FIELDS, 'title', 'color', 'stroke']),
-  arrow: new Set([...GEOMETRY_FIELDS, 'from', 'to', 'label']),
+  arrow: new Set([
+    ...GEOMETRY_FIELDS,
+    'from',
+    'to',
+    'label',
+    'stroke',
+    'strokeWidth',
+    'startHead',
+    'endHead'
+  ]),
   comment: new Set(GEOMETRY_FIELDS),
   pane: new Set([...GEOMETRY_FIELDS, 'pane', 'endedAt'])
 }

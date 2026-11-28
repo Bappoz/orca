@@ -120,7 +120,15 @@ export const CANVAS_ITEM_KIND_FIELDS = {
     color: lazyZodSchema(() => CanvasColorSchema.optional()),
     stroke: lazyZodSchema(() => CanvasColorSchema.optional())
   },
-  arrow: { from: CanvasAnchorSchema, to: CanvasAnchorSchema, label: text },
+  arrow: {
+    from: CanvasAnchorSchema,
+    to: CanvasAnchorSchema,
+    label: text,
+    stroke: lazyZodSchema(() => CanvasColorSchema.optional()),
+    strokeWidth: lazyZodSchema(() => z.number().finite().min(1).max(64).optional()),
+    startHead: lazyZodSchema(() => z.enum(['none', 'arrow']).optional()),
+    endHead: lazyZodSchema(() => z.enum(['none', 'arrow']).optional())
+  },
   comment: {
     resolved: lazyZodSchema(() => z.boolean()),
     thread: lazyZodSchema(() => z.array(CanvasCommentEntrySchema))

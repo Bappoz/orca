@@ -14,6 +14,7 @@ vi.mock('../state/canvas-board-client', () => client)
 vi.mock('@xyflow/react', () => ({
   useReactFlow: () => ({
     screenToFlowPosition: ({ x, y }: { x: number; y: number }) => ({ x: x / 2, y: y / 2 }),
+    getNodes: () => [],
     getZoom: () => 2
   }),
   ViewportPortal: ({ children }: { children: React.ReactNode }) => children

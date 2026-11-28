@@ -8,6 +8,7 @@ export type CanvasDrawGesture = {
   root: RefObject<HTMLElement | null>
   enabled: boolean
   scopeId: string
+  acceptTarget?: (target: EventTarget | null) => boolean
   onStart: (event: PointerEvent) => void
   onMove: (events: readonly PointerEvent[]) => void
   onEnd: (event: PointerEvent) => void
@@ -38,6 +39,7 @@ export function useCanvasDrawGesture({
   root,
   enabled,
   scopeId,
+  acceptTarget,
   onStart,
   onMove,
   onEnd,
@@ -47,11 +49,17 @@ export function useCanvasDrawGesture({
   const move = useLatestHandler(onMove)
   const end = useLatestHandler(onEnd)
   const discard = useLatestHandler(onCancel)
+  const accepts = useLatestHandler(acceptTarget ?? (() => true))
+  const customTarget = acceptTarget !== undefined
   useEffect(() => {
     const node = root.current
     if (!node || !enabled) {
       return
     }
+    const targetAllowed = (target: EventTarget | null): boolean =>
+      customTarget
+        ? target instanceof Element && node.contains(target) && accepts(target)
+        : drawingTarget(target, node)
     let active: { id: number; type: string } | null = null
     const touches = new Set<number>()
     const palms = new Set<number>()
@@ -90,7 +98,7 @@ export function useCanvasDrawGesture({
       if (
         contact &&
         event.isPrimary &&
-        drawingTarget(event.target, node) &&
+        targetAllowed(event.target) &&
         event.pointerType === 'pen' &&
         (active === null || active.type === 'touch')
       ) {
@@ -103,7 +111,7 @@ export function useCanvasDrawGesture({
       if (active?.id === event.pointerId) {
         cancel()
       }
-      if (active || !contact || !event.isPrimary || !drawingTarget(event.target, node)) {
+      if (active || !contact || !event.isPrimary || !targetAllowed(event.target)) {
         return
       }
       active = { id: event.pointerId, type: event.pointerType }
@@ -173,7 +181,7 @@ export function useCanvasDrawGesture({
       }
     }
     const click = (event: MouseEvent): void => {
-      if (drawingTarget(event.target, node)) {
+      if (targetAllowed(event.target)) {
         consume(event)
       }
     }
@@ -202,5 +210,5 @@ export function useCanvasDrawGesture({
       node.removeEventListener('dblclick', click, true)
       removeAppKeyListener('keydown', key)
     }
-  }, [discard, enabled, end, move, root, scopeId, start])
+  }, [accepts, customTarget, discard, enabled, end, move, root, scopeId, start])
 }

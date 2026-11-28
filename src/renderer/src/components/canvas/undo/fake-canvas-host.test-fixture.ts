@@ -9,6 +9,7 @@ import {
   type CanvasBoardFrame,
   type CanvasOp
 } from '../../../../../shared/canvas/canvas-ops'
+import { checkReferences } from '../../../../../main/runtime/canvas/canvas-item-checks'
 
 type Listener = (frame: CanvasBoardFrame) => void
 
@@ -23,8 +24,6 @@ export function createFakeCanvasHost(
   let dropNext = false
   let counter = 0
   const staleRev = () => Object.assign(new Error('stale'), { code: 'stale_rev' })
-  const frameMissing = (items: readonly CanvasItem[], frameId: string | null | undefined) =>
-    frameId ? items.find((item) => item.id === frameId)?.kind !== 'frame' : false
   const commit = (next: CanvasBoard, upserted: CanvasItem[], removed: string[]): void => {
     board = next
     const { items: _items, ...meta } = next
@@ -50,9 +49,9 @@ export function createFakeCanvasHost(
   function snapshot(): CanvasBoard {
     return board
   }
-  function applyOps(boardId: string, ops: CanvasOp[]): Promise<CanvasApplyReceipt> {
+  async function applyOps(boardId: string, ops: CanvasOp[]): Promise<CanvasApplyReceipt> {
     if (boardId !== board.id) {
-      return Promise.reject(new Error('unknown board'))
+      throw new Error('unknown board')
     }
     let items = board.items
     let pins = board.pins
@@ -62,13 +61,12 @@ export function createFakeCanvasHost(
     for (const op of ops) {
       if (op.op === 'create') {
         const draft = CanvasItemDraftSchema.parse(op.item)
-        if (frameMissing(items, 'frameId' in draft ? draft.frameId : null)) {
-          return Promise.reject(new Error('Frame is not on this board'))
-        }
+        checkReferences(draft, new Map(items.map((item) => [item.id, item])), `fake-${counter + 1}`)
         const top = Math.max(0, ...items.map((item) => item.z)) + 1
         const created = CanvasItemSchema.parse({
-          frameId: null,
           ...draft,
+          frameId: draft.frameId ?? null,
+          ...(draft.kind === 'arrow' ? { x: 0, y: 0, w: 0, h: 0 } : {}),
           id: `fake-${++counter}`,
           z: top,
           author: { kind: 'user' },
@@ -81,18 +79,16 @@ export function createFakeCanvasHost(
       } else if (op.op === 'update') {
         const current = items.find((item) => item.id === op.id)
         if (!current || current.rev !== op.expectedRev) {
-          return Promise.reject(staleRev())
+          throw staleRev()
         }
-        if (frameMissing(items, op.patch.frameId)) {
-          return Promise.reject(new Error('Frame is not on this board'))
-        }
+        checkReferences(op.patch, new Map(items.map((item) => [item.id, item])), op.id)
         const next = CanvasItemSchema.parse({ ...current, ...op.patch, rev: current.rev + 1 })
         items = items.map((item) => (item.id === op.id ? next : item))
         upserted.set(next.id, next)
       } else if (op.op === 'delete') {
         const current = items.find((item) => item.id === op.id)
         if (!current || current.rev !== op.expectedRev) {
-          return Promise.reject(staleRev())
+          throw staleRev()
         }
         items = items.filter((item) => item.id !== op.id)
         upserted.delete(op.id)
@@ -103,7 +99,7 @@ export function createFakeCanvasHost(
       }
     }
     commit({ ...board, rev, items, pins }, [...upserted.values()], removed)
-    return Promise.resolve({ rev, upserted: [...upserted.values()], removed })
+    return { rev, upserted: [...upserted.values()], removed }
   }
   /** An agent's write: bumps the item's rev without touching the undo stack. */
   function agentPatch(id: string, patch: Record<string, unknown>): void {

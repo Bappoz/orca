@@ -64,8 +64,17 @@ export const CANVAS_COMMAND_SPECS: CommandSpec[] = [
     path: ['canvas', 'arrow', 'add'],
     summary: 'Add an arrow between two items (ci_…) or points (x,y)',
     usage:
-      'orca canvas arrow add --from <ci_id|x,y> --to <ci_id|x,y> [--label <text>] [--board <id>] [--json]',
-    allowedFlags: [...BOARD, 'from', 'to', 'label'],
+      'orca canvas arrow add --from <ci_id|x,y> --to <ci_id|x,y> [--label <text>] [--stroke <color>] [--stroke-width <n>] [--start-head none|arrow] [--end-head none|arrow] [--board <id>] [--json]',
+    allowedFlags: [
+      ...BOARD,
+      'from',
+      'to',
+      'label',
+      'stroke',
+      'stroke-width',
+      'start-head',
+      'end-head'
+    ],
     valueFlags: ['from', 'to']
   },
   {
@@ -98,7 +107,7 @@ export const CANVAS_COMMAND_SPECS: CommandSpec[] = [
     path: ['canvas', 'item', 'update'],
     summary: 'Change an item you authored, at the rev you last read',
     usage:
-      'orca canvas item update --id <ci_id> --rev <n> [--text <text>] [--label <text>] [--title <text>] [--color <color>] [--stroke <color>] [--stroke-width <n>] [--x <n> --y <n> --w <n> --h <n>] [--board <id>] [--json]',
+      'orca canvas item update --id <ci_id> --rev <n> [--text <text>] [--label <text>] [--title <text>] [--color <color>] [--stroke <color>] [--stroke-width <n>] [--from <ci_id|x,y>] [--to <ci_id|x,y>] [--start-head none|arrow] [--end-head none|arrow] [--x <n> --y <n> --w <n> --h <n>] [--board <id>] [--json]',
     allowedFlags: [
       ...BOARD,
       'id',
@@ -109,9 +118,14 @@ export const CANVAS_COMMAND_SPECS: CommandSpec[] = [
       'color',
       'stroke',
       'stroke-width',
+      'from',
+      'to',
+      'start-head',
+      'end-head',
       ...AT,
       ...SIZE
-    ]
+    ],
+    valueFlags: ['from', 'to']
   },
   {
     path: ['canvas', 'item', 'delete'],

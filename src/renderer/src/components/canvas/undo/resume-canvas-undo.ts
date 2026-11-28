@@ -1,0 +1,135 @@
+import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import type { CanvasApplyReceipt, CanvasOp } from '../../../../../shared/canvas/canvas-ops'
+import { errorCode } from '../state/canvas-failure'
+import { storeBoardSource } from './apply-user-ops'
+import {
+  BoardClosedError,
+  currentBoard,
+  sendBoardOps,
+  type ActionContext
+} from './board-write-queue'
+import { boardAliases, canvasUndoHistory, mergeBoardAliases } from './canvas-undo-history'
+import {
+  completeUndo,
+  remapRefs,
+  resolve,
+  type CanvasUndoStep,
+  type Pending
+} from './invert-canvas-ops'
+import { canvasReferenceRecovery } from './recover-canvas-references'
+
+export type UndoContinuation = {
+  ops: CanvasOp[]
+  pending: Pending
+  receipt: CanvasApplyReceipt
+  partial?: boolean
+}
+
+function permanentRefusal(error: unknown): boolean {
+  const code = errorCode(error)
+  return (
+    code !== null &&
+    [
+      'invalid_argument',
+      'not_permitted',
+      'item_not_found',
+      'board_not_found',
+      'stale_rev',
+      'limit_exceeded'
+    ].includes(code)
+  )
+}
+
+function combine(a: CanvasApplyReceipt, b: CanvasApplyReceipt): CanvasApplyReceipt {
+  return {
+    rev: b.rev,
+    upserted: [...a.upserted, ...b.upserted],
+    removed: [...a.removed, ...b.removed]
+  }
+}
+
+export async function resumeCanvasUndo(
+  boardId: string,
+  continuation: UndoContinuation,
+  context: ActionContext
+): Promise<CanvasUndoStep | 'partial'> {
+  let remaining = continuation.ops
+  let receipt = continuation.receipt
+  let partial = continuation.partial === true
+  const read = async (): Promise<CanvasBoard> => {
+    const board = await currentBoard(boardId, storeBoardSource(boardId), context)
+    if (!board) {
+      throw new BoardClosedError()
+    }
+    return board
+  }
+  const recover = (ops: CanvasOp[], board: CanvasBoard): CanvasOp[] => {
+    const aliases = boardAliases(boardId)
+    const recovery = canvasReferenceRecovery(board, new Map(), aliases, () => {
+      partial = true
+    })
+    return ops.flatMap((op): CanvasOp[] => {
+      if (op.op !== 'update') {
+        partial = true
+        return []
+      }
+      const target = resolve(op.id, op.expectedRev, aliases)
+      if (
+        target.rev === null ||
+        board.items.find((item) => item.id === target.id)?.rev !== target.rev
+      ) {
+        partial = true
+        return []
+      }
+      return [
+        recovery.recover(remapRefs({ ...op, id: target.id, expectedRev: target.rev }, aliases))
+      ]
+    })
+  }
+  try {
+    remaining = recover(remaining, await read())
+    if (remaining.length) {
+      try {
+        receipt = combine(receipt, await sendBoardOps(boardId, remaining, context))
+        remaining = []
+      } catch (error) {
+        if (!permanentRefusal(error)) {
+          throw error
+        }
+      }
+    }
+    // The rejected batch was atomic; isolate permanent refusals so other connections can finish.
+    while (remaining.length) {
+      const ops = recover([remaining[0]], await read())
+      if (ops.length) {
+        try {
+          receipt = combine(receipt, await sendBoardOps(boardId, ops, context))
+        } catch (error) {
+          if (!permanentRefusal(error)) {
+            throw error
+          }
+          partial = true
+        }
+      }
+      remaining = remaining.slice(1)
+    }
+  } catch (error) {
+    if (!(error instanceof BoardClosedError) && !permanentRefusal(error)) {
+      canvasUndoHistory.pushUndo(boardId, {
+        ...continuation.pending.step,
+        continuation: { ...continuation, ops: remaining, receipt, partial }
+      })
+    }
+    throw error
+  }
+  const completion = completeUndo(continuation.pending, receipt, {
+    rev: receipt.rev,
+    upserted: [],
+    removed: []
+  })
+  if (!completion) {
+    return 'partial'
+  }
+  mergeBoardAliases(boardId, completion.aliases)
+  return partial || completion.failed ? 'partial' : completion.step
+}

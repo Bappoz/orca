@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { CanvasBoard, CanvasItem } from '../../../../../shared/canvas/canvas-model'
-import { invertCanvasOps, materializeUndo, completeUndoPhaseOne } from './invert-canvas-ops'
+import { invertCanvasOps, materializeUndo } from './invert-canvas-ops'
 
 const note: CanvasItem = {
   kind: 'note',
@@ -99,56 +99,16 @@ it('remaps arrow anchor references in an undo update', () => {
     step &&
       materializeUndo(
         step,
-        { ...board, items: [{ ...arrow, rev: 2 }] },
+        {
+          ...board,
+          items: [
+            { ...arrow, rev: 2 },
+            { ...note, id: 'new' }
+          ]
+        },
         new Map([[JSON.stringify(['old', null]), { id: 'new', rev: 1 }]])
       )
   ).toMatchObject({
     ops: [{ op: 'update', id: 'n', expectedRev: 2, patch: { from: { itemId: 'new' } } }]
-  })
-})
-
-it('recreates an arrow with a temporary anchor before reconnecting it', () => {
-  const arrow: CanvasItem = {
-    ...note,
-    id: 'arrow',
-    kind: 'arrow',
-    from: { itemId: 'n' },
-    to: { x: 4, y: 5 },
-    label: ''
-  }
-  const step = invertCanvasOps(
-    [
-      { op: 'delete', id: 'arrow', expectedRev: 1 },
-      { op: 'delete', id: 'n', expectedRev: 1 }
-    ],
-    { ...board, items: [note, arrow] },
-    { rev: 2, upserted: [], removed: ['arrow', 'n'] }
-  )
-  if (!step) {
-    throw new Error('missing')
-  }
-  const undo = materializeUndo(step, { ...board, items: [] }, new Map())
-  if ('skipped' in undo || !undo.followup) {
-    throw new Error('missing followup')
-  }
-  expect(undo.ops).toMatchObject([
-    { op: 'create', item: { kind: 'note' } },
-    { op: 'create', item: { kind: 'arrow', from: { x: 0, y: 0 } } }
-  ])
-  const first = completeUndoPhaseOne(undo.pending, {
-    rev: 3,
-    upserted: [
-      { ...note, id: 'new-note' },
-      { ...arrow, id: 'new-arrow', from: { x: 0, y: 0 } }
-    ],
-    removed: []
-  })
-  if (!first || first.failed) {
-    throw new Error('failed')
-  }
-  expect(undo.followup(first.aliases)).toEqual({
-    ops: [
-      { op: 'update', id: 'new-arrow', expectedRev: 1, patch: { from: { itemId: 'new-note' } } }
-    ]
   })
 })

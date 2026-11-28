@@ -40,7 +40,7 @@ export function createItem(
             ...(placement ? nextPosition(items, placement.x, placement.y) : { x: 0, y: 0 })
           }),
       z: topZ(items),
-      frameId: placement?.frameId ?? null,
+      frameId: draft.frameId ?? null,
       author: actor,
       createdAt: deps.now,
       updatedAt: deps.now,
@@ -84,7 +84,18 @@ function ownFields(draft: CreateDraft, actor: CanvasActor, deps: Deps): Record<s
         ...definedFields({ color: draft.color, stroke: draft.stroke })
       }
     case 'arrow':
-      return { kind: draft.kind, from: draft.from, to: draft.to, label: draft.label }
+      return {
+        kind: draft.kind,
+        from: draft.from,
+        to: draft.to,
+        label: draft.label,
+        ...definedFields({
+          stroke: draft.stroke,
+          strokeWidth: draft.strokeWidth,
+          startHead: draft.startHead,
+          endHead: draft.endHead
+        })
+      }
     case 'comment':
       return {
         kind: draft.kind,

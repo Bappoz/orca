@@ -32053,7 +32053,8 @@
       "undoFailed": "Could not undo that change.",
       "redoSkipped": "Not redone: those items changed since. Nothing was changed.",
       "redoFailed": "Could not redo that change.",
-      "requestLimit": "This selection is too large to undo in one step. Select fewer items and try again."
+      "requestLimit": "This selection is too large to undo in one step. Select fewer items and try again.",
+      "partial": "Items were restored, but some connections could not be restored."
     },
     "properties": {
       "label": "Item properties",
@@ -32077,7 +32078,9 @@
         "red": "Red",
         "gray": "Gray"
       },
-      "strokeWidth": "{{width}} stroke width"
+      "strokeWidth": "{{width}} stroke width",
+      "startHead": "Start arrowhead",
+      "endHead": "End arrowhead"
     },
     "live": {
       "pulse": {
@@ -32152,6 +32155,11 @@
     "eraser": {
       "limit": "One drag erases at most {{count}} strokes. Drag again to erase more.",
       "undoLimit": "This drag reached the undo size limit. Release and drag again."
+    },
+    "arrow": {
+      "start": "Arrow start",
+      "end": "Arrow end",
+      "labelEditor": "Edit arrow label"
     }
   }
 }

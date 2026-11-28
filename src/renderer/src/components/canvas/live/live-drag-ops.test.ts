@@ -4,6 +4,7 @@ import { dragStopOps, relayoutRunOps } from './live-drag-ops'
 import type { LiveNodeData } from './live-node-types'
 import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
 import { makeNote } from '../state/canvas-board.test-fixture'
+import { buildWhiteboardNodes } from '../whiteboard/whiteboard-nodes'
 
 function node(id: string, position: { x: number; y: number }, data: LiveNodeData): Node {
   return { id, position, data }
@@ -109,6 +110,36 @@ describe('dragStopOps ink nodes', () => {
     expect(dragStopOps([stroke], () => ({ x: 200, y: 210 }), items)).toEqual([
       { op: 'update', id: 'i', expectedRev: 2, patch: { x: 200, y: 210, frameId: 'f' } }
     ])
+  })
+})
+
+describe('dragStopOps arrow nodes', () => {
+  it('translates free endpoints without geometry or pins, refusing bound and locked arrows', () => {
+    const arrow: CanvasItem = {
+      ...makeNote('a', 3),
+      kind: 'arrow',
+      label: '',
+      from: { x: 100, y: 100 },
+      to: { x: 0, y: 0 }
+    }
+    const nodes = buildWhiteboardNodes([arrow])
+    expect(dragStopOps(nodes, () => ({ x: 20, y: 30 }), [{ ...arrow, rev: 9 }])).toEqual([
+      {
+        op: 'update',
+        id: 'a',
+        expectedRev: 3,
+        patch: { from: { x: 120, y: 130 }, to: { x: 20, y: 30 } }
+      }
+    ])
+    const bound: CanvasItem = { ...arrow, from: { itemId: 'n' } }
+    expect(
+      dragStopOps(
+        buildWhiteboardNodes([bound, makeNote('n')]).filter((n) => n.id === 'a'),
+        relative,
+        [bound]
+      )
+    ).toEqual([])
+    expect(dragStopOps(nodes, relative, [{ ...arrow, locked: true }])).toEqual([])
   })
 })
 

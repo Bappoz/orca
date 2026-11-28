@@ -1,4 +1,5 @@
 import type React from 'react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -8,7 +9,7 @@ import {
 } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import { INK_DEFAULT_STROKE_WIDTH } from '../ink/ink-stroke-path'
-import { hasStroke, strokeOps, strokeWidthOps } from './properties-bar-actions'
+import { hasStroke, headOps, strokeOps, strokeWidthOps } from './properties-bar-actions'
 import { PropertyButton } from './PropertyButton'
 
 const STROKE_SWATCH: Record<CanvasColor, string> = {
@@ -41,11 +42,14 @@ export function StrokeControls({
   const stroke = stroked.every((item) => (item.stroke ?? 'default') === firstStroke)
     ? firstStroke
     : null
-  const ink = items.filter((item) => item.kind === 'ink')
-  const firstWidth = ink[0]?.strokeWidth ?? INK_DEFAULT_STROKE_WIDTH
-  const width = ink.every((item) => (item.strokeWidth ?? INK_DEFAULT_STROKE_WIDTH) === firstWidth)
-    ? firstWidth
-    : null
+  const lines = items.filter((item) => item.kind === 'ink' || item.kind === 'arrow')
+  const widthOf = (item: (typeof lines)[number]): number =>
+    item.strokeWidth ?? (item.kind === 'ink' ? INK_DEFAULT_STROKE_WIDTH : 2)
+  const firstWidth = lines[0] ? widthOf(lines[0]) : null
+  const width = lines.every((item) => widthOf(item) === firstWidth) ? firstWidth : null
+  const arrows = items.filter((item) => item.kind === 'arrow')
+  const startHead = arrows.every((item) => (item.startHead ?? 'none') === 'arrow')
+  const endHead = arrows.every((item) => (item.endHead ?? 'arrow') === 'arrow')
   return (
     <>
       {leadingSeparator ? <Separator orientation="vertical" className="mx-0.5 h-5" /> : null}
@@ -60,7 +64,7 @@ export function StrokeControls({
           <span className={`size-4 rounded-full border-2 ${STROKE_SWATCH[color]}`} />
         </PropertyButton>
       ))}
-      {ink.length ? (
+      {lines.length ? (
         <>
           <Separator orientation="vertical" className="mx-0.5 h-5" />
           {[2, 4, 8].map((value) => (
@@ -76,6 +80,25 @@ export function StrokeControls({
               {value}
             </PropertyButton>
           ))}
+        </>
+      ) : null}
+      {arrows.length ? (
+        <>
+          <Separator orientation="vertical" className="mx-0.5 h-5" />
+          <PropertyButton
+            icon={ArrowLeft}
+            label={t('canvas.properties.startHead', 'Start arrowhead')}
+            pressed={startHead}
+            disabled={headOps(items, 'startHead', 'arrow').length === 0}
+            onClick={() => run(headOps(items, 'startHead', startHead ? 'none' : 'arrow'))}
+          />
+          <PropertyButton
+            icon={ArrowRight}
+            label={t('canvas.properties.endHead', 'End arrowhead')}
+            pressed={endHead}
+            disabled={headOps(items, 'endHead', 'arrow').length === 0}
+            onClick={() => run(headOps(items, 'endHead', endHead ? 'none' : 'arrow'))}
+          />
         </>
       ) : null}
     </>

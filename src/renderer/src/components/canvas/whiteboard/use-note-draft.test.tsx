@@ -13,7 +13,7 @@ vi.mock('../undo/apply-user-ops', () => ({ applyUserOps: client.applyOps }))
 vi.mock('../state/canvas-store', () => store)
 
 import { useNoteDraft } from './use-note-draft'
-import { useNoteDraftStore } from './note-draft-store'
+import { openNodeDraft, useNoteDraftStore } from './note-draft-store'
 
 type Props = { rev: number; value: string; locked?: boolean }
 
@@ -42,6 +42,23 @@ beforeEach(() => {
 })
 
 describe('useNoteDraft', () => {
+  it('keeps an arrow label draft when its save revision is stale', async () => {
+    client.applyOps.mockRejectedValueOnce(staleError())
+    const { result } = renderHook(() =>
+      useNoteDraft({ boardId: 'b1', itemId: 'a', field: 'label', rev: 3, value: 'Old' })
+    )
+    act(() => openNodeDraft('b1', { id: 'a', data: { kind: 'arrow', rev: 3, label: 'Old' } }))
+    act(() => result.current.setDraft('New label'))
+    await act(async () => {
+      await result.current.onBlur()
+    })
+    expect(client.applyOps).toHaveBeenCalledWith('b1', [
+      { op: 'update', id: 'a', expectedRev: 3, patch: { label: 'New label' } }
+    ])
+    expect(result.current.editing).toBe(true)
+    expect(result.current.draft).toBe('New label')
+    expect(result.current.conflict).toBe(true)
+  })
   it('does not auto-open a locked empty item', () => {
     const { result } = renderHook(() =>
       useNoteDraft({

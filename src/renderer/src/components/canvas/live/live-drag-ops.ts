@@ -3,6 +3,7 @@ import type { CanvasBoard, CanvasItem } from '../../../../../shared/canvas/canva
 import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import type { LiveNodeData } from './live-node-types'
 import { whiteboardDragOps } from '../whiteboard/frame-membership'
+import { arrowBodyDragOp } from '../arrows/arrow-gesture-ops'
 
 type Point = { x: number; y: number }
 
@@ -45,7 +46,7 @@ export function dragStopOps(
       : []
   )
   const pins = nodes
-    .filter((node) => !isWhiteboardData(node.data))
+    .filter((node) => !isWhiteboardData(node.data) && node.data.kind !== 'arrow')
     .map((node): CanvasOp => {
       const data = liveData(node)
       const round = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) })
@@ -70,7 +71,18 @@ export function dragStopOps(
       return { op: 'pin', nodeId: node.id, position: round(node.position) }
     })
   const livePathItems = new Set(pins.flatMap((op) => (op.op === 'update' ? [op.id] : [])))
-  return [...pins, ...whiteboardDragOps(whiteboard, items, livePathItems)]
+  const arrows = nodes.flatMap((node) => {
+    if (node.data.kind !== 'arrow') {
+      return []
+    }
+    const item = items.find((entry) => entry.id === node.data.itemId)
+    const op =
+      item?.kind === 'arrow' && typeof node.data.rev === 'number'
+        ? arrowBodyDragOp({ ...item, rev: node.data.rev }, absolute(node))
+        : null
+    return op ? [op] : []
+  })
+  return [...pins, ...arrows, ...whiteboardDragOps(whiteboard, items, livePathItems)]
 }
 
 /** "Re-layout Run": drop the pins of the Run's frame and children so the layout places them again. */

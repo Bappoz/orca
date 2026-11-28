@@ -19,8 +19,8 @@ export function isWhiteboardItem(item: CanvasItem): boolean {
     case 'shape':
     case 'frame':
     case 'ink':
-      return true
     case 'arrow':
+      return true
     case 'comment':
     case 'pane':
       return false
@@ -28,13 +28,15 @@ export function isWhiteboardItem(item: CanvasItem): boolean {
 }
 
 export function hasColor(item: CanvasItem): boolean {
-  return item.kind !== 'ink' && isWhiteboardItem(item)
+  return item.kind !== 'ink' && item.kind !== 'arrow' && isWhiteboardItem(item)
 }
 
 export function hasStroke(
   item: CanvasItem
-): item is Extract<CanvasItem, { kind: 'shape' | 'frame' | 'ink' }> {
-  return item.kind === 'shape' || item.kind === 'frame' || item.kind === 'ink'
+): item is Extract<CanvasItem, { kind: 'shape' | 'frame' | 'ink' | 'arrow' }> {
+  return (
+    item.kind === 'shape' || item.kind === 'frame' || item.kind === 'ink' || item.kind === 'arrow'
+  )
 }
 
 const editable = (items: readonly CanvasItem[], applies: (item: CanvasItem) => boolean) =>
@@ -49,7 +51,19 @@ export function strokeOps(items: readonly CanvasItem[], stroke: CanvasColor): Ca
 }
 
 export function strokeWidthOps(items: readonly CanvasItem[], strokeWidth: number): CanvasOp[] {
-  return editable(items, (item) => item.kind === 'ink').map((item) => update(item, { strokeWidth }))
+  return editable(items, (item) => item.kind === 'ink' || item.kind === 'arrow').map((item) =>
+    update(item, { strokeWidth })
+  )
+}
+
+export function headOps(
+  items: readonly CanvasItem[],
+  key: 'startHead' | 'endHead',
+  head: 'none' | 'arrow'
+): CanvasOp[] {
+  return editable(items, (item) => item.kind === 'arrow').map((item) =>
+    update(item, { [key]: head })
+  )
 }
 
 const FONT_SIZE_MIN = 8

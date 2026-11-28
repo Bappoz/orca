@@ -15,7 +15,7 @@ function isAgentData(data: unknown): boolean {
 
 function isEditableItemData(data: unknown): boolean {
   const kind = dataKind(data)
-  return kind === 'note' || kind === 'text'
+  return kind === 'note' || kind === 'text' || kind === 'arrow'
 }
 
 /** Enter opens the one selected agent card, or edits the focused selected note/text (or the only

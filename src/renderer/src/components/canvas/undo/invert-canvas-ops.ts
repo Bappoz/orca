@@ -1,5 +1,6 @@
 import { prepareMaterialization } from './complete-canvas-undo'
 import { absentFieldDefault } from './absent-field-defaults'
+import type { UndoContinuation } from './resume-canvas-undo'
 import type {
   CanvasAnchor,
   CanvasBoard,
@@ -20,6 +21,7 @@ export type CanvasUndoStep = {
   rev: number
   undoGuards?: Guard[]
   redoGuards?: Guard[]
+  continuation?: UndoContinuation
 }
 export type CanvasAliases = ReadonlyMap<string, { id: string; rev: number }>
 export type Pending = {
@@ -244,6 +246,7 @@ export function remapRefs(op: CanvasOp, aliases: CanvasAliases): CanvasOp {
           ...op,
           item: {
             ...op.item,
+            ...(op.item.frameId ? { frameId: resolve(op.item.frameId, null, aliases).id } : {}),
             from: remapAnchor(op.item.from, aliases),
             to: remapAnchor(op.item.to, aliases)
           }

@@ -9,7 +9,11 @@ export function absentFieldDefault(item: CanvasItem, key: string): unknown {
     case 'stroke':
       return 'default'
     case 'strokeWidth':
-      return item.kind === 'ink' ? INK_DEFAULT_STROKE_WIDTH : undefined
+      return item.kind === 'ink' ? INK_DEFAULT_STROKE_WIDTH : item.kind === 'arrow' ? 2 : undefined
+    case 'startHead':
+      return item.kind === 'arrow' ? 'none' : undefined
+    case 'endHead':
+      return item.kind === 'arrow' ? 'arrow' : undefined
   }
   return undefined
 }
