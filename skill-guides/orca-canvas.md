@@ -45,7 +45,8 @@ stamped `cli`: it can only create, and never change or delete, even what it made
 ## Commands
 
 Use `--json` for agent-driven calls. Positions and sizes are board units; leave them out and
-Orca places a new item to the right of the others, except ink, whose origin defaults to `0,0`.
+Orca places a new item to the right of the others, except ink, whose origin defaults to `0,0`,
+and attached comments, which default to the target's top-right corner.
 
 | Goal                   | Command                                                                                                                                                                     |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -57,7 +58,7 @@ Orca places a new item to the right of the others, except ink, whose origin defa
 | Ink stroke             | `ORCA canvas ink add --points "-10,0 0,20,0.5 30,0,1" [--stroke blue] [--stroke-width 4] [--x 0 --y 0] --json`                                                              |
 | Arrow                  | `ORCA canvas arrow add --from <ci_id\|x,y> --to <ci_id\|x,y> [--label "..."] [--stroke blue] [--stroke-width 4] [--start-head none\|arrow] [--end-head none\|arrow] --json` |
 | Frame (group)          | `ORCA canvas frame add --title "..." [--x --y --w --h] --json`                                                                                                              |
-| Comment                | `ORCA canvas comment add --text "..." [--x --y] --json`                                                                                                                     |
+| Comment                | `ORCA canvas comment add --text "..." [--on <ci_id>] [--x --y] --json`                                                                                                      |
 | Reply                  | `ORCA canvas comment reply --id <ci_id> --text "..." --json`                                                                                                                |
 | Resolve / reopen       | `ORCA canvas comment resolve --id <ci_id> [--reopen] --json`                                                                                                                |
 | Change an item         | `ORCA canvas item update --id <ci_id> --rev <n> [--text --label --title --color --stroke --stroke-width --from --to --start-head --end-head --x --y --w --h] --json`        |
@@ -81,7 +82,7 @@ under 6000 characters. Split long strokes across commands; 2000 points is the ho
 data limit, not a portable command-line size. The host rounds normalized geometry and pressure
 to two decimals.
 
-An arrow end is either a fixed `x,y` point or a non-arrow item id (`ci_…`). Derived Run/task cards
+An arrow end is either a fixed `x,y` point or an item id (`ci_…`) other than an arrow or comment. Derived Run/task cards
 are not items and cannot be endpoints. An item-bound end follows that item's outline with a
 4-unit gap; a free point stays fixed, including when a frame moves. Binding to an item changes
 nothing on that item. Use `item update --from "-5,3" --to ci_x --rev <n> --id <ci_arrow>` to move
@@ -90,6 +91,16 @@ default to color `default`, width 2, start head `none` and end head `arrow`; wid
 and heads are `none` or `arrow`. `--start-head` and `--end-head` work on add and update.
 Deleting an endpoint through the CLI or an agent leaves other arrows' references dangling; delete your dangling arrows
 when they are no longer useful.
+
+Comments can be free pins or attached with `comment add --on <ci_id>` to an existing item other
+than an arrow or comment. Run/task cards are not targets. Attached pins follow the target;
+the host stores absolute `x,y` as a fallback and clears frame membership. Explicit coordinates
+override the fallback position. On an older host, attachment may be dropped; send `--x/--y`
+at the target's corner when that fallback matters. Deleting a target through the CLI leaves
+its comments dangling at their stored position; it does not patch anyone else's comments.
+`canvas show` text includes each thread's state, attachment and all entries with their authors.
+A thread holds at most 200 entries, including the opening message; another reply fails with
+`limit_exceeded`. Replies do not notify or wake agents; read the board to see them.
 
 `canvas focus` opens the board in the Orca windows that show Canvas and zooms to `--node` (an
 agent's pane key or its terminal item `ci_…`, a Run frame `run:local:<runId>`, or a Run task

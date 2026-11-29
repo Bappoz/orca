@@ -22,17 +22,15 @@ export function prepareMaterialization(
   direction: 'undo' | 'redo'
 ): Materialized {
   const pending: Pending = { step, ops, board, aliases, direction }
-  const deletes = step.redo.toReversed().filter((op) => op.op === 'delete')
-  const ids = new Set(direction === 'undo' ? deletes.map((op) => op.id) : [])
+  const deletes = step[direction === 'undo' ? 'redo' : 'undo']
+    .toReversed()
+    .filter((op) => op.op === 'delete')
+  const ids = new Set(deletes.map((op) => op.id))
   const drafts = ops.filter((op) => op.op === 'create')
   const restored = new Map(
     deletes.flatMap((op, index) => (drafts[index] ? [[op.id, drafts[index].item] as const] : []))
   )
-  const recovery = canvasReferenceRecovery(
-    board,
-    direction === 'undo' ? restored : new Map(),
-    aliases
-  )
+  const recovery = canvasReferenceRecovery(board, restored, aliases)
   const deferred: CanvasOp[] = []
   const createdFollowups: { id: string; patch: CanvasItemPatch }[] = []
   const phase: CanvasOp[] = []
@@ -47,7 +45,7 @@ export function prepareMaterialization(
     phaseIndices.push(index)
     if (op.op === 'create') {
       const target = deletes[createIndex++]
-      if (target && direction === 'undo') {
+      if (target) {
         if (op.item.kind === 'arrow') {
           const from = dependentAnchor(op.item.from, ids)
           const to = dependentAnchor(op.item.to, ids)

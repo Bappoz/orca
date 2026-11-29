@@ -4,6 +4,7 @@ import type {
   CanvasColor,
   CanvasInkPoint
 } from '../../../../../shared/canvas/canvas-model'
+import { CommentPinNode } from '../comments/CommentPinNode'
 import { InkNode as InkNodeView } from '../ink/InkNode'
 import { ArrowNode as ArrowNodeView } from '../arrows/ArrowNode'
 import { FrameNode as FrameNodeView } from './FrameNode'
@@ -80,6 +81,7 @@ export type WhiteboardNode = NoteNode | TextNode | ShapeNode | FrameNode | InkNo
 
 // Module constant: React Flow re-creates every node when this object changes identity.
 export const WHITEBOARD_NODE_TYPES = {
+  canvasComment: CommentPinNode,
   canvasNote: NoteNodeView,
   canvasText: TextNodeView,
   canvasShape: ShapeNodeView,

@@ -1,16 +1,23 @@
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { CANVAS_COMMENT_HANDLERS } from './canvas-comment-handlers'
+import {
+  apply,
+  localBoard,
+  placement,
+  requireStringFlag,
+  requireTextFlag
+} from './canvas-write-command'
 import {
   CANVAS_COLORS,
   CANVAS_SHAPES,
   type CanvasBoard,
   type CanvasItem
 } from '../../shared/canvas/canvas-model'
-import type { CanvasBoardSummary, CanvasItemPatch, CanvasOp } from '../../shared/canvas/canvas-ops'
+import type { CanvasBoardSummary, CanvasItemPatch } from '../../shared/canvas/canvas-ops'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { parseCanvasAnchor, resolveCanvasBoardId } from './canvas-board-resolution'
+import { parseCanvasAnchor } from './canvas-board-resolution'
 import {
   arrowHeadFlags,
   arrowPatchFlags,
@@ -24,28 +31,8 @@ import {
   summarizeCanvasBoard,
   formatCanvasBoard,
   formatCanvasBoards,
-  formatCanvasFocus,
-  formatCanvasWrite
+  formatCanvasFocus
 } from './canvas-format'
-
-type WriteResult = { rev: number; upserted: CanvasItem[]; removed: string[] }
-
-function requireStringFlag(ctx: HandlerContext, name: string): string {
-  const value = stringFlag(ctx, name)
-  if (!value) {
-    throw new RuntimeClientError('invalid_argument', `Missing required --${name}.`)
-  }
-  return value
-}
-
-/** Text keeps its own spacing; only an absent or empty flag counts as missing. */
-function requireTextFlag(ctx: HandlerContext, name: string): string {
-  const value = ctx.flags.get(name)
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new RuntimeClientError('invalid_argument', `Missing required --${name}.`)
-  }
-  return value
-}
 
 function textFlag(ctx: HandlerContext, name: string): string | undefined {
   const value = ctx.flags.get(name)
@@ -72,35 +59,6 @@ function revFlag(ctx: HandlerContext): number {
     )
   }
   return rev
-}
-
-/** The caller's terminal, which the host trusts only with its terminal proof; a session caller
- *  is already known to the host from its session id. */
-function writerTerminal(): string | undefined {
-  return readInjectedAgentSessionId()
-    ? undefined
-    : process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
-}
-
-function localBoard(ctx: HandlerContext): string {
-  // A board lives on the runtime serving the window that made it (D1).
-  rejectRemoteSelectionFlags(ctx.flags, 'canvas commands; boards live on this runtime.')
-  return resolveCanvasBoardId(ctx.flags, process.env)
-}
-
-async function apply(ctx: HandlerContext, ops: CanvasOp[]): Promise<void> {
-  const boardId = localBoard(ctx)
-  const response = await ctx.client.call<WriteResult>('canvas.apply', {
-    boardId,
-    ops,
-    from: writerTerminal()
-  })
-  printResult(response, ctx.json, formatCanvasWrite)
-}
-
-// Unset flags stay undefined, which the request drops; the host places and sizes the item then.
-function placement(ctx: HandlerContext) {
-  return { x: numberFlag(ctx, 'x'), y: numberFlag(ctx, 'y') }
 }
 
 function size(ctx: HandlerContext) {
@@ -232,25 +190,7 @@ export const CANVAS_HANDLERS: Record<string, CommandHandler> = {
         }
       }
     ]),
-  'canvas comment add': (ctx) =>
-    apply(ctx, [
-      {
-        op: 'create',
-        item: { kind: 'comment', body: requireTextFlag(ctx, 'text'), ...placement(ctx) }
-      }
-    ]),
-  'canvas comment reply': (ctx) =>
-    apply(ctx, [
-      { op: 'comment-reply', id: requireStringFlag(ctx, 'id'), body: requireTextFlag(ctx, 'text') }
-    ]),
-  'canvas comment resolve': (ctx) =>
-    apply(ctx, [
-      {
-        op: 'comment-resolve',
-        id: requireStringFlag(ctx, 'id'),
-        resolved: ctx.flags.get('reopen') !== true
-      }
-    ]),
+  ...CANVAS_COMMENT_HANDLERS,
   'canvas item update': async (ctx) => {
     const id = requireStringFlag(ctx, 'id')
     const expectedRev = revFlag(ctx)

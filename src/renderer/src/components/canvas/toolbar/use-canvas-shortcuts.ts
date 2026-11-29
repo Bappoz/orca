@@ -19,6 +19,7 @@ import { redoBoard, undoBoard } from '../undo/canvas-undo-actions'
 import { useCanvasLivePane } from '../focus/canvas-live-pane'
 import { canvasLiveKeyAction } from '../focus/canvas-live-keys'
 import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
+import { useCommentViewStore } from '../comments/comment-view-store'
 
 const TOOL_ACTIONS: readonly (readonly [KeybindingActionId, CanvasTool])[] = [
   ['canvas.tool.select', 'select'],
@@ -123,8 +124,8 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
         void store.createBoard(t('canvas.board.untitled', 'Untitled board')),
       'canvas.board.next': () => stepBoard(1),
       'canvas.board.previous': () => stepBoard(-1),
-      'canvas.undo': () => void undoBoard(boardId),
-      'canvas.redo': () => void redoBoard(boardId),
+      'canvas.undo': () => void undoBoard(boardId, flow.getNodes()),
+      'canvas.redo': () => void redoBoard(boardId, flow.getNodes()),
       'canvas.delete': () => {
         // The deleted node held focus; keep the surface focused so Mod+Z needs no click.
         root.current?.focus()
@@ -155,6 +156,34 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
     const onKeyDown = (event: KeyboardEvent): void => {
       const node = root.current
       if (!node || !canvasShortcutAllowed(event, node)) {
+        return
+      }
+      if (
+        event.key === 'Escape' &&
+        !event.repeat &&
+        useCanvasStore.getState().activeTool === 'comment'
+      ) {
+        event.preventDefault()
+        useCommentViewStore.getState().setComposer(boardId, null)
+        useCanvasStore.getState().setActiveTool('select')
+        return
+      }
+      const selected = flow.getNodes().filter((entry) => entry.selected)
+      const control =
+        event.target instanceof Element && event.target.closest('button, a, [role="button"]')
+      if (
+        event.key === 'Enter' &&
+        !control &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        selected.length === 1 &&
+        selected[0].data?.kind === 'comment'
+      ) {
+        event.preventDefault()
+        useCommentViewStore.getState().openThread(boardId, selected[0].id)
         return
       }
       // Enter and Esc are fixed Focus keys, not catalog actions: the canvas scope has no

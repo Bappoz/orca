@@ -9,7 +9,77 @@ import type {
   CanvasOp
 } from '../../../../../shared/canvas/canvas-ops'
 import { resolveArrow, type ArrowBox } from '../arrows/arrow-geometry'
-import { resolve, type CanvasAliases } from './invert-canvas-ops'
+import { resolve, remapPatch, type CanvasAliases, type CanvasUndoStep } from './invert-canvas-ops'
+
+/** Thread-only writes must not invalidate restoring a deleted target. */
+export function rebaseCommentDetachGuards(
+  original: CanvasUndoStep,
+  direction: 'undo' | 'redo',
+  board: CanvasBoard,
+  aliases: CanvasAliases
+): CanvasUndoStep {
+  let step = original
+  const allOps = [...original.undo, ...original.redo]
+  const deleted = new Set(allOps.flatMap((op) => (op.op === 'delete' ? [op.id] : [])))
+  for (const restore of allOps) {
+    if (
+      restore.op !== 'update' ||
+      !restore.patch.attachedTo ||
+      !deleted.has(restore.patch.attachedTo)
+    ) {
+      continue
+    }
+    const detach = allOps.find(
+      (op) => op.op === 'update' && op.id === restore.id && op.patch.attachedTo === null
+    )
+    if (!detach || detach.op !== 'update') {
+      continue
+    }
+    const guards = direction === 'undo' ? step.undoGuards : step.redoGuards
+    const guard = guards?.find((entry) => entry.id === restore.id)
+    if (!guard || guard.rev === null) {
+      continue
+    }
+    const target = resolve(guard.id, guard.rev, aliases)
+    const item = board.items.find((entry) => entry.id === target.id)
+    if (item?.rev === target.rev) {
+      continue
+    }
+    const expected = remapPatch(
+      original[direction].includes(restore) ? detach.patch : restore.patch,
+      aliases
+    )
+    const unchanged =
+      item?.kind === 'comment' &&
+      Object.keys(expected).every((key) => ['attachedTo', 'x', 'y', 'frameId'].includes(key)) &&
+      item.attachedTo === expected.attachedTo &&
+      (expected.x === undefined || item.x === expected.x) &&
+      (expected.y === undefined || item.y === expected.y) &&
+      (expected.frameId === undefined || item.frameId === expected.frameId)
+    const ops = (entries: CanvasOp[]): CanvasOp[] =>
+      entries.flatMap((op) => {
+        if (op.op !== 'update' || op.id !== restore.id) {
+          return [op]
+        }
+        return unchanged ? [{ ...op, id: item.id, expectedRev: item.rev }] : []
+      })
+    const repairGuards = (entries: CanvasUndoStep['undoGuards']) =>
+      entries?.flatMap((entry) => {
+        if (entry.id !== restore.id) {
+          return [entry]
+        }
+        return unchanged ? [{ id: item.id, rev: item.rev }] : []
+      })
+    step = {
+      ...step,
+      undo: ops(step.undo),
+      redo: ops(step.redo),
+      undoGuards: repairGuards(step.undoGuards),
+      redoGuards: repairGuards(step.redoGuards)
+    }
+  }
+  return step
+}
 
 export function canvasReferenceRecovery(
   board: CanvasBoard,
@@ -39,13 +109,22 @@ export function canvasReferenceRecovery(
     'itemId' in anchor && !restored.has(anchor.itemId)
       ? { itemId: resolve(anchor.itemId, null, aliases).id }
       : anchor
-  const valid = (id: string, key: 'frameId' | 'from' | 'to', selfId?: string): boolean => {
+  const valid = (
+    id: string,
+    key: 'frameId' | 'from' | 'to' | 'attachedTo',
+    selfId?: string
+  ): boolean => {
     const mapped = remap({ itemId: id })
     if (!('itemId' in mapped) || mapped.itemId === selfId) {
       return false
     }
     const target = targets.get(mapped.itemId)
-    return !!target && (key === 'frameId' ? target.kind === 'frame' : target.kind !== 'arrow')
+    return (
+      !!target &&
+      (key === 'frameId'
+        ? target.kind === 'frame'
+        : target.kind !== 'arrow' && target.kind !== 'comment')
+    )
   }
   const points = (from: CanvasAnchor, to: CanvasAnchor) =>
     resolveArrow(remap(from), remap(to), boxes) ?? { from: { x: 0, y: 0 }, to: { x: 32, y: 0 } }
@@ -56,16 +135,24 @@ export function canvasReferenceRecovery(
         return op
       }
       const item = op.op === 'create' ? op.item : items.get(op.id)
-      const fields: { frameId?: string | null; from?: CanvasAnchor; to?: CanvasAnchor } =
+      const fields: {
+        frameId?: string | null
+        attachedTo?: string | null
+        from?: CanvasAnchor
+        to?: CanvasAnchor
+      } =
         op.op === 'create'
           ? op.item.kind === 'arrow'
             ? op.item
             : { frameId: op.item.frameId }
           : op.patch
       const selfId = op.op === 'create' ? draftIds.get(op.item) : op.id
-      const repaired: Pick<CanvasItemPatch, 'frameId' | 'from' | 'to'> = {}
+      const repaired: Pick<CanvasItemPatch, 'frameId' | 'from' | 'to' | 'attachedTo'> = {}
       if (fields.frameId && !valid(fields.frameId, 'frameId', selfId)) {
         repaired.frameId = null
+      }
+      if (fields.attachedTo && !valid(fields.attachedTo, 'attachedTo', selfId)) {
+        repaired.attachedTo = null
       }
       if (item?.kind === 'arrow') {
         const frozen = points(fields.from ?? item.from, fields.to ?? item.to)

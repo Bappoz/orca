@@ -1219,7 +1219,6 @@
     "canvas.live.question",
     "canvas.live.releaseWorker",
     "canvas.live.remove",
-    "canvas.live.removeFailed",
     "canvas.live.reply",
     "canvas.live.sendMessage",
     "canvas.live.sendPlaceholder",

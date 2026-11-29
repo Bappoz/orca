@@ -1,4 +1,5 @@
-import { prepareMaterialization } from './complete-canvas-undo'
+import { materializeCanvasUndo } from './materialize-canvas-undo'
+import type { Node } from '@xyflow/react'
 import { absentFieldDefault } from './absent-field-defaults'
 import type { UndoContinuation } from './resume-canvas-undo'
 import type {
@@ -165,61 +166,21 @@ export function resolve(
   }
 }
 
-function materialize(
-  step: CanvasUndoStep,
-  direction: 'undo' | 'redo',
-  board: CanvasBoard,
-  aliases: CanvasAliases
-): Materialized {
-  const ops = step[direction]
-  const guards = (direction === 'undo' ? step.undoGuards : step.redoGuards) ?? []
-  for (const guard of guards) {
-    const target = resolve(guard.id, guard.rev, aliases)
-    const item = board.items.find((entry) => entry.id === target.id)
-    if (target.rev === null ? item !== undefined : item?.rev !== target.rev) {
-      return { skipped: true }
-    }
-  }
-  const result: CanvasOp[] = []
-  for (const op of ops) {
-    switch (op.op) {
-      case 'update':
-      case 'delete': {
-        const guard = guards.find((entry) => entry.id === op.id && entry.rev !== null)
-        if (!guard) {
-          return { skipped: true }
-        }
-        const target = resolve(guard.id, guard.rev, aliases)
-        if (target.rev === null) {
-          return { skipped: true }
-        }
-        result.push({ ...op, id: target.id, expectedRev: target.rev })
-        break
-      }
-      case 'create':
-      case 'pin':
-        result.push(op)
-        break
-      case 'comment-reply':
-      case 'comment-resolve':
-        return { skipped: true }
-    }
-  }
-  return prepareMaterialization(step, result, board, aliases, direction)
-}
 export function materializeUndo(
   step: CanvasUndoStep,
   board: CanvasBoard,
-  aliases: CanvasAliases
+  aliases: CanvasAliases,
+  live: readonly Node[] = []
 ): Materialized {
-  return materialize(step, 'undo', board, aliases)
+  return materializeCanvasUndo(step, 'undo', board, aliases, live)
 }
 export function materializeRedo(
   step: CanvasUndoStep,
   board: CanvasBoard,
-  aliases: CanvasAliases
+  aliases: CanvasAliases,
+  live: readonly Node[] = []
 ): Materialized {
-  return materialize(step, 'redo', board, aliases)
+  return materializeCanvasUndo(step, 'redo', board, aliases, live)
 }
 
 export { prepareMaterialization } from './complete-canvas-undo'
@@ -231,6 +192,7 @@ function remapAnchor(anchor: CanvasAnchor, aliases: CanvasAliases): CanvasAnchor
 export function remapPatch(patch: CanvasItemPatch, aliases: CanvasAliases): CanvasItemPatch {
   return {
     ...patch,
+    ...(patch.attachedTo ? { attachedTo: resolve(patch.attachedTo, null, aliases).id } : {}),
     ...(patch.frameId ? { frameId: resolve(patch.frameId, null, aliases).id } : {}),
     ...(patch.from ? { from: remapAnchor(patch.from, aliases) } : {}),
     ...(patch.to ? { to: remapAnchor(patch.to, aliases) } : {})
@@ -281,6 +243,7 @@ export function unchangedDependencies(
 ): boolean {
   const refs = [
     patch.frameId,
+    patch.attachedTo,
     patch.from && 'itemId' in patch.from ? patch.from.itemId : null,
     patch.to && 'itemId' in patch.to ? patch.to.itemId : null
   ]
@@ -291,6 +254,7 @@ export function unchangedDependencies(
 export function dependentPatch(patch: CanvasItemPatch, ids: ReadonlySet<string>): boolean {
   return (
     (typeof patch.frameId === 'string' && ids.has(patch.frameId)) ||
+    (typeof patch.attachedTo === 'string' && ids.has(patch.attachedTo)) ||
     dependentAnchor(patch.from, ids) ||
     dependentAnchor(patch.to, ids)
   )

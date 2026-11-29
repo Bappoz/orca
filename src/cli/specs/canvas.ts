@@ -87,8 +87,9 @@ export const CANVAS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['canvas', 'comment', 'add'],
     summary: 'Pin a comment thread on the board',
-    usage: 'orca canvas comment add --text <text> [--x <n> --y <n>] [--board <id>] [--json]',
-    allowedFlags: [...BOARD, 'text', ...AT]
+    usage:
+      'orca canvas comment add --text <text> [--on <ci_id>] [--x <n> --y <n>] [--board <id>] [--json]',
+    allowedFlags: [...BOARD, 'text', 'on', ...AT]
   },
   {
     path: ['canvas', 'comment', 'reply'],

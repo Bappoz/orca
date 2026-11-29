@@ -5,6 +5,8 @@ import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import { CANVAS_MAX_OPS_PER_APPLY } from '../../../../../shared/canvas/canvas-model'
 import { applyUserOps } from '../undo/apply-user-ops'
 import { reportCanvasFailure } from '../state/canvas-store'
+import { buildCommentNodes, type CommentPin } from '../comments/comment-nodes'
+import { useCommentViewStore } from '../comments/comment-view-store'
 import { buildWhiteboardNodes } from '../whiteboard/whiteboard-nodes'
 import type { WhiteboardNode } from '../whiteboard/whiteboard-node-types'
 import { dragStopOps } from './live-drag-ops'
@@ -24,7 +26,7 @@ import { useMinuteClock } from './use-minute-clock'
 import './live-layer.css'
 
 /** Every node the surface draws: whiteboard items first, then the derived live layer. */
-export type CanvasNode = WhiteboardNode | LiveNode
+export type CanvasNode = WhiteboardNode | LiveNode | CommentPin
 
 const NO_ENDED: ReadonlySet<string> = new Set()
 
@@ -44,6 +46,7 @@ export function useLiveLayer(
 ): LiveLayer {
   const t = useTranslate()
   useRunGraphSubscriptions(board.runs)
+  const showResolved = useCommentViewStore((s) => s.showResolved)
   const runs = useLiveRunsStore((s) => s.runs)
   const collapsed = useLiveRunsStore((s) => s.collapsed)
   const now = useMinuteClock()
@@ -64,10 +67,10 @@ export function useLiveLayer(
     () => buildWhiteboardNodes(board.items, built.nodes),
     [board.items, built.nodes]
   )
-  const merged = React.useMemo<CanvasNode[]>(
-    () => [...whiteboard, ...built.nodes],
-    [whiteboard, built.nodes]
-  )
+  const merged = React.useMemo<CanvasNode[]>(() => {
+    const parents = [...whiteboard, ...built.nodes]
+    return [...parents, ...buildCommentNodes(board.items, parents, showResolved)]
+  }, [whiteboard, built.nodes, board.items, showResolved])
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(merged)
   React.useEffect(() => {
     setNodes((previous) => reuseStableNodes(previous, merged))

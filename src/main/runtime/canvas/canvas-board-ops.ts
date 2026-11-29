@@ -38,7 +38,7 @@ const PATCHABLE_FIELDS: Record<CanvasItemKind, ReadonlySet<string>> = {
     'startHead',
     'endHead'
   ]),
-  comment: new Set(GEOMETRY_FIELDS),
+  comment: new Set([...GEOMETRY_FIELDS, 'attachedTo']),
   pane: new Set([...GEOMETRY_FIELDS, 'pane', 'endedAt'])
 }
 
@@ -119,12 +119,11 @@ export function applyCanvasOps(
           )
         }
         checkReferences(op.patch, items, item.id)
-        put(
-          validItem(
-            { ...item, ...patch, updatedAt: deps.now, rev: item.rev + 1 },
-            `update ${item.id}`
-          )
-        )
+        const updated = { ...item, ...patch, updatedAt: deps.now, rev: item.rev + 1 }
+        if (updated.kind === 'comment' && updated.attachedTo) {
+          updated.frameId = null
+        }
+        put(validItem(updated, `update ${item.id}`))
         break
       }
       case 'delete': {
@@ -138,6 +137,9 @@ export function applyCanvasOps(
       case 'comment-reply': {
         const item = commentItem(items, op.id)
         refuseLockedComment(item, actor)
+        if (item.thread.length >= 200) {
+          throw new CanvasError('limit_exceeded', 'A comment thread holds at most 200 entries.')
+        }
         const entry = { id: deps.newItemId(), author: actor, body: op.body, createdAt: deps.now }
         put({ ...item, thread: [...item.thread, entry], updatedAt: deps.now, rev: item.rev + 1 })
         break

@@ -46,7 +46,10 @@ export function dragStopOps(
       : []
   )
   const pins = nodes
-    .filter((node) => !isWhiteboardData(node.data) && node.data.kind !== 'arrow')
+    .filter(
+      (node) =>
+        !isWhiteboardData(node.data) && node.data.kind !== 'arrow' && node.data.kind !== 'comment'
+    )
     .map((node): CanvasOp => {
       const data = liveData(node)
       const round = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) })
@@ -82,7 +85,23 @@ export function dragStopOps(
         : null
     return op ? [op] : []
   })
-  return [...pins, ...arrows, ...whiteboardDragOps(whiteboard, items, livePathItems)]
+  const comments: CanvasOp[] = nodes.flatMap((node): CanvasOp[] => {
+    if (node.data.kind !== 'comment') {
+      return []
+    }
+    const item = items.find((entry) => entry.id === node.data.itemId)
+    return !node.parentId && item?.kind === 'comment' && !item.locked
+      ? [
+          {
+            op: 'update',
+            id: item.id,
+            expectedRev: typeof node.data.rev === 'number' ? node.data.rev : item.rev,
+            patch: { x: Math.round(absolute(node).x), y: Math.round(absolute(node).y) }
+          }
+        ]
+      : []
+  })
+  return [...pins, ...arrows, ...comments, ...whiteboardDragOps(whiteboard, items, livePathItems)]
 }
 
 /** "Re-layout Run": drop the pins of the Run's frame and children so the layout places them again. */

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { useCanvasStore } from '../state/canvas-store'
 
-export type NoteDraftField = 'markdown' | 'text' | 'label'
+export type NoteDraftField = 'markdown' | 'text' | 'label' | 'reply'
 
 /** An open edit. Its presence means the item is being edited; it outlives the node component, so
  *  panning an editing node out of the rendered set never loses the text. */

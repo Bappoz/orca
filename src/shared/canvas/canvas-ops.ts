@@ -65,7 +65,12 @@ export const CanvasItemDraftSchema = lazyZodSchema(() =>
       endHead: CANVAS_ITEM_KIND_FIELDS.arrow.endHead,
       locked: z.boolean().optional()
     }),
-    z.object({ kind: z.literal('comment'), ...placement(), body: commentBody }),
+    z.object({
+      kind: z.literal('comment'),
+      ...placement(),
+      body: commentBody,
+      attachedTo: CANVAS_ITEM_KIND_FIELDS.comment.attachedTo
+    }),
     z.object({
       kind: z.literal('pane'),
       ...placement(),
@@ -80,6 +85,7 @@ export type CanvasItemDraft = z.input<typeof CanvasItemDraftSchema>
  *  thread and resolved state change only through comment-reply and comment-resolve. */
 export const CanvasItemPatchSchema = lazyZodSchema(() =>
   z.object({
+    attachedTo: CANVAS_ITEM_KIND_FIELDS.comment.attachedTo,
     points: CANVAS_ITEM_KIND_FIELDS.ink.points.optional(),
     strokeWidth: CANVAS_ITEM_KIND_FIELDS.ink.strokeWidth,
     x: coordinate.optional(),

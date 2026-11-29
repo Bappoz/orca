@@ -18,6 +18,8 @@ import { CanvasPropertiesBar } from '../properties/CanvasPropertiesBar'
 import { CanvasToolbar } from '../toolbar/CanvasToolbar'
 import { InkDraftLayer } from '../ink/InkDraftLayer'
 import { ArrowDraftLayer } from '../arrows/ArrowDraftLayer'
+import { CommentComposer } from '../comments/CommentComposer'
+import { beginComment } from '../comments/comment-actions'
 import { useCanvasShortcuts } from '../toolbar/use-canvas-shortcuts'
 import { useCanvasStore } from '../state/canvas-store'
 import { CanvasZoomControls } from './CanvasZoomControls'
@@ -120,6 +122,22 @@ function BoardFlow({
     const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
     void useCanvasStore.getState().placeWhiteboardItem(boardId, point)
   }
+  const commentOnBoard = (event: React.MouseEvent, node?: (typeof nodes)[number]): void => {
+    if (node?.data.kind === 'comment') {
+      return
+    }
+    const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    const title =
+      event.target instanceof Element && event.target.closest('[data-canvas-frame-title]')
+    const targetId =
+      node &&
+      (node.data.kind !== 'frame' || title) &&
+      'itemId' in node.data &&
+      typeof node.data.itemId === 'string'
+        ? node.data.itemId
+        : undefined
+    beginComment(boardId, point, targetId, flow.getNodes())
+  }
   return (
     <ReactFlow
       nodes={live.nodes}
@@ -127,18 +145,21 @@ function BoardFlow({
       nodeTypes={LIVE_NODE_TYPES}
       edgeTypes={LIVE_EDGE_TYPES}
       onNodesChange={live.onNodesChange}
-      onPaneClick={placing ? placeOnBoard : undefined}
+      onPaneClick={tool === 'comment' ? commentOnBoard : placing ? placeOnBoard : undefined}
       // React Flow only calls onPaneClick for the pane element itself.
       onNodeClick={
-        placing
-          ? (event, node) => {
-              if (node.data.kind === 'frame') {
-                placeOnBoard(event)
+        tool === 'comment'
+          ? commentOnBoard
+          : placing
+            ? (event, node) => {
+                if (node.data.kind === 'frame') {
+                  placeOnBoard(event)
+                }
               }
-            }
-          : undefined
+            : undefined
       }
-      onNodeDoubleClick={(_event, node) => openLive(node.id)}
+      onNodeDoubleClick={tool === 'comment' ? undefined : (_event, node) => openLive(node.id)}
+      zoomOnDoubleClick={tool !== 'comment'}
       onNodeDragStart={live.onNodeDragStart}
       onNodeDragStop={live.onNodeDragStop}
       // Delete is the canvas.delete shortcut, which removes whiteboard items through the undo stack;
@@ -172,6 +193,7 @@ function BoardFlow({
       <CanvasZoomControls />
       <CanvasShortcuts root={root} boardId={boardId} />
       <CanvasCreatePopover boardId={boardId} />
+      <CommentComposer boardId={boardId} />
       {children}
     </ReactFlow>
   )

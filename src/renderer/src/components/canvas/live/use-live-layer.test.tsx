@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { NodeChangeset, ReactFlowProvider, type Node } from '@xyflow/react'
 import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
+import type * as CanvasStoreModule from '../state/canvas-store'
 import { makeBoard, makeNote } from '../state/canvas-board.test-fixture'
 
 const calls = vi.hoisted(() => ({
@@ -11,7 +12,10 @@ const calls = vi.hoisted(() => ({
   report: vi.fn()
 }))
 vi.mock('../undo/apply-user-ops', () => ({ applyUserOps: calls.applyOps }))
-vi.mock('../state/canvas-store', () => ({ reportCanvasFailure: calls.report }))
+vi.mock('../state/canvas-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof CanvasStoreModule>()),
+  reportCanvasFailure: calls.report
+}))
 vi.mock('./use-run-graph-subscriptions', () => ({ useRunGraphSubscriptions: () => {} }))
 
 const { useLiveLayer } = await import('./use-live-layer')

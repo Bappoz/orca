@@ -29,6 +29,7 @@ export function createItem(
   const id = deps.newItemId()
   const placement = draft.kind === 'arrow' ? null : draft
   checkReferences(draft, items, id)
+  const target = draft.kind === 'comment' && draft.attachedTo ? items.get(draft.attachedTo) : null
   return validItem(
     {
       id,
@@ -37,10 +38,14 @@ export function createItem(
         ? normalizeInkGeometry(draft)
         : {
             ...definedFields({ w: placement?.w, h: placement?.h }),
-            ...(placement ? nextPosition(items, placement.x, placement.y) : { x: 0, y: 0 })
+            ...(target && placement
+              ? { x: placement.x ?? target.x + target.w, y: placement.y ?? target.y }
+              : placement
+                ? nextPosition(items, placement.x, placement.y)
+                : { x: 0, y: 0 })
           }),
       z: topZ(items),
-      frameId: draft.frameId ?? null,
+      frameId: target ? null : (draft.frameId ?? null),
       author: actor,
       createdAt: deps.now,
       updatedAt: deps.now,
@@ -99,6 +104,7 @@ function ownFields(draft: CreateDraft, actor: CanvasActor, deps: Deps): Record<s
     case 'comment':
       return {
         kind: draft.kind,
+        ...definedFields({ attachedTo: draft.attachedTo }),
         resolved: false,
         thread: [{ id: deps.newItemId(), author: actor, body: draft.body, createdAt: deps.now }]
       }

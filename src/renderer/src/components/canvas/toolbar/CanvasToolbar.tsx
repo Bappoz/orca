@@ -38,6 +38,7 @@ import { useCanvasStore } from '../state/canvas-store'
 import type { CanvasTool } from '../state/canvas-tools'
 import type { CanvasShapeVariant } from '../whiteboard/place-whiteboard-item'
 import { canvasCenterPoint } from './use-canvas-shortcuts'
+import { useCommentViewStore } from '../comments/comment-view-store'
 
 type ToolbarItem =
   | { kind: 'tool'; tool: CanvasTool; icon: LucideIcon; actionId: KeybindingActionId }
@@ -188,6 +189,8 @@ function ShapeToolButton({ active }: { active: boolean }): React.JSX.Element {
 }
 
 export function CanvasToolbar(): React.JSX.Element {
+  const t = useTranslate()
+  const showResolved = useCommentViewStore((s) => s.showResolved)
   const activeTool = useCanvasStore((s) => s.activeTool)
   const setActiveTool = useCanvasStore((s) => s.setActiveTool)
   const requestCreate = useCanvasStore((s) => s.requestCreate)
@@ -236,6 +239,14 @@ export function CanvasToolbar(): React.JSX.Element {
           />
         )
       )}
+      <Button
+        size="sm"
+        variant={showResolved ? 'secondary' : 'ghost'}
+        aria-pressed={showResolved}
+        onClick={() => useCommentViewStore.getState().toggleResolved()}
+      >
+        {t('canvas.comment.showResolved', 'Show resolved')}
+      </Button>
     </Panel>
   )
 }

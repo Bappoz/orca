@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as XyflowReact from '@xyflow/react'
+import { ReactFlowProvider } from '@xyflow/react'
 import { cleanup, render, screen } from '@testing-library/react'
 import { AppStateViewContext } from '@/store/retained-views/app-state-view'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -58,7 +59,11 @@ describe('last seen status', () => {
       </TooltipProvider>
     )
     live.unmount()
-    render(<EndedAgentCard data={{ ...data, ended: true, endedAt: 0 }} />)
+    render(
+      <ReactFlowProvider>
+        <EndedAgentCard data={{ ...data, ended: true, endedAt: 0 }} />
+      </ReactFlowProvider>
+    )
     expect(screen.getByText('Seen while live')).toBeTruthy()
   })
 })

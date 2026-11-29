@@ -32054,7 +32054,8 @@
       "redoSkipped": "Not redone: those items changed since. Nothing was changed.",
       "redoFailed": "Could not redo that change.",
       "requestLimit": "This selection is too large to undo in one step. Select fewer items and try again.",
-      "partial": "Items were restored, but some connections could not be restored."
+      "partial": "Items were restored, but some connections could not be restored.",
+      "deleteLimit": "Too many items or attached comments to delete in one undoable step. Delete fewer items or remove some comment threads first."
     },
     "properties": {
       "label": "Item properties",
@@ -32131,7 +32132,6 @@
       },
       "moveFailed": "Could not move that card.",
       "moveTooLarge": "That frame has too many items to move at once.",
-      "removeFailed": "Could not remove that card.",
       "endedNow": "Ended",
       "ended": "Ended {{time}}",
       "remove": "Remove",
@@ -32160,6 +32160,30 @@
       "start": "Arrow start",
       "end": "Arrow end",
       "labelEditor": "Edit arrow label"
+    },
+    "comment": {
+      "new": "New comment",
+      "body": "Comment",
+      "post": "Post comment",
+      "thread": "Comment thread",
+      "user": "User",
+      "cli": "CLI",
+      "locked": "This thread is locked.",
+      "reply": "Reply",
+      "reopen": "Reopen",
+      "resolve": "Resolve",
+      "sendReply": "Send reply",
+      "deleteConfirm": "Delete this thread? This cannot be undone.",
+      "delete": "Delete thread",
+      "createFailed": "Could not add the comment.",
+      "replyFailed": "Could not send the reply.",
+      "changeFailed": "Could not change the thread.",
+      "showResolved": "Show resolved",
+      "targetMissing": "The item was deleted. You can post this as a free pin.",
+      "postFree": "Post as free pin",
+      "openDetails": "Open comment thread. Replies: {{count}}. {{state}}.",
+      "resolvedState": "Resolved",
+      "openState": "Open"
     }
   }
 }

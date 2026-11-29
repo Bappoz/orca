@@ -96,7 +96,6 @@ export class CanvasService {
     return this.writeMeta({ ...board, name: boardName(name) })
   }
 
-  /** A copy with new item ids, its frame and arrow links pointing inside the copy. */
   duplicateBoard(actor: CanvasActor, boardId: string, name?: string): CanvasBoard {
     requireBoardActor(actor)
     const source = this.getBoard(boardId)
@@ -114,7 +113,9 @@ export class CanvasService {
       }
       return copied.kind === 'arrow'
         ? { ...copied, from: relink(copied.from), to: relink(copied.to) }
-        : copied
+        : copied.kind === 'comment' && copied.attachedTo
+          ? { ...copied, attachedTo: ids.get(copied.attachedTo) ?? copied.attachedTo }
+          : copied
     })
     const board: CanvasBoard = {
       ...source,

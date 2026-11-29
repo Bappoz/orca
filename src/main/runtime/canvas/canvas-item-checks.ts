@@ -6,9 +6,14 @@ import {
 } from '../../../shared/canvas/canvas-model'
 import { CanvasError } from './canvas-error'
 
-/** A frame or arrow end the write names must exist when written; later deletes may leave it dangling. */
+/** References named by a write must exist then; later deletes may leave them dangling. */
 export function checkReferences(
-  fields: { frameId?: string | null; from?: CanvasAnchor; to?: CanvasAnchor },
+  fields: {
+    frameId?: string | null
+    from?: CanvasAnchor
+    to?: CanvasAnchor
+    attachedTo?: string | null
+  },
   items: ReadonlyMap<string, CanvasItem>,
   selfId: string
 ): void {
@@ -16,13 +21,24 @@ export function checkReferences(
   if (frameId && (frameId === selfId || items.get(frameId)?.kind !== 'frame')) {
     throw new CanvasError('invalid_argument', `Frame ${frameId} is not on this board.`, { frameId })
   }
+  if (fields.attachedTo) {
+    const target = items.get(fields.attachedTo)
+    if (!target || target.id === selfId || target.kind === 'arrow' || target.kind === 'comment') {
+      throw new CanvasError(
+        'invalid_argument',
+        `Item ${fields.attachedTo} is not a valid comment target on this board.`,
+        { attachedTo: fields.attachedTo }
+      )
+    }
+  }
   for (const anchor of [fields.from, fields.to]) {
     if (
       anchor &&
       'itemId' in anchor &&
       (anchor.itemId === selfId ||
         !items.has(anchor.itemId) ||
-        items.get(anchor.itemId)?.kind === 'arrow')
+        items.get(anchor.itemId)?.kind === 'arrow' ||
+        items.get(anchor.itemId)?.kind === 'comment')
     ) {
       throw new CanvasError(
         'invalid_argument',

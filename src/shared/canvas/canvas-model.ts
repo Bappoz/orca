@@ -130,6 +130,7 @@ export const CANVAS_ITEM_KIND_FIELDS = {
     endHead: lazyZodSchema(() => z.enum(['none', 'arrow']).optional())
   },
   comment: {
+    attachedTo: lazyZodSchema(() => z.string().min(1).nullable().optional()),
     resolved: lazyZodSchema(() => z.boolean()),
     thread: lazyZodSchema(() => z.array(CanvasCommentEntrySchema))
   },

@@ -27,7 +27,7 @@ export function formatCanvasFocus(nodeId: string | null) {
   return ({ delivered }: { delivered: number }): string =>
     delivered === 0
       ? 'No Orca window is showing Canvas. Turn it on in Settings → Experimental.'
-      : `Focused ${nodeId ?? 'the board'} in ${delivered} window${delivered === 1 ? '' : 's'}.`
+      : `Focused ${escapeCanvasText(nodeId ?? 'the board')} in ${delivered} window${delivered === 1 ? '' : 's'}.`
 }
 
 export function formatCanvasBoards({ boards }: { boards: CanvasBoardSummary[] }): string {
@@ -36,7 +36,8 @@ export function formatCanvasBoards({ boards }: { boards: CanvasBoardSummary[] })
   }
   return boards
     .map(
-      (board) => `${board.id}  ${board.name}  (${board.itemCount} items, ${board.runCount} Runs)`
+      (board) =>
+        `${escapeCanvasText(board.id)}  ${escapeCanvasText(board.name)}  (${board.itemCount} items, ${board.runCount} Runs)`
     )
     .join('\n')
 }
@@ -50,14 +51,22 @@ export function formatCanvasBoard({ board }: { board: CanvasBoard }): string {
   const frames = board.items.filter((item) => item.kind === 'frame')
   const runs = board.runs.filter((binding) => binding.state === 'bound')
   const lines = [
-    `${board.name} (${board.id}, rev ${board.rev})`,
+    `${escapeCanvasText(board.name)} (${escapeCanvasText(board.id)}, rev ${board.rev})`,
     `Items: ${board.items.length === 0 ? 'none' : [...counts].map(([kind, n]) => `${n} ${kind}`).join(', ')}`,
-    `Frames: ${frames.length === 0 ? 'none' : frames.map((frame) => `${frame.id} "${preview(itemText(frame))}"`).join(', ')}`,
-    `Runs: ${runs.length === 0 ? 'none' : runs.map((binding) => binding.runId).join(', ')}`,
+    `Frames: ${frames.length === 0 ? 'none' : frames.map((frame) => `${escapeCanvasText(frame.id)} "${preview(itemText(frame))}"`).join(', ')}`,
+    `Runs: ${runs.length === 0 ? 'none' : runs.map((binding) => escapeCanvasText(binding.runId)).join(', ')}`,
     `Agents may edit the user's items: ${board.agentsMayEditUserItems ? 'yes' : 'no'}`,
-    ...board.items.map(
-      (item) =>
-        `${item.id}  ${item.kind}  rev ${item.rev}  ${authorLabel(item.author)}  ${preview(itemText(item))}`
+    ...board.items.flatMap((item) =>
+      item.kind === 'comment'
+        ? [
+            `${escapeCanvasText(item.id)}  comment  rev ${item.rev}  ${item.resolved ? '[resolved]' : '[open]'}${item.attachedTo ? ` on=${escapeCanvasText(item.attachedTo)}` : ''}`,
+            ...item.thread.map(
+              (entry) => `  ${authorLabel(entry.author)}: "${escapeCanvasText(entry.body)}"`
+            )
+          ]
+        : [
+            `${escapeCanvasText(item.id)}  ${item.kind}  rev ${item.rev}  ${authorLabel(item.author)}  ${preview(itemText(item))}`
+          ]
     )
   ]
   return lines.join('\n')
@@ -69,14 +78,20 @@ export function formatCanvasWrite(result: {
   removed: string[]
 }): string {
   const lines = [
-    ...result.upserted.map((item) => `${item.kind} ${item.id} at rev ${item.rev}`),
-    ...result.removed.map((id) => `Deleted ${id}`)
+    ...result.upserted.map(
+      (item) => `${item.kind} ${escapeCanvasText(item.id)} at rev ${item.rev}`
+    ),
+    ...result.removed.map((id) => `Deleted ${escapeCanvasText(id)}`)
   ]
   return lines.length > 0 ? lines.join('\n') : 'No change.'
 }
 
 function authorLabel(author: CanvasAuthor): string {
-  return author.kind === 'agent' ? `agent:${author.id}` : author.kind
+  const label =
+    author.kind === 'agent'
+      ? `agent:${author.id}${author.label ? ` (${author.label})` : ''}`
+      : author.kind
+  return escapeCanvasText(label)
 }
 
 function itemText(item: CanvasItem): string {
@@ -107,6 +122,15 @@ function anchorText(anchor: CanvasAnchor): string {
 }
 
 function preview(text: string): string {
-  const flat = text.replace(/\s+/g, ' ').trim()
+  const flat = escapeCanvasText(text).replace(/\s+/g, ' ').trim()
   return flat.length > TEXT_PREVIEW_CHARS ? `${flat.slice(0, TEXT_PREVIEW_CHARS - 1)}…` : flat
+}
+
+function escapeCanvasText(text: string): string {
+  return JSON.stringify(text)
+    .slice(1, -1)
+    .replace(
+      /[\u007f-\u009f\u061c\u200e-\u200f\u2028-\u202e\u2066-\u206f]/g,
+      (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
+    )
 }

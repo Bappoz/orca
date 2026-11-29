@@ -96,11 +96,11 @@ function complete(pending: Pending, receipt: CanvasApplyReceipt): Completion {
       : { ...pending.step, redoGuards: nextGuards }
   return { step, aliases }
 }
-export function completeUndoPhaseOne(
+export function completeCanvasPhaseOne(
   pending: Pending,
   receipt: CanvasApplyReceipt
 ): Completion | null {
-  if (pending.direction !== 'undo' || !pending.phaseOneOps) {
+  if (!pending.phaseOneOps) {
     return null
   }
   return complete(
@@ -112,16 +112,13 @@ export function completeUndoPhaseOne(
     receipt
   )
 }
-export function completeUndo(
+function completeCanvasStep(
   pending: Pending,
   receipt: CanvasApplyReceipt,
   followupReceipt?: CanvasApplyReceipt
 ): Completion | null {
-  if (pending.direction !== 'undo') {
-    return null
-  }
   if (pending.phaseOneOps && !followupReceipt) {
-    const first = completeUndoPhaseOne(pending, receipt)
+    const first = completeCanvasPhaseOne(pending, receipt)
     return { failed: true, aliases: first?.aliases ?? new Map() }
   }
   const combined = followupReceipt
@@ -133,8 +130,25 @@ export function completeUndo(
     : receipt
   return complete(pending, combined)
 }
-export function completeRedo(pending: Pending, receipt: CanvasApplyReceipt): Completion | null {
-  return pending.direction === 'redo' ? complete(pending, receipt) : null
+export function completeUndoPhaseOne(
+  pending: Pending,
+  receipt: CanvasApplyReceipt
+): Completion | null {
+  return pending.direction === 'undo' ? completeCanvasPhaseOne(pending, receipt) : null
+}
+export function completeUndo(
+  pending: Pending,
+  receipt: CanvasApplyReceipt,
+  followupReceipt?: CanvasApplyReceipt
+): Completion | null {
+  return pending.direction === 'undo' ? completeCanvasStep(pending, receipt, followupReceipt) : null
+}
+export function completeRedo(
+  pending: Pending,
+  receipt: CanvasApplyReceipt,
+  followupReceipt?: CanvasApplyReceipt
+): Completion | null {
+  return pending.direction === 'redo' ? completeCanvasStep(pending, receipt, followupReceipt) : null
 }
 
 export { prepareMaterialization } from './prepare-canvas-undo'

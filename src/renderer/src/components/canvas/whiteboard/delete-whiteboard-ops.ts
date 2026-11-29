@@ -8,12 +8,28 @@ import { resolveArrow } from '../arrows/arrow-geometry'
 function doomedItems(items: readonly CanvasItem[], selectedIds: readonly string[]): CanvasItem[] {
   const selected = new Set(selectedIds)
   return items.filter(
-    (item) => selected.has(item.id) && isWhiteboardItem(item) && item.locked !== true
+    (item) =>
+      selected.has(item.id) &&
+      (isWhiteboardItem(item) || item.kind === 'pane') &&
+      item.locked !== true
   )
 }
 
 /** Release surviving references before deleting their targets, including locked connectors. */
 export function deleteWhiteboardOps(
+  items: readonly CanvasItem[],
+  selectedIds: readonly string[],
+  live: readonly Node[] = []
+): CanvasOp[] {
+  const selected = new Set(selectedIds)
+  return deleteCanvasItemOps(
+    items,
+    items.filter((item) => selected.has(item.id) && isWhiteboardItem(item)).map((item) => item.id),
+    live
+  )
+}
+
+export function deleteCanvasItemOps(
   items: readonly CanvasItem[],
   selectedIds: readonly string[],
   live: readonly Node[] = []
@@ -24,6 +40,15 @@ export function deleteWhiteboardOps(
   const boxes = new Map([...arrowEndpointNodes(items, live)].map(([id, entry]) => [id, entry.box]))
   const detached: CanvasOp[] = []
   for (const item of items) {
+    if (item.kind === 'comment' && item.attachedTo && doomedIds.has(item.attachedTo)) {
+      const box = boxes.get(item.attachedTo)
+      detached.push({
+        op: 'update',
+        id: item.id,
+        expectedRev: item.rev,
+        patch: { attachedTo: null, x: box ? box.x + box.w : item.x, y: box?.y ?? item.y }
+      })
+    }
     if (item.kind !== 'arrow' || doomedIds.has(item.id)) {
       continue
     }

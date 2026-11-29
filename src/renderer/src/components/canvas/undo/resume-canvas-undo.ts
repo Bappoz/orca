@@ -11,6 +11,7 @@ import {
 import { boardAliases, canvasUndoHistory, mergeBoardAliases } from './canvas-undo-history'
 import {
   completeUndo,
+  completeRedo,
   remapRefs,
   resolve,
   type CanvasUndoStep,
@@ -115,14 +116,19 @@ export async function resumeCanvasUndo(
     }
   } catch (error) {
     if (!(error instanceof BoardClosedError) && !permanentRefusal(error)) {
-      canvasUndoHistory.pushUndo(boardId, {
+      const push =
+        continuation.pending.direction === 'undo'
+          ? canvasUndoHistory.pushUndo
+          : canvasUndoHistory.pushRedo
+      push(boardId, {
         ...continuation.pending.step,
         continuation: { ...continuation, ops: remaining, receipt, partial }
       })
     }
     throw error
   }
-  const completion = completeUndo(continuation.pending, receipt, {
+  const finish = continuation.pending.direction === 'undo' ? completeUndo : completeRedo
+  const completion = finish(continuation.pending, receipt, {
     rev: receipt.rev,
     upserted: [],
     removed: []

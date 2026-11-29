@@ -3,6 +3,8 @@ import { INK_DEFAULT_STROKE_WIDTH } from '../ink/ink-stroke-path'
 
 export function absentFieldDefault(item: CanvasItem, key: string): unknown {
   switch (key) {
+    case 'attachedTo':
+      return null
     case 'locked':
       return false
     case 'color':

@@ -1,4 +1,5 @@
 import React from 'react'
+import { useReactFlow } from '@xyflow/react'
 import { FileText, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { openWorkerTranscript } from '@/lib/open-orchestration-worker'
@@ -6,8 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentToolPreviewLine } from '../../../../../../shared/agent-status/presentation/agent-tool-preview'
-import { applyOps } from '../../state/canvas-board-client'
-import { reportCanvasFailure, useCanvasStore } from '../../state/canvas-store'
+import { useCanvasBoardId } from '../../focus/canvas-board-id'
+import { deleteCanvasItemSelection } from '../../whiteboard/delete-whiteboard-selection'
 import type { AgentCardData } from '../live-node-types'
 import { useMinuteClock } from '../use-minute-clock'
 
@@ -42,20 +43,18 @@ export function rememberLastSeenStatus(paneKey: string, entry: Partial<LastSeen>
 
 export function EndedAgentCard({ data }: { data: AgentCardData }): React.JSX.Element {
   const t = useTranslate()
+  const boardId = useCanvasBoardId()
+  const flow = useReactFlow()
   // Remembered from local status rows only: a remote card with the same pane key has none.
   const seen = data.target.kind === 'local' ? lastSeenStatus.get(data.paneKey) : undefined
   const dispatchId = data.target.kind === 'local' ? lastSeenDispatch.get(data.paneKey) : undefined
   const now = useMinuteClock()
   const statusLine = seen ? formatAgentToolPreviewLine(seen, false) : ''
   const remove = (): void => {
-    const boardId = useCanvasStore.getState().activeBoardId
     if (!boardId || !data.itemId || !data.itemRev) {
       return
     }
-    applyOps(boardId, [{ op: 'delete', id: data.itemId, expectedRev: data.itemRev }]).catch(
-      (error: unknown) =>
-        reportCanvasFailure(error, t('canvas.live.removeFailed', 'Could not remove that card.'))
-    )
+    void deleteCanvasItemSelection(boardId, [data.itemId], flow.getNodes())
   }
   return (
     <div className="flex h-full flex-col gap-1.5 overflow-hidden rounded-lg border border-dashed border-border bg-card/60 p-3 text-xs text-muted-foreground">

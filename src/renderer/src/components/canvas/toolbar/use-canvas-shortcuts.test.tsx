@@ -8,7 +8,7 @@ const flow = vi.hoisted(() => ({
   zoomOut: vi.fn(),
   zoomTo: vi.fn(),
   fitView: vi.fn(),
-  getNodes: vi.fn<() => { id: string; selected?: boolean }[]>(() => []),
+  getNodes: vi.fn<() => { id: string; selected?: boolean; data?: { kind: string } }[]>(() => []),
   screenToFlowPosition: ({ x, y }: { x: number; y: number }) => ({ x: x * 2, y: y * 2 })
 }))
 vi.mock('@xyflow/react', () => ({ useReactFlow: () => flow }))
@@ -71,6 +71,15 @@ afterEach(() => {
   listeners.clear()
 })
 
+it('leaves Enter on a focused toolbar button alone when a comment is selected', () => {
+  flow.getNodes.mockReturnValue([{ id: 'c', selected: true, data: { kind: 'comment' } }])
+  const view = render(<Harness />)
+  const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'target', { value: view.getByTestId('surface') })
+  act(() => listeners.forEach((listener) => listener(event)))
+  expect(event.defaultPrevented).toBe(false)
+})
+
 describe('canvas create shortcuts', () => {
   it('requests an agent at the last pointer position on Shift+A', () => {
     const { getByTestId } = render(<Harness />)
@@ -113,9 +122,9 @@ describe('canvas history and delete shortcuts', () => {
   it('undoes on Ctrl+Z and redoes on Ctrl+Shift+Z for this board', () => {
     const { getByTestId } = render(<Harness />)
     press(getByTestId('surface'), { key: 'z', code: 'KeyZ', ctrlKey: true })
-    expect(history.undoBoard).toHaveBeenCalledWith('b1')
+    expect(history.undoBoard).toHaveBeenCalledWith('b1', [])
     press(getByTestId('surface'), { key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true })
-    expect(history.redoBoard).toHaveBeenCalledWith('b1')
+    expect(history.redoBoard).toHaveBeenCalledWith('b1', [])
   })
 
   it('leaves Ctrl+Z to the note textarea while typing', () => {
