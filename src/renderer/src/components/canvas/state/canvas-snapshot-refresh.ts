@@ -19,17 +19,21 @@ export function createSnapshotRefresh(
   const requests = new Map<string, Promise<CanvasBoard>>()
   const needed = new Map<string, number>()
 
-  async function load(boardId: string, minRev = 0): Promise<CanvasBoard> {
+  async function load(boardId: string, minRev = 0, fresh = false): Promise<CanvasBoard> {
     for (let fetches = 0; fetches < MAX_FETCHES; fetches++) {
       const board = await getBoard(boardId)
       if (board.rev < Math.max(minRev, needed.get(boardId) ?? 0, store.required(boardId))) {
         continue
       }
       const current = store.read(boardId)
+      if (fresh && current && current.rev > board.rev) {
+        continue
+      }
       if (current && board.rev > current.rev) {
         store.adopt(boardId, board)
       }
-      return current && current.rev >= board.rev ? current : board
+      // Stream updates can reorder items, while reconciliation pairs creates in host order.
+      return !fresh && current && current.rev >= board.rev ? current : board
     }
     throw new Error('The board snapshot is behind the host.')
   }
@@ -41,7 +45,7 @@ export function createSnapshotRefresh(
   ): Promise<CanvasBoard> {
     // A lost write response needs a read that started after the failed request.
     if (options?.fresh) {
-      return load(boardId, minRev)
+      return load(boardId, minRev, true)
     }
     needed.set(boardId, Math.max(needed.get(boardId) ?? 0, minRev))
     const pending = requests.get(boardId)

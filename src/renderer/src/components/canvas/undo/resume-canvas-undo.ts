@@ -30,19 +30,21 @@ export function canvasUndoRefusal(error: unknown): 'permanent' | 'limit' | 'ambi
   switch (errorCode(error)) {
     case 'limit_exceeded':
       return 'limit'
-    case 'invalid_argument':
-    case 'not_permitted':
-    case 'item_not_found':
-    case 'board_not_found':
-    case 'stale_rev':
-      return 'permanent'
+    case 'runtime_timeout':
+    case 'remote_runtime_unavailable':
+    case 'runtime_unavailable':
+    case 'invalid_runtime_response':
     case null:
-    default:
       return 'ambiguous'
+    default:
+      return 'permanent'
   }
 }
 
-function combine(a: CanvasApplyReceipt, b: CanvasApplyReceipt): CanvasApplyReceipt {
+export function combineCanvasUndoReceipts(
+  a: CanvasApplyReceipt,
+  b: CanvasApplyReceipt
+): CanvasApplyReceipt {
   return {
     rev: b.rev,
     upserted: [...a.upserted, ...b.upserted],
@@ -92,7 +94,10 @@ export async function resumeCanvasUndo(
     remaining = recover(remaining, await read())
     if (remaining.length) {
       try {
-        receipt = combine(receipt, await sendBoardOps(boardId, remaining, context))
+        receipt = combineCanvasUndoReceipts(
+          receipt,
+          await sendBoardOps(boardId, remaining, context)
+        )
         remaining = []
       } catch (error) {
         if (canvasUndoRefusal(error) === 'ambiguous') {
@@ -105,7 +110,7 @@ export async function resumeCanvasUndo(
       const ops = recover([remaining[0]], await read())
       if (ops.length) {
         try {
-          receipt = combine(receipt, await sendBoardOps(boardId, ops, context))
+          receipt = combineCanvasUndoReceipts(receipt, await sendBoardOps(boardId, ops, context))
         } catch (error) {
           if (canvasUndoRefusal(error) === 'ambiguous') {
             throw error

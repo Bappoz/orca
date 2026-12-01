@@ -24,7 +24,7 @@ export type CanvasUndoStep = {
   undoGuards?: Guard[]
   redoGuards?: Guard[]
   continuation?: UndoContinuation
-  retry?: CanvasUndoAttempt
+  retry?: { attempt: CanvasUndoAttempt; knownIds: ReadonlySet<string> }
 }
 export type CanvasAliases = ReadonlyMap<string, { id: string; rev: number }>
 export type Pending = {

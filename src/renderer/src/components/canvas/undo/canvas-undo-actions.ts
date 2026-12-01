@@ -22,7 +22,11 @@ import {
   mergeBoardAliases,
   pushCanvasStep
 } from './canvas-undo-history'
-import { canvasUndoRefusal, resumeCanvasUndo } from './resume-canvas-undo'
+import {
+  canvasUndoRefusal,
+  combineCanvasUndoReceipts,
+  resumeCanvasUndo
+} from './resume-canvas-undo'
 import { reconcileCanvasUndo } from './reconcile-canvas-undo'
 import {
   completeRedo,
@@ -87,8 +91,12 @@ async function applyStep(
   if (step.continuation) {
     return resumeCanvasUndo(boardId, step.continuation, context)
   }
+  const reconciled = retry && reconcileCanvasUndo(retry.attempt, retry.knownIds, board)
+  if (typeof reconciled === 'string') {
+    return reconciled
+  }
   const materialized =
-    retry ??
+    reconciled?.attempt ??
     (direction === 'undo'
       ? materializeUndo(logicalStep, board, boardAliases(boardId), live)
       : materializeRedo(logicalStep, board, boardAliases(boardId), live))
@@ -98,23 +106,29 @@ async function applyStep(
   if (materialized.ops.length > CANVAS_MAX_OPS_PER_APPLY) {
     return 'failed'
   }
-  const reconciled = retry && reconcileCanvasUndo(retry, board)
-  if (typeof reconciled === 'string') {
-    return reconciled
-  }
   const ops = reconciled?.ops ?? materialized.ops
-  let receipt: CanvasApplyReceipt
+  let receipt: CanvasApplyReceipt = reconciled?.receipt ?? {
+    rev: board.rev,
+    upserted: [],
+    removed: []
+  }
   try {
-    receipt = reconciled
-      ? reconciled.receipt(ops.length ? await sendBoardOps(boardId, ops, context) : undefined)
-      : await sendBoardOps(boardId, ops, context)
+    if (ops.length) {
+      receipt = combineCanvasUndoReceipts(receipt, await sendBoardOps(boardId, ops, context))
+    }
   } catch (error) {
     if (!context.isOpen()) {
       throw new BoardClosedError()
     }
     const refusal = canvasUndoRefusal(error)
     if (refusal === 'ambiguous') {
-      pushCanvasStep(boardId, direction, { ...logicalStep, retry: materialized })
+      pushCanvasStep(boardId, direction, {
+        ...logicalStep,
+        retry: {
+          attempt: materialized,
+          knownIds: retry?.knownIds ?? new Set(board.items.map((item) => item.id))
+        }
+      })
     } else if (refusal === 'limit' && ops.some((op) => op.op === 'create')) {
       pushCanvasStep(boardId, direction, step)
     }
@@ -173,7 +187,7 @@ async function runStep(
       try {
         latest = await useCanvasStore
           .getState()
-          .refreshBoardSnapshot(boardId, queued.retry.pending.board.rev, { fresh: true })
+          .refreshBoardSnapshot(boardId, queued.retry.attempt.pending.board.rev, { fresh: true })
       } catch (error) {
         if (context.isOpen() && canvasUndoRefusal(error) === 'ambiguous') {
           pushCanvasStep(boardId, direction, queued)

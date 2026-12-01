@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/canvas/canvas-model'
 import {
   CanvasItemDraftSchema,
+  type CanvasActor,
   type CanvasApplyReceipt,
   type CanvasBoardFrame,
   type CanvasOp
@@ -50,7 +51,11 @@ export function createFakeCanvasHost(
   function snapshot(): CanvasBoard {
     return board
   }
-  async function applyOps(boardId: string, ops: CanvasOp[]): Promise<CanvasApplyReceipt> {
+  async function applyOps(
+    boardId: string,
+    ops: CanvasOp[],
+    actor: CanvasActor = { kind: 'user' }
+  ): Promise<CanvasApplyReceipt> {
     if (boardId !== board.id) {
       throw new Error('unknown board')
     }
@@ -62,12 +67,10 @@ export function createFakeCanvasHost(
     for (const op of ops) {
       if (op.op === 'create') {
         const draft = CanvasItemDraftSchema.parse(op.item)
-        const created = createItem(
-          draft,
-          new Map(items.map((item) => [item.id, item])),
-          { kind: 'user' },
-          { now: 1, newItemId: () => `fake-${++counter}` }
-        )
+        const created = createItem(draft, new Map(items.map((item) => [item.id, item])), actor, {
+          now: 1,
+          newItemId: () => `fake-${++counter}`
+        })
         items = [...items, created]
         upserted.set(created.id, created)
       } else if (op.op === 'update') {

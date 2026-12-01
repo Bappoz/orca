@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import {
+  CANVAS_MAX_ITEMS_PER_BOARD,
+  type CanvasBoard,
+  type CanvasItem
+} from '../../../../../shared/canvas/canvas-model'
 import type { applyOps, getBoard } from '../state/canvas-board-client'
 import { makeBoard, makeFrame, makeNote } from '../state/canvas-board.test-fixture'
 import { createFakeCanvasHost } from './fake-canvas-host.test-fixture'
@@ -467,9 +471,16 @@ describe('canvas undo and redo', () => {
 })
 
 describe('retrying the first undo or redo write', () => {
-  const deleteNote = (id: string) => applyUserOps('b1', [{ op: 'delete', id, expectedRev: 1 }])
+  const deleteNote = (id: string, expectedRev = 1) =>
+    applyUserOps('b1', [{ op: 'delete', id, expectedRev }])
   const noteText = () =>
     stored('b1').items.flatMap((item) => (item.kind === 'note' ? [item.markdown] : []))
+  const loseResponse = (host: ReturnType<typeof openBoard>) => {
+    client.applyOps.mockImplementationOnce(async (boardId, ops) => {
+      await host.applyOps(boardId, ops)
+      throw Object.assign(new Error('Response lost'), { code: 'runtime_timeout' })
+    })
+  }
 
   it('keeps disconnected undo and redo at the top of their own stacks', async () => {
     const host = openBoard(makeBoard({ items: [makeNote('older'), makeNote('newer')] }))
@@ -494,14 +505,16 @@ describe('retrying the first undo or redo write', () => {
     expect(noteText()).toEqual([])
   })
 
-  it('retries a refused restore after the board has room again', async () => {
-    const items = Array.from({ length: 1000 }, (_, index) => makeNote(`n${index}`))
+  it('retries an injected capacity refusal after freeing a slot on a 2000-item board', async () => {
+    const items = Array.from({ length: CANVAS_MAX_ITEMS_PER_BOARD }, (_, index) =>
+      makeNote(`n${index}`)
+    )
     const host = openBoard(makeBoard({ items }))
     route(host)
     await deleteNote('n0')
     await host.applyOps('b1', [createNote('extra')])
     client.applyOps.mockRejectedValueOnce(
-      Object.assign(new Error('A board holds at most 1000 items.'), { code: 'limit_exceeded' })
+      Object.assign(new Error('A board holds at most 2000 items.'), { code: 'limit_exceeded' })
     )
 
     await undoBoard('b1')
@@ -509,7 +522,7 @@ describe('retrying the first undo or redo write', () => {
     await host.applyOps('b1', [{ op: 'delete', id: 'fake-1', expectedRev: 1 }])
     await undoBoard('b1')
     expect(noteText()).toContain('n0')
-    expect(host.current().items).toHaveLength(1000)
+    expect(host.current().items).toHaveLength(2000)
   })
 
   it.each(['create and delete', 'update'])(
@@ -583,7 +596,11 @@ describe('retrying the first undo or redo write', () => {
       throw new Error('Response lost')
     })
     await undoBoard('b1')
-    await host.applyOps('b1', [{ op: 'create', item: { ...createNote('n').item, x: 500 } }])
+    await host.applyOps('b1', [{ op: 'create', item: { ...createNote('n').item, x: 500 } }], {
+      kind: 'agent',
+      id: 'agent',
+      label: null
+    })
     await undoBoard('b1')
 
     expect(host.current().items).toEqual([
@@ -642,6 +659,167 @@ describe('retrying the first undo or redo write', () => {
     expect(noteText().sort()).toEqual(['n', 'n', 'older'])
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
+
+  it('recovers a missing arrow endpoint before retrying an unsent restore', async () => {
+    const arrow: CanvasItem = {
+      ...makeNote('arrow'),
+      kind: 'arrow',
+      label: '',
+      from: { itemId: 'target' },
+      to: { x: 400, y: 60 }
+    }
+    const host = openBoard(makeBoard({ items: [makeNote('target'), arrow] }))
+    route(host)
+    await deleteNote('arrow')
+    client.applyOps.mockRejectedValueOnce(
+      Object.assign(new Error('Disconnected'), { code: 'remote_runtime_unavailable' })
+    )
+    await undoBoard('b1')
+    await host.applyOps('b1', [{ op: 'delete', id: 'target', expectedRev: 1 }])
+    toast.error.mockClear()
+    await undoBoard('b1')
+    expect(host.current().items).toEqual([
+      expect.objectContaining({ kind: 'arrow', from: { x: 432, y: 60 } })
+    ])
+    expect(toast.error).toHaveBeenCalledWith(
+      'Items were restored, but some connections could not be restored.'
+    )
+  })
+
+  it('uses the new alias when an unsent undo crosses redo and another restore', async () => {
+    const host = openBoard(makeBoard({ items: [makeNote('n')] }))
+    route(host)
+    await applyUserOps('b1', [
+      { op: 'update', id: 'n', expectedRev: 1, patch: { markdown: 'edited' } }
+    ])
+    await deleteNote('n', 2)
+    await undoBoard('b1')
+    client.applyOps.mockRejectedValueOnce(new Error('Disconnected'))
+    await undoBoard('b1')
+    await redoBoard('b1')
+    await undoBoard('b1')
+    await undoBoard('b1')
+    expect(host.current().items).toEqual([expect.objectContaining({ id: 'fake-2', markdown: 'n' })])
+  })
+
+  it('keeps the inverse when a delete-only redo landed without a response', async () => {
+    const host = openBoard(makeBoard({ items: [makeNote('n')] }))
+    route(host)
+    await deleteNote('n')
+    await undoBoard('b1')
+    loseResponse(host)
+    await redoBoard('b1')
+    await redoBoard('b1')
+    await undoBoard('b1')
+    expect(noteText()).toEqual(['n'])
+  })
+
+  it('keeps the inverse when an update-only undo landed without a response', async () => {
+    const host = openBoard(makeBoard({ items: [makeNote('n')] }))
+    route(host)
+    await applyUserOps('b1', [
+      { op: 'update', id: 'n', expectedRev: 1, patch: { markdown: 'typed text' } }
+    ])
+    loseResponse(host)
+    await undoBoard('b1')
+    await undoBoard('b1')
+    await redoBoard('b1')
+    expect(noteText()).toEqual(['typed text'])
+  })
+
+  it('keeps newer edits when a landed update advanced past the expected receipt revision', async () => {
+    const host = openBoard(makeBoard({ items: [makeNote('n')] }))
+    route(host)
+    await applyUserOps('b1', [
+      { op: 'update', id: 'n', expectedRev: 1, patch: { markdown: 'typed text' } }
+    ])
+    loseResponse(host)
+    await undoBoard('b1')
+    host.agentPatch('n', { z: 17 })
+    toast.error.mockClear()
+    await undoBoard('b1')
+    await redoBoard('b1')
+    expect(host.current().items).toEqual([expect.objectContaining({ markdown: 'n', z: 17 })])
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([{ kind: 'agent', id: 'a', label: null }, { kind: 'cli' }] as const)(
+    'keeps an equivalent $kind item when retrying a user create and its inverse',
+    async (actor) => {
+      const host = openBoard(makeBoard({ items: [makeNote('n')] }))
+      route(host)
+      await deleteNote('n')
+      client.applyOps.mockRejectedValueOnce(new Error('Disconnected'))
+      await undoBoard('b1')
+      await host.applyOps('b1', [createNote('n')], actor)
+      await undoBoard('b1')
+      expect(noteText()).toEqual(['n', 'n'])
+      await redoBoard('b1')
+      expect(host.current().items).toEqual([
+        expect.objectContaining({ id: 'fake-1', author: actor })
+      ])
+    }
+  )
+
+  it.each([1, 2])('retires a landed %i-create step after one result is edited', async (count) => {
+    const items = [makeNote('n'), makeNote('m')].slice(0, count)
+    const host = openBoard(makeBoard({ items }))
+    route(host)
+    await applyUserOps(
+      'b1',
+      items.map(({ id }) => ({ op: 'delete', id, expectedRev: 1 }))
+    )
+    loseResponse(host)
+    await undoBoard('b1')
+    host.agentPatch('fake-1', { markdown: 'agent edit' })
+    const afterEdit = host.current().items
+    toast.error.mockClear()
+    await undoBoard('b1')
+    await redoBoard('b1')
+    expect(host.current().items).toEqual(afterEdit)
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('adopts two identical creates in receipt order and preserves their inverse', async () => {
+    const host = openBoard(makeBoard({ items: [makeNote('n'), makeNote('m')] }))
+    route(host)
+    await applyUserOps('b1', [{ op: 'update', id: 'm', expectedRev: 1, patch: { markdown: 'n' } }])
+    await applyUserOps('b1', [
+      { op: 'delete', id: 'n', expectedRev: 1 },
+      { op: 'delete', id: 'm', expectedRev: 2 }
+    ])
+    loseResponse(host)
+    await undoBoard('b1')
+    // A streamed update can reorder the view, even if the draft is unchanged.
+    host.agentPatch('fake-1', { markdown: 'n' })
+    await undoBoard('b1')
+    expect(noteText()).toEqual(['n', 'n'])
+    await undoBoard('b1')
+    expect(host.current().items).toEqual([
+      expect.objectContaining({ id: 'fake-1', markdown: 'm' }),
+      expect.objectContaining({ id: 'fake-2', markdown: 'n' })
+    ])
+    await redoBoard('b1')
+    await redoBoard('b1')
+    expect(noteText()).toEqual([])
+  })
+
+  it.each(['forbidden', 'unknown_failure', 'runtime_error'])(
+    'retires a write refused with %s and reaches older undo',
+    async (code) => {
+      const host = openBoard(makeBoard({ items: [makeNote('n'), makeNote('older')] }))
+      route(host)
+      await applyUserOps('b1', [
+        { op: 'update', id: 'older', expectedRev: 1, patch: { markdown: 'edited' } }
+      ])
+      await deleteNote('n')
+      client.applyOps.mockRejectedValueOnce(Object.assign(new Error('Refused'), { code }))
+      await undoBoard('b1')
+      await undoBoard('b1')
+      expect(noteText()).toEqual(['older'])
+      expect(toast.error).toHaveBeenCalledTimes(1)
+    }
+  )
 
   it('drops a permanently refused first write so older undo stays reachable', async () => {
     const host = openBoard(makeBoard({ items: [makeNote('older'), makeNote('newer')] }))

@@ -24,24 +24,40 @@ function updateLanded(item: CanvasItem, patch: CanvasItemPatch): boolean {
   )
 }
 
-export function reconcileCanvasUndo(attempt: CanvasUndoAttempt, board: CanvasBoard) {
-  const before = attempt.pending.board
-  const existing = new Map(before.items.map((item) => [item.id, item]))
-  const current = new Map(board.items.map((item) => [item.id, item]))
-  const candidates = new Map<string, CanvasItem[]>()
-  if (attempt.ops.some((op) => op.op === 'create')) {
-    for (const item of board.items) {
-      const key = !existing.has(item.id) && draftKey(item)
-      if (key) {
-        const matches = candidates.get(key) ?? []
-        matches.push(item)
-        candidates.set(key, matches)
-      }
-    }
+function matchCreates(
+  attempt: CanvasUndoAttempt,
+  knownIds: ReadonlySet<string>,
+  board: CanvasBoard
+): CanvasItem[] | null {
+  const creates = attempt.ops.filter((op) => op.op === 'create')
+  if (!creates.length) {
+    return []
   }
-  const adopted = new Map<number, CanvasItem>()
-  const layout = new Map<string | symbol, CanvasPlacementItem>(existing)
-  for (const [index, op] of attempt.ops.entries()) {
+  const kinds = new Set(creates.map((op) => op.item.kind))
+  const possible = board.items.filter(
+    (item) => !knownIds.has(item.id) && item.author.kind === 'user' && kinds.has(item.kind)
+  )
+  if (!possible.length) {
+    return []
+  }
+  if (possible.length !== creates.length) {
+    return null
+  }
+  const candidates = new Map<string, CanvasItem[]>()
+  for (const item of possible) {
+    const key = draftKey(item)
+    if (!key) {
+      return null
+    }
+    const matches = candidates.get(key) ?? []
+    matches.push(item)
+    candidates.set(key, matches)
+  }
+  const adopted: CanvasItem[] = []
+  const layout = new Map<string | symbol, CanvasPlacementItem>(
+    attempt.pending.board.items.map((item) => [item.id, item])
+  )
+  for (const op of attempt.ops) {
     if (op.op === 'delete') {
       layout.delete(op.id)
     }
@@ -58,64 +74,58 @@ export function reconcileCanvasUndo(attempt: CanvasUndoAttempt, board: CanvasBoa
     const geometry = canvasCreateGeometry(op.item, layout)
     layout.set(Symbol(), { kind: op.item.kind, ...geometry })
     const key = draftKey({ ...op.item, ...geometry })
-    const matches = key ? candidates.get(key) : undefined
-    if (matches && matches.length > 1) {
-      return 'failed'
+    const item = key && candidates.get(key)?.shift()
+    if (!item) {
+      return null
     }
-    const item = matches?.pop()
-    if (item) {
-      adopted.set(index, item)
-    }
+    adopted.push(item)
   }
+  return adopted
+}
 
+export function reconcileCanvasUndo(
+  attempt: CanvasUndoAttempt,
+  knownIds: ReadonlySet<string>,
+  board: CanvasBoard
+) {
+  const created = matchCreates(attempt, knownIds, board)
+  if (!created) {
+    return 'failed'
+  }
+  const current = new Map(board.items.map((item) => [item.id, item]))
+  const before = attempt.pending.board
   const ops: CanvasOp[] = []
-  const observed: CanvasApplyReceipt = { rev: board.rev, upserted: [], removed: [] }
-  for (const [index, op] of attempt.ops.entries()) {
-    if (adopted.has(index)) {
+  const receipt: CanvasApplyReceipt = { rev: board.rev, upserted: [...created], removed: [] }
+  let landed = created.length > 0
+  for (const op of attempt.ops) {
+    if (op.op === 'create' && created.length) {
       continue
     }
     if (op.op === 'pin') {
       const previous = before.pins[op.nodeId] ?? null
       const position = board.pins[op.nodeId] ?? null
       if (position?.x === op.position?.x && position?.y === op.position?.y) {
+        landed = true
         continue
       }
       if (position?.x !== previous?.x || position?.y !== previous?.y) {
         return 'skipped'
       }
     }
-    // A matched create is evidence that the original atomic batch may already have run.
-    if (adopted.size && (op.op === 'update' || op.op === 'delete')) {
+    if (op.op === 'update' || op.op === 'delete') {
       const item = current.get(op.id)
       if (op.op === 'update' && item?.rev === op.expectedRev + 1 && updateLanded(item, op.patch)) {
-        observed.upserted.push(item)
+        receipt.upserted.push(item)
+        landed = true
         continue
       }
       if (op.op === 'delete' && !item) {
-        observed.removed.push(op.id)
+        receipt.removed.push(op.id)
+        landed = true
         continue
       }
     }
     ops.push(op)
   }
-  return {
-    ops,
-    receipt(sent?: CanvasApplyReceipt): CanvasApplyReceipt {
-      const upserted = sent?.upserted ?? []
-      const created = upserted.filter((item) => !existing.has(item.id))
-      let index = 0
-      return {
-        rev: sent?.rev ?? observed.rev,
-        upserted: [
-          ...attempt.ops.flatMap((op, opIndex) => {
-            const item = op.op === 'create' ? (adopted.get(opIndex) ?? created[index++]) : undefined
-            return item ? [item] : []
-          }),
-          ...observed.upserted,
-          ...upserted.filter((item) => existing.has(item.id))
-        ],
-        removed: [...observed.removed, ...(sent?.removed ?? [])]
-      }
-    }
-  }
+  return landed ? { attempt, ops, receipt } : undefined
 }
