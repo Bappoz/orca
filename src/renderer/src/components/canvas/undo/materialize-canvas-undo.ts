@@ -2,7 +2,7 @@ import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import type { Node } from '@xyflow/react'
 import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import {
-  resolve,
+  resolveGuard,
   type CanvasUndoStep,
   type CanvasAliases,
   type Materialized
@@ -22,7 +22,7 @@ export function materializeCanvasUndo(
   const ops = step[direction]
   const guards = (direction === 'undo' ? step.undoGuards : step.redoGuards) ?? []
   for (const guard of guards) {
-    const target = resolve(guard.id, guard.rev, aliases)
+    const target = resolveGuard(guard, aliases)
     const item = board.items.find((entry) => entry.id === target.id)
     if (target.rev === null ? item !== undefined : item?.rev !== target.rev) {
       return { skipped: true }
@@ -37,7 +37,7 @@ export function materializeCanvasUndo(
         if (!guard) {
           return { skipped: true }
         }
-        const target = resolve(guard.id, guard.rev, aliases)
+        const target = resolveGuard(guard, aliases)
         if (target.rev === null) {
           return { skipped: true }
         }

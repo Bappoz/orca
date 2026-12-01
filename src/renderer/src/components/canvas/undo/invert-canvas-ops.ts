@@ -15,7 +15,8 @@ import {
   type CanvasItemPatch
 } from '../../../../../shared/canvas/canvas-ops'
 
-type Guard = { id: string; rev: number | null }
+// A recreated item has its own revisions, separate from the original op's id.
+type Guard = { id: string; rev: number | null; itemId?: string }
 export type CanvasUndoStep = {
   undo: CanvasOp[]
   redo: CanvasOp[]
@@ -23,6 +24,7 @@ export type CanvasUndoStep = {
   undoGuards?: Guard[]
   redoGuards?: Guard[]
   continuation?: UndoContinuation
+  retryAfterRev?: number
 }
 export type CanvasAliases = ReadonlyMap<string, { id: string; rev: number }>
 export type Pending = {
@@ -40,6 +42,7 @@ export type Materialized =
   | {
       ops: CanvasOp[]
       pending: Pending
+      partial: boolean
       followup?: (aliases: CanvasAliases) => { ops: CanvasOp[] } | { skipped: true }
     }
   | { skipped: true }
@@ -164,6 +167,10 @@ export function resolve(
       rev = next.rev
     }
   }
+}
+
+export function resolveGuard(guard: Guard, aliases: CanvasAliases) {
+  return resolve(guard.itemId ?? guard.id, guard.rev, aliases)
 }
 
 export function materializeUndo(

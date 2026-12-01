@@ -30,7 +30,10 @@ export function prepareMaterialization(
   const restored = new Map(
     deletes.flatMap((op, index) => (drafts[index] ? [[op.id, drafts[index].item] as const] : []))
   )
-  const recovery = canvasReferenceRecovery(board, restored, aliases)
+  let partial = false
+  const recovery = canvasReferenceRecovery(board, restored, aliases, () => {
+    partial = true
+  })
   const deferred: CanvasOp[] = []
   const createdFollowups: { id: string; patch: CanvasItemPatch }[] = []
   const phase: CanvasOp[] = []
@@ -87,7 +90,7 @@ export function prepareMaterialization(
   }
   if (!deferred.length && !createdFollowups.length) {
     pending.ops = phase
-    return { ops: phase, pending }
+    return { ops: phase, pending, partial }
   }
   pending.phaseOneOps = phase
   pending.phaseOneIndices = phaseIndices
@@ -95,6 +98,7 @@ export function prepareMaterialization(
   return {
     ops: phase,
     pending,
+    partial,
     followup(nextAliases) {
       const followupOps: CanvasOp[] = []
       for (const op of deferred) {

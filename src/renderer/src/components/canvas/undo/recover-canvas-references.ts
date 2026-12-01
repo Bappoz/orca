@@ -9,7 +9,13 @@ import type {
   CanvasOp
 } from '../../../../../shared/canvas/canvas-ops'
 import { resolveArrow, type ArrowBox } from '../arrows/arrow-geometry'
-import { resolve, remapPatch, type CanvasAliases, type CanvasUndoStep } from './invert-canvas-ops'
+import {
+  resolve,
+  resolveGuard,
+  remapPatch,
+  type CanvasAliases,
+  type CanvasUndoStep
+} from './invert-canvas-ops'
 
 /** Thread-only writes must not invalidate restoring a deleted target. */
 export function rebaseCommentDetachGuards(
@@ -40,7 +46,7 @@ export function rebaseCommentDetachGuards(
     if (!guard || guard.rev === null) {
       continue
     }
-    const target = resolve(guard.id, guard.rev, aliases)
+    const target = resolveGuard(guard, aliases)
     const item = board.items.find((entry) => entry.id === target.id)
     if (item?.rev === target.rev) {
       continue

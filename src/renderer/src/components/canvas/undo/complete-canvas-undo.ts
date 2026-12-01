@@ -1,5 +1,5 @@
 import type { CanvasApplyReceipt } from '../../../../../shared/canvas/canvas-ops'
-import { aliasKey, resolve, type Pending, type Completion } from './invert-canvas-ops'
+import { aliasKey, resolveGuard, type Pending, type Completion } from './invert-canvas-ops'
 
 function complete(pending: Pending, receipt: CanvasApplyReceipt): Completion {
   const opposite = pending.direction === 'undo' ? 'redo' : 'undo'
@@ -25,12 +25,11 @@ function complete(pending: Pending, receipt: CanvasApplyReceipt): Completion {
       failed = true
       continue
     }
-    const old = resolve(guard.id, guard.rev, pending.aliases)
+    const old = resolveGuard(guard, pending.aliases)
     aliases.set(aliasKey(old.id, old.rev), { id: item.id, rev: item.rev })
-    aliases.set(aliasKey(guard.id, guard.rev), { id: item.id, rev: item.rev })
     aliases.set(aliasKey(guard.id, null), { id: item.id, rev: item.rev })
+    guard.itemId = item.id
     guard.rev = item.rev
-    aliases.set(aliasKey(guard.id, guard.rev), { id: item.id, rev: item.rev })
   }
   for (const [index, op] of pending.ops.entries()) {
     switch (op.op) {
@@ -48,13 +47,10 @@ function complete(pending: Pending, receipt: CanvasApplyReceipt): Completion {
           failed = true
           break
         }
-        const old = resolve(guard.id, guard.rev, pending.aliases)
+        const old = resolveGuard(guard, pending.aliases)
         aliases.set(aliasKey(old.id, old.rev), { id: item.id, rev: item.rev })
-        aliases.set(aliasKey(guard.id, guard.rev), { id: item.id, rev: item.rev })
+        guard.itemId = item.id
         guard.rev = item.rev
-        if (guard.id !== item.id) {
-          aliases.set(aliasKey(guard.id, guard.rev), { id: item.id, rev: item.rev })
-        }
         break
       }
       case 'delete':
@@ -81,10 +77,8 @@ function complete(pending: Pending, receipt: CanvasApplyReceipt): Completion {
         continue
       }
       aliases.set(aliasKey(entry.id, null), { id: item.id, rev: item.rev })
-      aliases.set(aliasKey(entry.id, guard.rev), { id: item.id, rev: item.rev })
       aliases.set(aliasKey(item.id, target.rev), { id: item.id, rev: item.rev })
       guard.rev = item.rev
-      aliases.set(aliasKey(entry.id, guard.rev), { id: item.id, rev: item.rev })
     }
   }
   if (failed) {

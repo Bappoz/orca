@@ -2,7 +2,12 @@ import type { Node } from '@xyflow/react'
 import { completeCanvasPhaseOne } from './complete-canvas-undo'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import {
+  CANVAS_MAX_OPS_PER_APPLY,
+  type CanvasBoard
+} from '../../../../../shared/canvas/canvas-model'
+import type { CanvasApplyReceipt } from '../../../../../shared/canvas/canvas-ops'
+import { useCanvasStore } from '../state/canvas-store'
 import {
   BoardClosedError,
   currentBoard,
@@ -11,8 +16,13 @@ import {
   type ActionContext
 } from './board-write-queue'
 import { storeBoardSource } from './apply-user-ops'
-import { boardAliases, canvasUndoHistory, mergeBoardAliases } from './canvas-undo-history'
-import { resumeCanvasUndo } from './resume-canvas-undo'
+import {
+  boardAliases,
+  canvasUndoHistory,
+  mergeBoardAliases,
+  pushCanvasStep
+} from './canvas-undo-history'
+import { canvasUndoRefusal, resumeCanvasUndo } from './resume-canvas-undo'
 import {
   completeRedo,
   completeUndo,
@@ -82,14 +92,35 @@ async function applyStep(
   if ('skipped' in materialized) {
     return 'skipped'
   }
-  const receipt = await sendBoardOps(boardId, materialized.ops, context)
+  if (materialized.ops.length > CANVAS_MAX_OPS_PER_APPLY) {
+    return 'failed'
+  }
+  let receipt: CanvasApplyReceipt
+  try {
+    receipt = await sendBoardOps(boardId, materialized.ops, context)
+  } catch (error) {
+    if (!context.isOpen()) {
+      throw new BoardClosedError()
+    }
+    const refusal = canvasUndoRefusal(error)
+    if (refusal === 'ambiguous') {
+      pushCanvasStep(boardId, direction, { ...step, retryAfterRev: board.rev })
+    } else if (refusal === 'limit' && materialized.ops.some((op) => op.op === 'create')) {
+      pushCanvasStep(boardId, direction, step)
+    }
+    return 'failed'
+  }
   if (!materialized.followup) {
-    return settle(
+    const outcome = settle(
       boardId,
       direction === 'undo'
         ? completeUndo(materialized.pending, receipt)
         : completeRedo(materialized.pending, receipt)
     )
+    if (outcome !== 'failed' && materialized.partial) {
+      warn(direction, 'partial')
+    }
+    return outcome
   }
   const phaseOne = completeCanvasPhaseOne(materialized.pending, receipt)
   if (!phaseOne) {
@@ -105,7 +136,7 @@ async function applyStep(
   }
   return resumeCanvasUndo(
     boardId,
-    { ops: followup.ops, pending: materialized.pending, receipt },
+    { ops: followup.ops, pending: materialized.pending, receipt, partial: materialized.partial },
     context
   )
 }
@@ -121,25 +152,44 @@ async function runStep(
   if (!board) {
     return
   }
-  const step =
+  const queued =
     direction === 'undo' ? canvasUndoHistory.popUndo(boardId) : canvasUndoHistory.popRedo(boardId)
-  if (!step) {
+  if (!queued) {
     return
   }
+  const { retryAfterRev, ...step } = queued
   try {
-    const outcome = await applyStep(boardId, step, board, context, direction, live)
+    let latest = board
+    if (retryAfterRev !== undefined) {
+      try {
+        latest = await useCanvasStore
+          .getState()
+          .refreshBoardSnapshot(boardId, retryAfterRev, { fresh: true })
+      } catch (error) {
+        if (context.isOpen() && canvasUndoRefusal(error) === 'ambiguous') {
+          pushCanvasStep(boardId, direction, queued)
+        }
+        throw error
+      }
+      if (!context.isOpen()) {
+        throw new BoardClosedError()
+      }
+      // A newer board can contain an already committed create, even if its item was edited or removed.
+      if (latest.rev !== retryAfterRev) {
+        warn(direction, 'failed')
+        return
+      }
+    }
+    const outcome = await applyStep(boardId, step, latest, context, direction, live)
     if (typeof outcome === 'string') {
       warn(direction, outcome)
-    } else if (direction === 'undo') {
-      canvasUndoHistory.pushRedo(boardId, outcome)
     } else {
-      canvasUndoHistory.pushUndo(boardId, outcome)
+      pushCanvasStep(boardId, direction === 'undo' ? 'redo' : 'undo', outcome)
     }
   } catch (error) {
-    if (error instanceof BoardClosedError) {
-      throw error
+    if (context.isOpen() && !(error instanceof BoardClosedError)) {
+      warn(direction, 'failed')
     }
-    warn(direction, 'failed')
   }
 }
 

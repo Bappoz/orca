@@ -15,14 +15,14 @@ const MAX_FETCHES = 4
  *  discarded for it and repeated, so no caller gets a snapshot older than what it needs. */
 export function createSnapshotRefresh(
   store: SnapshotStore
-): (boardId: string, minRev?: number) => Promise<CanvasBoard> {
+): (boardId: string, minRev?: number, options?: { fresh?: boolean }) => Promise<CanvasBoard> {
   const requests = new Map<string, Promise<CanvasBoard>>()
   const needed = new Map<string, number>()
 
-  async function load(boardId: string): Promise<CanvasBoard> {
+  async function load(boardId: string, minRev = 0): Promise<CanvasBoard> {
     for (let fetches = 0; fetches < MAX_FETCHES; fetches++) {
       const board = await getBoard(boardId)
-      if (board.rev < Math.max(needed.get(boardId) ?? 0, store.required(boardId))) {
+      if (board.rev < Math.max(minRev, needed.get(boardId) ?? 0, store.required(boardId))) {
         continue
       }
       const current = store.read(boardId)
@@ -34,7 +34,15 @@ export function createSnapshotRefresh(
     throw new Error('The board snapshot is behind the host.')
   }
 
-  function refresh(boardId: string, minRev = 0): Promise<CanvasBoard> {
+  function refresh(
+    boardId: string,
+    minRev = 0,
+    options?: { fresh?: boolean }
+  ): Promise<CanvasBoard> {
+    // A lost write response needs a read that started after the failed request.
+    if (options?.fresh) {
+      return load(boardId, minRev)
+    }
     needed.set(boardId, Math.max(needed.get(boardId) ?? 0, minRev))
     const pending = requests.get(boardId)
     const request =

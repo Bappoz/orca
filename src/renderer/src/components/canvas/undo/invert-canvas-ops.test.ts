@@ -179,13 +179,17 @@ it('reconciles a recreated id and its revision for redo and older history', () =
     upserted: [{ ...old, id: 'new-id', rev: 2 }],
     removed: []
   })
-  expect(earlierDone).toMatchObject({
-    step: { redoGuards: [{ id: 'n', rev: 2 }] },
-    aliases: new Map([
-      [JSON.stringify(['new-id', 1]), { id: 'new-id', rev: 2 }],
-      [JSON.stringify(['n', 1]), { id: 'new-id', rev: 2 }],
-      [JSON.stringify(['n', 2]), { id: 'new-id', rev: 2 }]
-    ])
+  if (!earlierDone || earlierDone.failed) {
+    throw new Error('missing completion')
+  }
+  expect(
+    materializeRedo(
+      earlierDone.step,
+      { ...board, items: [{ ...old, id: 'new-id', rev: 2 }] },
+      new Map([...aliases, ...earlierDone.aliases])
+    )
+  ).toMatchObject({
+    ops: [{ op: 'update', id: 'new-id', expectedRev: 2, patch: { markdown: 'new' } }]
   })
 })
 

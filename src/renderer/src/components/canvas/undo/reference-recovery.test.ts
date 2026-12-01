@@ -258,3 +258,16 @@ it('keeps a sibling connection when another continuation item disappears', async
   await undoBoard('b1')
   expect(host.current().items.find((item) => item.id === 'older')).toMatchObject({ x: 0 })
 })
+
+it('reports when an arrow is restored without an endpoint missing at the first write', async () => {
+  const host = open([makeNote('n'), makeNote('other'), arrow('a')])
+  await deleteWhiteboardSelection('b1', ['a', 'other'])
+  await host.applyOps('b1', [{ op: 'delete', id: 'n', expectedRev: 1 }])
+
+  await undoBoard('b1')
+
+  expect(host.current().items.find((item) => item.kind === 'arrow')).toMatchObject({
+    from: { x: 432, y: 60 }
+  })
+  expect(toast.error).toHaveBeenCalledTimes(1)
+})

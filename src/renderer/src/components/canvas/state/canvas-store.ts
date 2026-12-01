@@ -46,7 +46,11 @@ type CanvasActions = {
   duplicateBoard: (boardId: string) => Promise<void>
   deleteBoard: (boardId: string) => Promise<void>
   applyFrame: (boardId: string, frame: CanvasBoardFrame) => void
-  refreshBoardSnapshot: (boardId: string, minRev?: number) => Promise<CanvasBoard>
+  refreshBoardSnapshot: (
+    boardId: string,
+    minRev?: number,
+    options?: { fresh?: boolean }
+  ) => Promise<CanvasBoard>
   setViewport: (boardId: string, viewport: CanvasViewport) => void
   setActiveTool: (tool: CanvasTool) => void
   chooseShape: (shape: CanvasShapeVariant) => void

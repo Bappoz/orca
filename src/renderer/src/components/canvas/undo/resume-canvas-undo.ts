@@ -8,7 +8,7 @@ import {
   sendBoardOps,
   type ActionContext
 } from './board-write-queue'
-import { boardAliases, canvasUndoHistory, mergeBoardAliases } from './canvas-undo-history'
+import { boardAliases, mergeBoardAliases, pushCanvasStep } from './canvas-undo-history'
 import {
   completeUndo,
   completeRedo,
@@ -26,19 +26,20 @@ export type UndoContinuation = {
   partial?: boolean
 }
 
-function permanentRefusal(error: unknown): boolean {
-  const code = errorCode(error)
-  return (
-    code !== null &&
-    [
-      'invalid_argument',
-      'not_permitted',
-      'item_not_found',
-      'board_not_found',
-      'stale_rev',
-      'limit_exceeded'
-    ].includes(code)
-  )
+export function canvasUndoRefusal(error: unknown): 'permanent' | 'limit' | 'ambiguous' {
+  switch (errorCode(error)) {
+    case 'limit_exceeded':
+      return 'limit'
+    case 'invalid_argument':
+    case 'not_permitted':
+    case 'item_not_found':
+    case 'board_not_found':
+    case 'stale_rev':
+      return 'permanent'
+    case null:
+    default:
+      return 'ambiguous'
+  }
 }
 
 function combine(a: CanvasApplyReceipt, b: CanvasApplyReceipt): CanvasApplyReceipt {
@@ -94,7 +95,7 @@ export async function resumeCanvasUndo(
         receipt = combine(receipt, await sendBoardOps(boardId, remaining, context))
         remaining = []
       } catch (error) {
-        if (!permanentRefusal(error)) {
+        if (canvasUndoRefusal(error) === 'ambiguous') {
           throw error
         }
       }
@@ -106,7 +107,7 @@ export async function resumeCanvasUndo(
         try {
           receipt = combine(receipt, await sendBoardOps(boardId, ops, context))
         } catch (error) {
-          if (!permanentRefusal(error)) {
+          if (canvasUndoRefusal(error) === 'ambiguous') {
             throw error
           }
           partial = true
@@ -115,12 +116,12 @@ export async function resumeCanvasUndo(
       remaining = remaining.slice(1)
     }
   } catch (error) {
-    if (!(error instanceof BoardClosedError) && !permanentRefusal(error)) {
-      const push =
-        continuation.pending.direction === 'undo'
-          ? canvasUndoHistory.pushUndo
-          : canvasUndoHistory.pushRedo
-      push(boardId, {
+    if (
+      context.isOpen() &&
+      !(error instanceof BoardClosedError) &&
+      canvasUndoRefusal(error) === 'ambiguous'
+    ) {
+      pushCanvasStep(boardId, continuation.pending.direction, {
         ...continuation.pending.step,
         continuation: { ...continuation, ops: remaining, receipt, partial }
       })
