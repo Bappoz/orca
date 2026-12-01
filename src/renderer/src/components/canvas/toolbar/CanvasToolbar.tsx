@@ -199,7 +199,8 @@ export function CanvasToolbar(): React.JSX.Element {
     <Panel
       position="top-center"
       role="toolbar"
-      className="flex items-center gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-sm"
+      // Wraps on a narrow canvas; w-max stops the centring `left: 50%` from halving the width.
+      className="flex w-max max-w-[calc(100%-30px)] flex-wrap items-center justify-center gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-sm"
     >
       {ITEMS.map((item) =>
         item.kind === 'separator' ? (
