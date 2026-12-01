@@ -15,6 +15,8 @@ import { useCanvasStore } from './state/canvas-store'
 import { CanvasBoardMenu } from './CanvasBoardMenu'
 import { useInlineRename } from './use-inline-rename'
 
+const WHEEL_LINE_PX = 16
+
 function isNewTabClick(event: React.MouseEvent): boolean {
   return event.metaKey || event.ctrlKey
 }
@@ -64,13 +66,20 @@ function BoardTab({ boardId }: { boardId: string }): React.JSX.Element {
   const renameBoard = useCanvasStore((s) => s.renameBoard)
   const rename = useInlineRename(name, (next) => void renameBoard(boardId, next))
   const { editing, draft } = rename
+  const tab = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    if (active) {
+      tab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [active, name])
 
   return (
     <div
+      ref={tab}
       role="tab"
       aria-selected={active}
       className={cn(
-        'group flex h-7 max-w-56 items-center gap-1 rounded-md pl-2.5 pr-1 text-xs transition-colors',
+        'group flex h-7 max-w-56 shrink-0 items-center gap-1 rounded-md pl-2.5 pr-1 text-xs transition-colors',
         active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/50'
       )}
     >
@@ -126,7 +135,24 @@ export function CanvasBoardTabs({ onCreate }: { onCreate: () => void }): React.J
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2">
       <BoardSwitcher onCreate={onCreate} />
-      <div role="tablist" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+      <div
+        role="tablist"
+        // A visible scrollbar would grow the row; the wheel and keyboard focus still scroll it.
+        className="scrollbar-none flex min-w-0 items-center gap-1 overflow-x-auto"
+        onWheel={(event) => {
+          if (event.deltaX === 0) {
+            const strip = event.currentTarget
+            // Some wheels report lines or pages instead of pixels.
+            const unit =
+              event.deltaMode === WheelEvent.DOM_DELTA_LINE
+                ? WHEEL_LINE_PX
+                : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+                  ? strip.clientWidth
+                  : 1
+            strip.scrollLeft += event.deltaY * unit
+          }
+        }}
+      >
         {openBoardIds.map((boardId) => (
           <BoardTab key={boardId} boardId={boardId} />
         ))}
