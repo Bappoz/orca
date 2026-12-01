@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { applyCanvasBoardFrame, isCanvasFrameGap } from './canvas-board-frames'
+import {
+  applyCanvasBoardFrame,
+  foldCanvasBoardFrame,
+  isCanvasFrameGap
+} from './canvas-board-frames'
 import { makeBoard, makeNote } from './canvas-board.test-fixture'
 
 const { items: _items, ...meta } = makeBoard()
@@ -66,5 +70,26 @@ describe('applyCanvasBoardFrame', () => {
   it('keeps the board when the stream ends', () => {
     const board = makeBoard()
     expect(applyCanvasBoardFrame(board, { type: 'end' })).toBe(board)
+  })
+})
+
+describe('foldCanvasBoardFrame gaps', () => {
+  const delta = (rev: number) => ({ type: 'changes' as const, rev, upserted: [], removed: [] })
+  const foldRevs = (revs: number[]) =>
+    revs.reduce<Parameters<typeof foldCanvasBoardFrame>[0]>(
+      (state, rev) => foldCanvasBoardFrame(state, 'b1', delta(rev)) ?? state,
+      { boardsById: { b1: makeBoard({ rev: 5 }) }, staleBoardIds: {} }
+    )
+
+  it('ends the gap once late contiguous frames reach the required rev', () => {
+    const state = foldRevs([8, 6, 7, 8])
+    expect(state.boardsById.b1?.rev).toBe(8)
+    expect(state.staleBoardIds).toEqual({})
+  })
+
+  it('keeps the gap while the late frames only partly fill it', () => {
+    const state = foldRevs([8, 6, 7])
+    expect(state.boardsById.b1?.rev).toBe(7)
+    expect(state.staleBoardIds).toEqual({ b1: 8 })
   })
 })

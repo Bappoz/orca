@@ -41,7 +41,7 @@ type FrameState = {
 
 /** The store change one frame makes. A gap raises the board's required rev; a snapshot replaces the
  *  board unless the stored one is already at or past it, and ends the gap only if it reaches the
- *  required rev; a delta applies when it is exactly the next rev. Null when nothing changes. */
+ *  required rev; a delta applies when it is exactly the next rev, and ends the gap the same way. Null when nothing changes. */
 export function foldCanvasBoardFrame(
   state: FrameState,
   boardId: string,
@@ -64,7 +64,14 @@ export function foldCanvasBoardFrame(
     }
   }
   const next = applyCanvasBoardFrame(current, frame)
-  return next && next !== current
-    ? { ...state, boardsById: { ...state.boardsById, [boardId]: next } }
-    : null
+  if (!next || next === current) {
+    return null
+  }
+  const { [boardId]: required, ...rest } = state.staleBoardIds
+  // Late frames can fill a gap too, which makes the pending snapshot read unnecessary.
+  const filled = required !== undefined && next.rev >= required
+  return {
+    boardsById: { ...state.boardsById, [boardId]: next },
+    staleBoardIds: filled ? rest : state.staleBoardIds
+  }
 }
