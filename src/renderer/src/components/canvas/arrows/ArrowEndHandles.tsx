@@ -10,6 +10,7 @@ import { reportCanvasFailure, useCanvasStore } from '../state/canvas-store'
 import { arrowEndOp, arrowTarget } from './arrow-gesture-ops'
 import { arrowEndpointNodes } from './arrow-nodes'
 import { resolveArrow, type ArrowPoint } from './arrow-geometry'
+import { saveArrowBehindFence } from './arrow-save-fence'
 import { ArrowPreview, type ArrowPreviewData } from './ArrowDraftLayer'
 
 type ArrowItem = Extract<CanvasItem, { kind: 'arrow' }>
@@ -38,7 +39,6 @@ function EndHandle({
     [element]
   )
   const captured = React.useRef<{ item: ArrowItem; start: ArrowPoint } | null>(null)
-  const saving = React.useRef(false)
   const frame = React.useRef<number | null>(null)
   const next = React.useRef<ArrowPreviewData | null>(null)
   const [preview, setPreview] = React.useState<ArrowPreviewData | null>(null)
@@ -68,14 +68,9 @@ function EndHandle({
   }
   const commit = (item: ArrowItem, anchor: Parameters<typeof arrowEndOp>[2]): void => {
     const op = arrowEndOp(item, end, anchor)
-    if (op && !saving.current) {
-      saving.current = true
-      void applyUserOps(boardId, [op]).then(
-        () => {
-          saving.current = false
-        },
+    if (op) {
+      void saveArrowBehindFence(boardId, itemId, () => applyUserOps(boardId, [op])).catch(
         (error: unknown) => {
-          saving.current = false
           reportCanvasFailure(error, t('canvas.whiteboard.saveFailed', 'Could not save the change'))
         }
       )

@@ -118,3 +118,108 @@ it('rebinds then frees an endpoint through the shared capture and one undo batch
   })
   expect(toast.error).not.toHaveBeenCalled()
 })
+
+it('sends the next nudge with the saved rev when the stream lags behind the receipt', async () => {
+  const board = makeBoard({
+    items: [
+      {
+        ...makeNote('a', 3),
+        kind: 'arrow',
+        label: '',
+        from: { x: 0, y: 200 },
+        to: { x: 100, y: 200 }
+      }
+    ]
+  })
+  useCanvasStore.getState().applyFrame('b1', { type: 'snapshot', board })
+  const host = createFakeCanvasHost(board, () => {}, { lagging: true })
+  client.applyOps.mockImplementation(host.applyOps)
+  client.getBoard.mockImplementation(async () => host.snapshot())
+  const { getByRole } = render(
+    <CanvasBoardIdContext.Provider value="b1">
+      <ArrowEndHandles
+        itemId="a"
+        from={{ x: 0, y: 200 }}
+        to={{ x: 100, y: 200 }}
+        origin={{ x: 0, y: 200 }}
+      />
+    </CanvasBoardIdContext.Provider>
+  )
+  const handle = getByRole('button', { name: 'Arrow end' })
+  await act(async () => fireEvent.keyDown(handle, { key: 'ArrowRight' }))
+  await act(async () => fireEvent.keyDown(handle, { key: 'ArrowRight' }))
+  expect(host.current().items[0]).toMatchObject({ rev: 5, to: { x: 102, y: 200 } })
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+function renderLaggingArrow() {
+  const board = makeBoard({
+    items: [
+      {
+        ...makeNote('a', 3),
+        kind: 'arrow',
+        label: '',
+        from: { x: 0, y: 200 },
+        to: { x: 100, y: 200 }
+      }
+    ]
+  })
+  useCanvasStore.getState().applyFrame('b1', { type: 'snapshot', board })
+  const host = createFakeCanvasHost(
+    board,
+    (frame) => useCanvasStore.getState().applyFrame('b1', frame),
+    { lagging: true }
+  )
+  client.applyOps.mockImplementation(host.applyOps)
+  const mount = () =>
+    render(
+      <CanvasBoardIdContext.Provider value="b1">
+        <ArrowEndHandles
+          itemId="a"
+          from={{ x: 0, y: 200 }}
+          to={{ x: 100, y: 200 }}
+          origin={{ x: 0, y: 200 }}
+        />
+      </CanvasBoardIdContext.Provider>
+    )
+  const nudge = (view: ReturnType<typeof mount>, name: string) =>
+    act(async () => {
+      fireEvent.keyDown(view.getByRole('button', { name }), { key: 'ArrowRight' })
+    })
+  return { host, mount, nudge }
+}
+
+it('holds the other end of the arrow until the first save has its receipt', async () => {
+  const { host, mount, nudge } = renderLaggingArrow()
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  client.applyOps.mockImplementation(async (boardId, ops) => {
+    await gate
+    return host.applyOps(boardId, ops)
+  })
+  client.getBoard.mockImplementation(async () => host.snapshot())
+  const view = mount()
+  await nudge(view, 'Arrow end')
+  await nudge(view, 'Arrow start')
+  await act(async () => release())
+  expect(host.current().items[0]).toMatchObject({ rev: 4, to: { x: 101, y: 200 } })
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it('keeps the fence across a remount and opens it once the stream reaches the saved rev', async () => {
+  const { host, mount, nudge } = renderLaggingArrow()
+  // The catch-up read never answers.
+  client.getBoard.mockImplementation(() => new Promise(() => {}))
+  const first = mount()
+  await nudge(first, 'Arrow end')
+  first.unmount()
+  const second = mount()
+  await nudge(second, 'Arrow end')
+  expect(client.applyOps).toHaveBeenCalledTimes(1)
+  await act(async () => host.deliver())
+  await nudge(second, 'Arrow end')
+  expect(host.current().items[0]).toMatchObject({ rev: 5, to: { x: 102, y: 200 } })
+  expect(toast.error).not.toHaveBeenCalled()
+})
