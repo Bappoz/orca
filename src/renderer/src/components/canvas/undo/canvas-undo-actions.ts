@@ -114,7 +114,7 @@ async function applyStep(
   }
   try {
     if (ops.length) {
-      receipt = combineCanvasUndoReceipts(receipt, await sendBoardOps(boardId, ops, context))
+      receipt = combineCanvasUndoReceipts(receipt, await sendBoardOps(boardId, ops, context, false))
     }
   } catch (error) {
     if (!context.isOpen()) {
@@ -125,7 +125,7 @@ async function applyStep(
       pushCanvasStep(boardId, direction, {
         ...logicalStep,
         retry: {
-          attempt: materialized,
+          attempt: { ...materialized, editedRestores: retry?.attempt.editedRestores },
           knownIds: retry?.knownIds ?? new Set(board.items.map((item) => item.id))
         }
       })
@@ -189,7 +189,7 @@ async function runStep(
           .getState()
           .refreshBoardSnapshot(boardId, queued.retry.attempt.pending.board.rev, { fresh: true })
       } catch (error) {
-        if (context.isOpen() && canvasUndoRefusal(error) === 'ambiguous') {
+        if (context.isOpen()) {
           pushCanvasStep(boardId, direction, queued)
         }
         throw error

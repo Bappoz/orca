@@ -1,4 +1,10 @@
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
+import {
+  beforeDeadline,
+  DEADLINE_PASSED,
+  monotonicNow
+} from '../../../../../shared/concurrency/deadline-settle-notifier'
+import { RemoteRuntimeClientError } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
 import { getBoard } from './canvas-board-client'
 
 type SnapshotStore = {
@@ -9,6 +15,7 @@ type SnapshotStore = {
 }
 
 const MAX_FETCHES = 4
+const SNAPSHOT_DEADLINE_MS = 10_000
 
 /** Reads a board from the host, returning one at or above `minRev` and the board's own watermark.
  *  Callers for one board share a read, but a read that began before a caller's rev was known is
@@ -20,8 +27,12 @@ export function createSnapshotRefresh(
   const needed = new Map<string, number>()
 
   async function load(boardId: string, minRev = 0, fresh = false): Promise<CanvasBoard> {
+    const deadline = monotonicNow() + SNAPSHOT_DEADLINE_MS
     for (let fetches = 0; fetches < MAX_FETCHES; fetches++) {
-      const board = await getBoard(boardId)
+      const board = await beforeDeadline(getBoard(boardId), deadline)
+      if (board === DEADLINE_PASSED) {
+        throw new RemoteRuntimeClientError('runtime_timeout', 'Timed out reading the Canvas board.')
+      }
       if (board.rev < Math.max(minRev, needed.get(boardId) ?? 0, store.required(boardId))) {
         continue
       }

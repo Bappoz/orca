@@ -3,7 +3,8 @@ import { useAppStore } from '@/store/index'
 import type { CanvasPaneRef } from '../../../../../shared/canvas/canvas-model'
 import { paneTabLocation } from '../live/pane-pty'
 import { paneIdentity } from '../live/live-ids'
-import { applyOps, getBoard } from '../state/canvas-board-client'
+import { getBoard } from '../state/canvas-board-client'
+import { applyCanvasOpsTrackingCreates } from '../state/canvas-created-items'
 
 type Placement = 'created' | 'skipped'
 
@@ -29,7 +30,7 @@ async function place(args: {
   if (!paneTabLocation(args.ref.paneKey, useAppStore.getState())) {
     throw new Error(translate('canvas.addTab.gone', 'This terminal is no longer open.'))
   }
-  await applyOps(args.boardId, [
+  await applyCanvasOpsTrackingCreates(args.boardId, [
     { op: 'create', item: { kind: 'pane', x: args.point.x, y: args.point.y, pane: args.ref } }
   ])
   return 'created'

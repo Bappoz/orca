@@ -1,5 +1,6 @@
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasApplyReceipt, CanvasOp } from '../../../../../shared/canvas/canvas-ops'
+import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { errorCode } from '../state/canvas-failure'
 import { storeBoardSource } from './apply-user-ops'
 import {
@@ -33,6 +34,9 @@ export function canvasUndoRefusal(error: unknown): 'permanent' | 'limit' | 'ambi
     case 'runtime_timeout':
     case 'remote_runtime_unavailable':
     case 'runtime_unavailable':
+    case 'runtime_manually_disconnected':
+    case 'unauthorized':
+    case RUNTIME_RPC_QUEUE_OVERLOAD_CODE:
     case 'invalid_runtime_response':
     case null:
       return 'ambiguous'

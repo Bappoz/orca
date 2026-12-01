@@ -94,7 +94,7 @@ beforeEach(() => {
   useCanvasStore.setState(useCanvasStore.getInitialState(), true)
   useCanvasStore.setState({ boardsById: { b1: board } })
   client.getBoard.mockResolvedValue({ items: [] })
-  client.applyOps.mockResolvedValue({})
+  client.applyOps.mockResolvedValue({ rev: 1, removed: [], upserted: [] })
   workspaceModel.state = {
     workspaces: [
       { id: 'wt-1', name: 'main' },

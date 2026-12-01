@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { CanvasItem } from '../../../shared/canvas/canvas-model'
+import { CANVAS_INITIAL_ITEM_REV, type CanvasItem } from '../../../shared/canvas/canvas-model'
 import type { CanvasActor, CanvasOpSchema } from '../../../shared/canvas/canvas-ops'
 import { canvasCreateGeometry } from '../../../shared/canvas/canvas-create-geometry'
 import { checkReferences, definedFields, validItem } from './canvas-item-checks'
@@ -23,7 +23,7 @@ export function createItem(
       author: actor,
       createdAt: deps.now,
       updatedAt: deps.now,
-      rev: 1,
+      rev: CANVAS_INITIAL_ITEM_REV,
       ...definedFields({ locked: draft.locked }),
       ...ownFields(draft, actor, deps)
     },

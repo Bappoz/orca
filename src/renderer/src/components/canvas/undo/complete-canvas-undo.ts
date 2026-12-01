@@ -1,4 +1,7 @@
 import type { CanvasApplyReceipt } from '../../../../../shared/canvas/canvas-ops'
+import { CANVAS_INITIAL_ITEM_REV } from '../../../../../shared/canvas/canvas-model'
+import { rememberCanvasCreates, wasCreatedInCanvasWindow } from '../state/canvas-created-items'
+import { canvasUndoHistory } from './canvas-undo-history'
 import { aliasKey, resolveGuard, type Pending, type Completion } from './invert-canvas-ops'
 
 function complete(pending: Pending, receipt: CanvasApplyReceipt): Completion {
@@ -26,6 +29,12 @@ function complete(pending: Pending, receipt: CanvasApplyReceipt): Completion {
       continue
     }
     const old = resolveGuard(guard, pending.aliases)
+    const boardId = pending.board.id
+    if (wasCreatedInCanvasWindow(boardId, old.id)) {
+      rememberCanvasCreates(boardId, [item])
+    }
+    const edited = old.rev !== null && old.rev > CANVAS_INITIAL_ITEM_REV
+    canvasUndoHistory.replaceRetryId(boardId, old.id, item.id, edited)
     aliases.set(aliasKey(old.id, old.rev), { id: item.id, rev: item.rev })
     aliases.set(aliasKey(guard.id, null), { id: item.id, rev: item.rev })
     guard.itemId = item.id

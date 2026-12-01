@@ -12,6 +12,17 @@ export function createCanvasUndoStore() {
     return value
   }
   return {
+    replaceRetryId(id: string, previous: string, replacement: string, edited: boolean) {
+      const value = boards.get(id)
+      for (const { retry } of [...(value?.undo ?? []), ...(value?.redo ?? [])]) {
+        if (retry?.knownIds.delete(previous)) {
+          retry.knownIds.add(replacement)
+        } else if (retry && (edited || retry.attempt.editedRestores?.has(previous))) {
+          retry.attempt.editedRestores ??= new Set()
+          retry.attempt.editedRestores.add(replacement)
+        }
+      }
+    },
     hasBoard(id: string): boolean {
       return boards.has(id)
     },

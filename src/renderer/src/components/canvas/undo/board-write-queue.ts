@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasApplyReceipt, CanvasOp } from '../../../../../shared/canvas/canvas-ops'
-import { applyOps } from '../state/canvas-board-client'
+import { applyCanvasOpsTrackingCreates, forgetCanvasCreates } from '../state/canvas-created-items'
 
 /** The board was closed or deleted before this queued action reached the host. */
 export class BoardClosedError extends Error {
@@ -87,10 +87,11 @@ export type BoardSource = {
 export async function sendBoardOps(
   boardId: string,
   ops: CanvasOp[],
-  context: ActionContext
+  context: ActionContext,
+  trackCreates = true
 ): Promise<CanvasApplyReceipt> {
   context.markDispatched()
-  const receipt = await applyOps(boardId, ops)
+  const receipt = await applyCanvasOpsTrackingCreates(boardId, ops, trackCreates)
   if (!context.isOpen()) {
     toast.error(
       translate(
@@ -127,6 +128,7 @@ export function currentBoard(
 }
 
 export function forgetBoardWrites(boardId: string): void {
+  forgetCanvasCreates(boardId)
   lastReceipts.delete(boardId)
   const queue = queues.get(boardId)
   if (!queue) {

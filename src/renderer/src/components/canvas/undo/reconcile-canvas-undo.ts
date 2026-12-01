@@ -1,4 +1,8 @@
-import type { CanvasBoard, CanvasItem } from '../../../../../shared/canvas/canvas-model'
+import {
+  CANVAS_INITIAL_ITEM_REV,
+  type CanvasBoard,
+  type CanvasItem
+} from '../../../../../shared/canvas/canvas-model'
 import {
   CanvasItemDraftSchema,
   CanvasItemPatchSchema,
@@ -11,6 +15,7 @@ import {
   type CanvasPlacementItem
 } from '../../../../../shared/canvas/canvas-create-geometry'
 import type { CanvasUndoAttempt } from './invert-canvas-ops'
+import { wasCreatedInCanvasWindow } from '../state/canvas-created-items'
 
 function draftKey(value: unknown): string | undefined {
   const parsed = CanvasItemDraftSchema.safeParse(value)
@@ -35,25 +40,17 @@ function matchCreates(
   }
   const kinds = new Set(creates.map((op) => op.item.kind))
   const possible = board.items.filter(
-    (item) => !knownIds.has(item.id) && item.author.kind === 'user' && kinds.has(item.kind)
+    (item) =>
+      item.author.kind === 'user' &&
+      kinds.has(item.kind) &&
+      !knownIds.has(item.id) &&
+      !wasCreatedInCanvasWindow(board.id, item.id)
   )
   if (!possible.length) {
     return []
   }
-  if (possible.length !== creates.length) {
-    return null
-  }
   const candidates = new Map<string, CanvasItem[]>()
-  for (const item of possible) {
-    const key = draftKey(item)
-    if (!key) {
-      return null
-    }
-    const matches = candidates.get(key) ?? []
-    matches.push(item)
-    candidates.set(key, matches)
-  }
-  const adopted: CanvasItem[] = []
+  const drafts: string[] = []
   const layout = new Map<string | symbol, CanvasPlacementItem>(
     attempt.pending.board.items.map((item) => [item.id, item])
   )
@@ -74,7 +71,32 @@ function matchCreates(
     const geometry = canvasCreateGeometry(op.item, layout)
     layout.set(Symbol(), { kind: op.item.kind, ...geometry })
     const key = draftKey({ ...op.item, ...geometry })
-    const item = key && candidates.get(key)?.shift()
+    if (!key) {
+      return null
+    }
+    drafts.push(key)
+    candidates.set(key, [])
+  }
+  let matched = 0
+  for (const item of possible) {
+    const key = draftKey(item)
+    const matches = key ? candidates.get(key) : undefined
+    if (matches) {
+      matches.push(item)
+      matched++
+    } else if (item.rev > CANVAS_INITIAL_ITEM_REV || attempt.editedRestores?.has(item.id)) {
+      return null
+    }
+  }
+  if (!matched) {
+    return []
+  }
+  if (matched !== drafts.length) {
+    return null
+  }
+  const adopted: CanvasItem[] = []
+  for (const key of drafts) {
+    const item = candidates.get(key)?.shift()
     if (!item) {
       return null
     }

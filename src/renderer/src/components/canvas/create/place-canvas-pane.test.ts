@@ -20,7 +20,7 @@ describe('placeCanvasPane', () => {
   beforeEach(() => {
     client.getBoard.mockReset()
     client.applyOps.mockReset()
-    client.applyOps.mockResolvedValue({})
+    client.applyOps.mockResolvedValue({ rev: 1, removed: [], upserted: [] })
     app.state = { tabsByWorktree: { 'wt-1': [{ id: 'tab-1' }] }, terminalLayoutsByTabId: {} }
   })
 
