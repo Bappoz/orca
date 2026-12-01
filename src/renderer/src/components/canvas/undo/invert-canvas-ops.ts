@@ -24,7 +24,7 @@ export type CanvasUndoStep = {
   undoGuards?: Guard[]
   redoGuards?: Guard[]
   continuation?: UndoContinuation
-  retryAfterRev?: number
+  retry?: CanvasUndoAttempt
 }
 export type CanvasAliases = ReadonlyMap<string, { id: string; rev: number }>
 export type Pending = {
@@ -38,14 +38,13 @@ export type Pending = {
   originalIndices?: number[]
   createdFollowups?: { id: string; patch: CanvasItemPatch }[]
 }
-export type Materialized =
-  | {
-      ops: CanvasOp[]
-      pending: Pending
-      partial: boolean
-      followup?: (aliases: CanvasAliases) => { ops: CanvasOp[] } | { skipped: true }
-    }
-  | { skipped: true }
+export type CanvasUndoAttempt = {
+  ops: CanvasOp[]
+  pending: Pending
+  partial: boolean
+  followup?: (aliases: CanvasAliases) => { ops: CanvasOp[] } | { skipped: true }
+}
+export type Materialized = CanvasUndoAttempt | { skipped: true }
 export type Completion =
   | { step: CanvasUndoStep; aliases: Map<string, { id: string; rev: number }>; failed?: false }
   | { failed: true; aliases: Map<string, { id: string; rev: number }>; step?: never }

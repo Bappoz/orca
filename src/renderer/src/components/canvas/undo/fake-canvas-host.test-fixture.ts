@@ -10,6 +10,7 @@ import {
   type CanvasOp
 } from '../../../../../shared/canvas/canvas-ops'
 import { checkReferences } from '../../../../../main/runtime/canvas/canvas-item-checks'
+import { createItem } from '../../../../../main/runtime/canvas/canvas-item-create'
 
 type Listener = (frame: CanvasBoardFrame) => void
 
@@ -61,19 +62,12 @@ export function createFakeCanvasHost(
     for (const op of ops) {
       if (op.op === 'create') {
         const draft = CanvasItemDraftSchema.parse(op.item)
-        checkReferences(draft, new Map(items.map((item) => [item.id, item])), `fake-${counter + 1}`)
-        const top = Math.max(0, ...items.map((item) => item.z)) + 1
-        const created = CanvasItemSchema.parse({
-          ...draft,
-          frameId: draft.frameId ?? null,
-          ...(draft.kind === 'arrow' ? { x: 0, y: 0, w: 0, h: 0 } : {}),
-          id: `fake-${++counter}`,
-          z: top,
-          author: { kind: 'user' },
-          createdAt: 1,
-          updatedAt: 1,
-          rev: 1
-        })
+        const created = createItem(
+          draft,
+          new Map(items.map((item) => [item.id, item])),
+          { kind: 'user' },
+          { now: 1, newItemId: () => `fake-${++counter}` }
+        )
         items = [...items, created]
         upserted.set(created.id, created)
       } else if (op.op === 'update') {

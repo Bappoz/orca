@@ -512,15 +512,44 @@ describe('retrying the first undo or redo write', () => {
     expect(host.current().items).toHaveLength(1000)
   })
 
+  it.each(['create and delete', 'update'])(
+    'retries disconnected undo and redo across unrelated agent edits for %s',
+    async (kind) => {
+      const host = openBoard(makeBoard({ items: [makeNote('n'), makeNote('agent')] }))
+      route(host)
+      await (kind === 'update'
+        ? applyUserOps('b1', [
+            { op: 'update', id: 'n', expectedRev: 1, patch: { markdown: 'updated' } }
+          ])
+        : deleteNote('n'))
+
+      client.applyOps.mockRejectedValueOnce(new Error('Disconnected'))
+      await undoBoard('b1')
+      host.agentPatch('agent', { markdown: 'agent edit' })
+      await undoBoard('b1')
+      expect(noteText()).toContain('n')
+
+      client.applyOps.mockRejectedValueOnce(new Error('Disconnected'))
+      await redoBoard('b1')
+      host.agentPatch('agent', { markdown: 'later agent edit' })
+      await redoBoard('b1')
+      expect(noteText().sort()).toEqual(
+        kind === 'update' ? ['later agent edit', 'updated'] : ['later agent edit']
+      )
+    }
+  )
+
   it.each(['undo', 'redo'])(
-    'uses the authoritative board when a %s create may have landed',
+    'adopts a landed %s create and records its inverse',
     async (direction) => {
       const host = openBoard(makeBoard({ items: direction === 'undo' ? [makeNote('n')] : [] }))
       route(host)
       if (direction === 'undo') {
         await deleteNote('n')
       } else {
-        await applyUserOps('b1', [createNote('n')])
+        await applyUserOps('b1', [
+          { op: 'create', item: { kind: 'note', markdown: 'n', x: 0, y: 0 } }
+        ])
         await undoBoard('b1')
       }
       const action = direction === 'undo' ? undoBoard : redoBoard
@@ -531,16 +560,88 @@ describe('retrying the first undo or redo write', () => {
       })
       await action('b1')
       const [created] = host.current().items
-      host.dropNextFrame()
-      host.agentPatch(created.id, { markdown: 'agent edit' })
       await action('b1')
 
       expect(host.current().items).toEqual([
-        expect.objectContaining({ id: created.id, markdown: 'agent edit' })
+        expect.objectContaining({ id: created.id, markdown: 'n' })
       ])
-      expect(noteText()).toEqual(['agent edit'])
+      expect(noteText()).toEqual(['n'])
+      await (direction === 'undo' ? redoBoard : undoBoard)('b1')
+      expect(noteText()).toEqual([])
     }
   )
+
+  it('preserves the inverse of a landed batch with both a create and a guarded update', async () => {
+    const host = openBoard(makeBoard({ items: [makeNote('n'), makeNote('other')] }))
+    route(host)
+    await applyUserOps('b1', [
+      { op: 'delete', id: 'n', expectedRev: 1 },
+      { op: 'update', id: 'other', expectedRev: 1, patch: { markdown: 'updated' } }
+    ])
+    client.applyOps.mockImplementationOnce(async (boardId, ops) => {
+      await host.applyOps(boardId, ops)
+      throw new Error('Response lost')
+    })
+    await undoBoard('b1')
+    await host.applyOps('b1', [{ op: 'create', item: { ...createNote('n').item, x: 500 } }])
+    await undoBoard('b1')
+
+    expect(host.current().items).toEqual([
+      expect.objectContaining({ id: 'other', markdown: 'other' }),
+      expect.objectContaining({ id: 'fake-1', markdown: 'n', x: 0 }),
+      expect.objectContaining({ id: 'fake-2', markdown: 'n', x: 500 })
+    ])
+    await redoBoard('b1')
+    expect(host.current().items).toEqual([
+      expect.objectContaining({ id: 'other', markdown: 'updated' }),
+      expect.objectContaining({ id: 'fake-2', markdown: 'n', x: 500 })
+    ])
+  })
+
+  it('adopts a landed batch whose creates use automatic placement', async () => {
+    const host = openBoard(makeBoard({ items: [] }))
+    route(host)
+    await applyUserOps('b1', [
+      { op: 'create', item: { kind: 'note', markdown: 'first' } },
+      { op: 'create', item: { kind: 'note', markdown: 'second' } }
+    ])
+    await undoBoard('b1')
+    client.applyOps.mockImplementationOnce(async (boardId, ops) => {
+      await host.applyOps(boardId, ops)
+      throw new Error('Response lost')
+    })
+    await redoBoard('b1')
+    await redoBoard('b1')
+    expect(host.current().items).toEqual([
+      expect.objectContaining({ id: 'fake-3', markdown: 'first', x: 0 }),
+      expect.objectContaining({ id: 'fake-4', markdown: 'second', x: 280 })
+    ])
+    await undoBoard('b1')
+    expect(noteText()).toEqual([])
+  })
+
+  it('retires an ambiguous create with one warning and reaches older undo', async () => {
+    const host = openBoard(makeBoard({ items: [makeNote('older'), makeNote('n')] }))
+    route(host)
+    await applyUserOps('b1', [
+      { op: 'update', id: 'older', expectedRev: 1, patch: { markdown: 'updated' } }
+    ])
+    await deleteNote('n')
+    const draft = createNote('n').item
+    client.applyOps.mockRejectedValueOnce(new Error('Disconnected'))
+    await undoBoard('b1')
+    await host.applyOps('b1', [
+      { op: 'create', item: draft },
+      { op: 'create', item: draft }
+    ])
+    toast.error.mockClear()
+    await undoBoard('b1')
+    expect(noteText().sort()).toEqual(['n', 'n', 'updated'])
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    await undoBoard('b1')
+    expect(noteText().sort()).toEqual(['n', 'n', 'older'])
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
 
   it('drops a permanently refused first write so older undo stays reachable', async () => {
     const host = openBoard(makeBoard({ items: [makeNote('older'), makeNote('newer')] }))
