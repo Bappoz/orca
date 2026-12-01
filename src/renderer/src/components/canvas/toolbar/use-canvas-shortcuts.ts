@@ -54,6 +54,7 @@ type CanvasCommand = (typeof COMMANDS)[number]
 type CanvasKeyAction =
   | { kind: 'tool'; tool: CanvasTool }
   | { kind: 'command'; command: CanvasCommand }
+  | { kind: 'focusProperties' }
 
 const REPEATABLE = new Set<CanvasCommand>(['canvas.zoomIn', 'canvas.zoomOut'])
 
@@ -69,7 +70,17 @@ function matchCanvasKey(
     return { kind: 'tool', tool }
   }
   const command = COMMANDS.find(matches)
-  return command ? { kind: 'command', command } : null
+  if (command) {
+    return { kind: 'command', command }
+  }
+  return matches('canvas.focusProperties') ? { kind: 'focusProperties' } : null
+}
+
+/** False when no bar is showing that can take focus. */
+function focusPropertiesBar(root: HTMLElement): boolean {
+  const stop = root.querySelector<HTMLElement>('[data-canvas-properties-bar] button[tabindex="0"]')
+  stop?.focus()
+  return stop !== null && document.activeElement === stop
 }
 
 /** Flow-space centre of the canvas element; where a create opens when no pointer was seen. */
@@ -96,7 +107,7 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
   const openLive = useCanvasLiveFocus(boardId)
   const t = useTranslate()
   const pointer = useRef<{ x: number; y: number } | null>(null)
-  const run = useLatestHandler((action: CanvasKeyAction) => {
+  const run = useLatestHandler((action: Exclude<CanvasKeyAction, { kind: 'focusProperties' }>) => {
     const store = useCanvasStore.getState()
     if (action.kind === 'tool') {
       store.setActiveTool(action.tool)
@@ -158,6 +169,14 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       if (!node || !canvasShortcutAllowed(event, node)) {
         return
       }
+      // Escape in the properties bar only returns focus; capture would otherwise act on it first.
+      if (
+        event.key === 'Escape' &&
+        event.target instanceof Element &&
+        event.target.closest('[data-canvas-properties-bar]')
+      ) {
+        return
+      }
       if (
         event.key === 'Escape' &&
         !event.repeat &&
@@ -210,6 +229,20 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       }
       const action = matchCanvasKey(event, platform, useAppStore.getState().keybindings)
       if (!action) {
+        return
+      }
+      if (action.kind === 'focusProperties') {
+        // An open live card keeps this key even on its own buttons.
+        const liveNodeId = useCanvasLivePane.getState().live?.nodeId
+        const inLiveCard =
+          liveNodeId !== undefined &&
+          event.target instanceof Element &&
+          event.target.closest<HTMLElement>('.react-flow__node')?.dataset.id === liveNodeId
+        // Without a bar to focus, the key stays with whatever has it.
+        if (!inLiveCard && focusPropertiesBar(node)) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
         return
       }
       event.preventDefault()

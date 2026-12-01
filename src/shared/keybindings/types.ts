@@ -160,6 +160,7 @@ export type KeybindingActionId =
   | 'canvas.undo'
   | 'canvas.redo'
   | 'canvas.delete'
+  | 'canvas.focusProperties'
   | PluginKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>

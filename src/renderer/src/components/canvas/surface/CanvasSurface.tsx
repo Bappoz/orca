@@ -216,7 +216,8 @@ export function CanvasSurface({
       ref={root}
       tabIndex={-1}
       style={{ touchAction: drawing ? 'none' : undefined }}
-      className="relative flex min-h-0 min-w-0 flex-1 outline-none"
+      // The ring is an overlay because the flow would paint over one drawn on the root itself.
+      className="relative flex min-h-0 min-w-0 flex-1 outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset focus-visible:after:content-['']"
       // Clicking the surface gives it focus, so its keys reach the canvas instead of the page.
       onPointerDownCapture={(event) => focusSurfaceOnPointerDown(root.current, event)}
     >

@@ -13,7 +13,7 @@ import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
-import { nextAppRailFocusIndex } from './app-rail-roving-focus'
+import { nextRovingFocusIndex, VERTICAL_ROVING_KEYS } from '@/lib/roving-focus-index'
 import { WORKSPACE_LIST_REGION_ID } from './app-rail-layout'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
 import { decodeRailListState, selectRailListState } from './app-rail-list-state'
@@ -274,7 +274,7 @@ export function AppRail({
     ) {
       return
     }
-    const next = nextAppRailFocusIndex(event.key, index, items.length)
+    const next = nextRovingFocusIndex(event.key, index, items.length, VERTICAL_ROVING_KEYS)
     if (next === null) {
       return
     }

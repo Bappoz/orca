@@ -30,6 +30,8 @@ import { useKeepEventsFromFlow } from '../live/nodes/keep-events-from-flow'
 import { useCanvasStore } from '../state/canvas-store'
 import { useNoteDraftStore } from '../whiteboard/note-draft-store'
 import { availableBarHeight, availableBarWidth, placeBar } from './clamp-to-bounds'
+import { usePropertiesBarFocus } from './use-properties-bar-focus'
+import { useRovingToolbarFocus } from '../toolbar/use-roving-toolbar-focus'
 import {
   applyPropertyOps,
   colorOps,
@@ -92,6 +94,9 @@ function PropertiesBarContent({
   const t = useTranslate()
   const [element, setElement] = React.useState<HTMLDivElement | null>(null)
   useKeepEventsFromFlow(element)
+  const [toolbar, setToolbar] = React.useState<HTMLDivElement | null>(null)
+  const roving = useRovingToolbarFocus(toolbar)
+  const returnFocus = usePropertiesBarFocus(root, toolbar)
   const [shift, setShift] = React.useState({ x: 0, y: 0 })
   const [limit, setLimit] = React.useState<{ width: number; height: number }>()
   const viewport = useViewport()
@@ -169,6 +174,7 @@ function PropertiesBarContent({
   return (
     <div ref={setElement} className="w-max">
       <div
+        ref={setToolbar}
         role="toolbar"
         aria-label={t('canvas.properties.label', 'Item properties')}
         className="scrollbar-sleek flex w-max flex-wrap items-center gap-0.5 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-sm"
@@ -177,11 +183,14 @@ function PropertiesBarContent({
           maxHeight: limit?.height,
           transform: `translate(${shift.x}px, ${shift.y}px)`
         }}
+        data-canvas-properties-bar=""
+        onFocus={(event) => {
+          roving.onFocus(event)
+          returnFocus.onFocus(event)
+        }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation()
-            root.current?.focus()
-          }
+          roving.onKeyDown(event)
+          returnFocus.onKeyDown(event)
         }}
       >
         {!allLocked ? (

@@ -127,5 +127,16 @@ export const KEYBINDING_DEFINITION_CANVAS: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Delete', 'Backspace']),
     // The canvas refuses these while a note, input or terminal has focus (canvasShortcutAllowed).
     allowBareKeybindings: true
+  },
+  {
+    id: 'canvas.focusProperties',
+    title: 'Focus item properties',
+    group: 'Canvas',
+    scope: 'canvas',
+    conflictGroups: CANVAS_CONFLICT_GROUPS,
+    searchKeywords: ['shortcut', 'canvas', 'properties', 'toolbar', 'focus', 'keyboard'],
+    // Not Alt+F10: GNOME maximizes the window with it, and macOS opens Sound settings on Option+F10.
+    defaultBindings: platformBindings(['Shift+P']),
+    allowShiftOnlyKeybindings: true
   }
 ]

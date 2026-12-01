@@ -35,6 +35,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 import { CANVAS_SHAPES } from '../../../../../shared/canvas/canvas-model'
 import { useCanvasStore } from '../state/canvas-store'
+import { useRovingToolbarFocus } from './use-roving-toolbar-focus'
 import type { CanvasTool } from '../state/canvas-tools'
 import type { CanvasShapeVariant } from '../whiteboard/place-whiteboard-item'
 import { canvasCenterPoint } from './use-canvas-shortcuts'
@@ -195,8 +196,13 @@ export function CanvasToolbar(): React.JSX.Element {
   const setActiveTool = useCanvasStore((s) => s.setActiveTool)
   const requestCreate = useCanvasStore((s) => s.requestCreate)
   const flow = useReactFlow()
+  const [toolbar, setToolbar] = React.useState<HTMLDivElement | null>(null)
+  const roving = useRovingToolbarFocus(toolbar)
   return (
     <Panel
+      ref={setToolbar}
+      aria-label={t('canvas.tool.paletteLabel', 'Canvas tools')}
+      {...roving}
       position="top-center"
       role="toolbar"
       // Wraps on a narrow canvas; w-max stops the centring `left: 50%` from halving the width.

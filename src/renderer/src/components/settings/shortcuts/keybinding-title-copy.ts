@@ -176,6 +176,8 @@ const STATIC_TITLE_COPY = {
   'canvas.undo': () => translate('keybindings.title.canvasUndo', 'Undo canvas change'),
   'canvas.redo': () => translate('keybindings.title.canvasRedo', 'Redo canvas change'),
   'canvas.delete': () => translate('keybindings.title.canvasDelete', 'Delete selected items'),
+  'canvas.focusProperties': () =>
+    translate('keybindings.title.canvasFocusProperties', 'Focus item properties'),
   'terminal.toggleNativeChat': () =>
     translate('keybindings.title.terminalToggleNativeChat', 'Switch between Chat UI and terminal'),
   'sidebar.childWorkspaces.toggle': () =>

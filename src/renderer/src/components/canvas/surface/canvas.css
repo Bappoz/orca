@@ -36,6 +36,12 @@
   overflow: hidden;
 }
 
+/* React Flow removes the node outline; keyboard focus handed back from the bar must show. */
+.orca-canvas .react-flow__node:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /* Whiteboard items: the colour class sets one fill; stroke and ink derive from it. */
 .orca-canvas .canvas-item-default {
   --canvas-item-fill: var(--canvas-note-default);

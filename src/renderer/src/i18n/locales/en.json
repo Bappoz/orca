@@ -27213,7 +27213,8 @@
       "canvasUndo": "Undo canvas change",
       "canvasRedo": "Redo canvas change",
       "canvasDelete": "Delete selected items",
-      "canvasToolEraser": "Eraser tool"
+      "canvasToolEraser": "Eraser tool",
+      "canvasFocusProperties": "Focus item properties"
     },
     "group": {
       "global": "Global",
@@ -32021,7 +32022,8 @@
       "comment": "Comment",
       "askAi": "Ask AI",
       "soon": "{{label}} (coming soon)",
-      "eraser": "Eraser"
+      "eraser": "Eraser",
+      "paletteLabel": "Canvas tools"
     },
     "shape": {
       "rectangle": "Rectangle",
