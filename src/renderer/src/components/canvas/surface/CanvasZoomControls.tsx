@@ -45,6 +45,7 @@ export function CanvasZoomControls(): React.JSX.Element {
   return (
     <Panel
       position="bottom-right"
+      data-canvas-zoom-controls=""
       className="flex items-center gap-0.5 rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-sm"
     >
       <ControlButton label={t('canvas.zoom.out', 'Zoom out')} onClick={() => void zoomOut()}>

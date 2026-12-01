@@ -29,7 +29,7 @@ import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import { useKeepEventsFromFlow } from '../live/nodes/keep-events-from-flow'
 import { useCanvasStore } from '../state/canvas-store'
 import { useNoteDraftStore } from '../whiteboard/note-draft-store'
-import { availableBarWidth, placeBar } from './clamp-to-bounds'
+import { availableBarHeight, availableBarWidth, placeBar } from './clamp-to-bounds'
 import {
   applyPropertyOps,
   colorOps,
@@ -93,8 +93,9 @@ function PropertiesBarContent({
   const [element, setElement] = React.useState<HTMLDivElement | null>(null)
   useKeepEventsFromFlow(element)
   const [shift, setShift] = React.useState({ x: 0, y: 0 })
-  const [maxWidth, setMaxWidth] = React.useState<number>()
+  const [limit, setLimit] = React.useState<{ width: number; height: number }>()
   const viewport = useViewport()
+  const minimapOpen = useCanvasStore((state) => state.minimapOpen)
   const flow = useReactFlow()
   // Re-measured on every pan, zoom or selection change, so the bar never leaves the canvas.
   React.useLayoutEffect(() => {
@@ -102,15 +103,18 @@ function PropertiesBarContent({
     if (!element || !bounds) {
       return
     }
-    const widthLimit = availableBarWidth(bounds, EDGE_MARGIN)
-    // An unlaid-out canvas has no width to fit into.
-    if (bounds.width > 0 && widthLimit !== maxWidth) {
+    const width = availableBarWidth(bounds, EDGE_MARGIN)
+    const height = availableBarHeight(bounds, EDGE_MARGIN)
+    // An unlaid-out canvas has no size to fit into.
+    if (bounds.width > 0 && (width !== limit?.width || height !== limit.height)) {
       // The next pass measures the wrapped bar.
-      setMaxWidth(widthLimit)
+      setLimit({ width, height })
       return
     }
     const rect = element.getBoundingClientRect()
-    const palette = root.current?.querySelector('.react-flow__panel[role="toolbar"]')
+    const panels = root.current?.querySelectorAll(
+      '.react-flow__panel[role="toolbar"], [data-canvas-zoom-controls], .react-flow__minimap'
+    )
     const nodeIds = new Set(items.map((item) => item.id))
     const nodes = flow.getNodes().filter((node) => nodeIds.has(node.id))
     const box = flow.getNodesBounds(nodes)
@@ -118,7 +122,7 @@ function PropertiesBarContent({
     const bottomRight = flow.flowToScreenPosition({ x: box.x + box.width, y: box.y + box.height })
     const next = placeBar({
       bounds,
-      avoid: palette ? palette.getBoundingClientRect() : null,
+      avoid: Array.from(panels ?? [], (panel) => panel.getBoundingClientRect()),
       selection: { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y },
       size: { width: rect.width, height: rect.height },
       margin: EDGE_MARGIN,
@@ -127,7 +131,7 @@ function PropertiesBarContent({
     if (next.x !== shift.x || next.y !== shift.y) {
       setShift(next)
     }
-  }, [element, flow, items, maxWidth, root, shift.x, shift.y, viewport])
+  }, [element, flow, items, limit, minimapOpen, root, shift.x, shift.y, viewport])
   const run = (ops: CanvasOp[]): void => {
     void applyPropertyOps(boardId, ops).then(() => {
       // A node re-render can drop focus to the body; hand it back to the canvas.
@@ -167,8 +171,12 @@ function PropertiesBarContent({
       <div
         role="toolbar"
         aria-label={t('canvas.properties.label', 'Item properties')}
-        className="flex w-max flex-wrap items-center gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-sm"
-        style={{ maxWidth, transform: `translate(${shift.x}px, ${shift.y}px)` }}
+        className="scrollbar-sleek flex w-max flex-wrap items-center gap-0.5 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-sm"
+        style={{
+          maxWidth: limit?.width,
+          maxHeight: limit?.height,
+          transform: `translate(${shift.x}px, ${shift.y}px)`
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation()
