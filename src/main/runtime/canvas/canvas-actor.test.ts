@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { Bot } from '../../../shared/bot-types'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { OrchestrationCompatibilityEvidence } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { resolveCanvasActor, type CanvasActorContext } from './canvas-actor'
@@ -9,6 +11,9 @@ const LIVE = { terminalHandle: 'term_1', paneKey: 'tab_1:leaf_1', launchToken: '
 function ctx(overrides: Partial<CanvasActorContext>): CanvasActorContext {
   return {
     runtime: {
+      bots: {
+        list: () => [{ id: 'bot_a', name: 'Ada', folderWorkspaceId: 'home_a' } as Bot]
+      },
       verifyOrchestrationCompatibilityCaller: (
         evidence: OrchestrationCompatibilityEvidence | null | undefined
       ) =>
@@ -93,5 +98,30 @@ describe('resolveCanvasActor', () => {
         undefined
       )
     ).toEqual({ kind: 'cli' })
+  })
+
+  it('names a bot only for a verified session in its home, under the same author id', () => {
+    const session = (workspaceId: string) =>
+      ctx({
+        orchestrationCaller: {
+          address: 'orca_session_id:s1',
+          terminalHandle: null,
+          paneKey: 'tab_s:leaf_s',
+          orcaSessionId: 's1',
+          sessionId: 's1',
+          workspaceId
+        } as CanvasActorContext['orchestrationCaller']
+      })
+    expect(resolveCanvasActor(session(folderWorkspaceKey('home_a')), undefined)).toEqual({
+      kind: 'agent',
+      id: 'tab_s:leaf_s',
+      label: 'Ada',
+      botId: 'bot_a'
+    })
+    expect(resolveCanvasActor(session('wt_1'), undefined)).toEqual({
+      kind: 'agent',
+      id: 'tab_s:leaf_s',
+      label: null
+    })
   })
 })

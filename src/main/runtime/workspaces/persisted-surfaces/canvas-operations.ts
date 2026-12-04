@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { botOfSession } from '../../../bots/bot-session-tabs'
+import { currentRunCoordinatorOrcaSessionId } from '../../orchestration/db/runs/run-coordinator-orca-session'
 import { CanvasService } from '../../canvas/canvas-service'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { OrcaRuntimeWithOrchestrationDatabaseBinding } from './orchestration-database-binding'
@@ -14,7 +16,15 @@ export abstract class OrcaRuntimeWithCanvasOperations extends OrcaRuntimeWithOrc
       store: () => this.store,
       readRun: (runId) => {
         const row = this._orchestrationDb?.getRun(runId)
-        return row ? { id: row.id, coordinatorPaneKey: row.coordinator_pane_key } : null
+        if (!row) {
+          return null
+        }
+        const sessionId = currentRunCoordinatorOrcaSessionId(row)
+        return {
+          id: row.id,
+          coordinatorPaneKey: row.coordinator_pane_key,
+          coordinatorBotId: sessionId ? (botOfSession(this.bots, sessionId)?.id ?? null) : null
+        }
       },
       now: () => Date.now(),
       newId: (prefix) => `${prefix}${randomUUID()}`

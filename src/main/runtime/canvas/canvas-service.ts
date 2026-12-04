@@ -18,11 +18,11 @@ import { applyCanvasOps } from './canvas-board-ops'
 import { canvasApplyFrame, canvasMetaFrame } from './canvas-change-frame'
 import { CanvasError } from './canvas-error'
 import { canMutateBoard } from './canvas-permission'
-import { bindRunToBoards } from './canvas-run-binding'
+import { bindRunToBoards, type CanvasBindableRun } from './canvas-run-binding'
 
 type CanvasServiceDeps = {
   store: () => RuntimeStore | null
-  readRun: (runId: string) => { id: string; coordinatorPaneKey: string | null } | null
+  readRun: (runId: string) => CanvasBindableRun | null
   now: () => number
   newId: (prefix: 'cb_' | 'ci_') => string
 }
@@ -221,15 +221,17 @@ export class CanvasService {
 
   noteRunsChanged(runIds: ReadonlySet<string>): void {
     for (const runId of runIds) {
-      if (this.consideredRuns.has(runId)) {
-        continue
-      }
       const run = this.deps.readRun(runId)
-      // A Run seen before its coordinator has a pane (session-first) is reconsidered once it has one.
-      if (!run?.coordinatorPaneKey) {
+      // A Run seen before its coordinator has a pane or bot (session-first) is retried once it does.
+      if (!run?.coordinatorPaneKey && !run?.coordinatorBotId) {
         continue
       }
-      this.consideredRuns.add(runId)
+      // Keyed by identity, so a pane arriving after the bot still binds the boards holding it.
+      const identity = JSON.stringify([runId, run.coordinatorPaneKey, run.coordinatorBotId])
+      if (this.consideredRuns.has(identity)) {
+        continue
+      }
+      this.consideredRuns.add(identity)
       for (const board of bindRunToBoards(this.boards(), run)) {
         this.write(board)
         this.emitMeta(board)

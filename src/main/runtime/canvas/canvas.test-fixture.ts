@@ -40,6 +40,25 @@ export function paneItem(paneKey: string, target: CanvasTarget = { kind: 'local'
   }
 }
 
+export function botItem(botId: string, target: CanvasTarget = { kind: 'local' }): CanvasItem {
+  return {
+    id: `ci_${botId}`,
+    kind: 'bot',
+    bot: { target, botId },
+    display: 'card',
+    x: 0,
+    y: 0,
+    w: 240,
+    h: 96,
+    z: 0,
+    frameId: null,
+    author: { kind: 'user' },
+    createdAt: 1,
+    updatedAt: 1,
+    rev: 1
+  }
+}
+
 /** A store holding only boards, in memory, as the profile domain does. */
 export function memoryCanvasStore(): { store: RuntimeStore; boards: () => CanvasBoard[] } {
   let boards: CanvasBoard[] = []

@@ -1,3 +1,4 @@
+import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
 import type { CanvasActor } from '../../../shared/canvas/canvas-ops'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RpcContext } from '../rpc/core'
@@ -12,7 +13,11 @@ export type CanvasActorContext = Pick<
   | 'orchestrationCompatibilityEvidence'
   | 'clientKind'
   | 'clientCapabilities'
-> & { runtime: Pick<OrcaRuntimeService, 'verifyOrchestrationCompatibilityCaller'> }
+> & {
+  runtime: Pick<OrcaRuntimeService, 'verifyOrchestrationCompatibilityCaller'> & {
+    bots: Pick<OrcaRuntimeService['bots'], 'list'>
+  }
+}
 
 /**
  * A verified agent session or terminal supplies the agent author. Desktop IPC, a paired phone,
@@ -26,7 +31,12 @@ export function resolveCanvasActor(
   // Resolved at dispatch from verified session evidence; a paired Orca's peer caller is no agent here.
   const session = sessionCallerOf(context.orchestrationCaller)
   if (session) {
-    return { kind: 'agent', id: session.paneKey ?? session.address, label: null }
+    // The bot is read from where the verified session runs, never from anything the client sent.
+    const bot = botOfHomeWorkspace(context.runtime.bots.list(), session.workspaceId)
+    const id = session.paneKey ?? session.address
+    return bot
+      ? { kind: 'agent', id, label: bot.name, botId: bot.id }
+      : { kind: 'agent', id, label: null }
   }
   if (!context.orchestrationCaller && isPersonCaller(context)) {
     return { kind: 'user' }

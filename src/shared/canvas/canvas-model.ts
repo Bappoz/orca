@@ -38,7 +38,12 @@ export type CanvasTarget = z.infer<typeof CanvasTargetSchema>
 export const CanvasAuthorSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('user') }),
-    z.object({ kind: z.literal('agent'), id: z.string().min(1), label: z.string().nullable() }),
+    z.object({
+      kind: z.literal('agent'),
+      id: z.string().min(1),
+      label: z.string().nullable(),
+      botId: z.string().min(1).optional()
+    }),
     z.object({ kind: z.literal('cli') })
   ])
 )
