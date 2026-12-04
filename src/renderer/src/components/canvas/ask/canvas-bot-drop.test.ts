@@ -2,8 +2,10 @@
 // A drop must only open Hand to bot where the workspace menu would: it moves a real workspace.
 import { beforeEach, expect, it } from 'vitest'
 import type { Node } from '@xyflow/react'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { canvasBotDrop } from './canvas-bot-drop'
 
@@ -23,6 +25,8 @@ const bot = (target: object = { kind: 'local' }): Node =>
   node('b', { kind: 'bot', botId: 'reviewer', target })
 
 beforeEach(() => {
+  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
+  publishBots([makeTestBot({ id: 'reviewer' })])
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState({
     worktreesByRepo: { repo: [wt] },
@@ -66,5 +70,10 @@ it('opens nothing for a folder, disabled bots, an unknown workspace or an unlist
   expect(canvasBotDrop([agent], [bot()], [])).toBeNull()
   const folder = makeWorktree({ id: wt.id, repoId: 'folder-workspace:group' })
   useAppStore.setState({ worktreesByRepo: { [folder.repoId]: [folder] } })
+  expect(canvasBotDrop([agent], [bot()], [])).toBeNull()
+})
+
+it('opens nothing for a card whose bot the picker no longer lists', () => {
+  publishBots([makeTestBot({ id: 'other' })])
   expect(canvasBotDrop([agent], [bot()], [])).toBeNull()
 })

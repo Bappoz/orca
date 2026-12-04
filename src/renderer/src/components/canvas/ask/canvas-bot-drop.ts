@@ -2,6 +2,7 @@
 import type { Node, ReactFlowInstance } from '@xyflow/react'
 import { openHandToBot } from '@/components/bots/hand-to-bot/hand-to-bot-open'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
+import { readHostBots } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -86,6 +87,8 @@ export function canvasBotDrop(
   const worktree = worktreeOnHost(worktreeId, cardHost)
   if (
     typeof botId !== 'string' ||
+    // The card of a removed bot still renders, and the picker would open with nothing chosen.
+    !readHostBots(botHost).some((entry) => entry.id === botId) ||
     !worktree ||
     projectGroupIdFromRepoId(worktree.repoId) !== null ||
     getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting

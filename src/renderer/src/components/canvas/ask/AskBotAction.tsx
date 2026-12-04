@@ -3,11 +3,11 @@ import { NodeToolbar, Position, useOnSelectionChange, useReactFlow, type Node } 
 import { MessageCircleQuestion } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { AskBotPopover } from './AskBotPopover'
@@ -17,30 +17,37 @@ function AskMenu(): React.JSX.Element | null {
   const t = useTranslate()
   const flow = useReactFlow()
   const menu = useCanvasAskStore((s) => s.menu)
+  const [anchor, setAnchor] = React.useState<HTMLSpanElement | null>(null)
+  // The right click landed on a React Flow node, so the trigger is handed the same point.
+  React.useEffect(() => {
+    if (menu) {
+      anchor?.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: menu.at.x,
+          clientY: menu.at.y
+        })
+      )
+    }
+  }, [anchor, menu])
   if (!menu) {
     return null
   }
   return (
-    <DropdownMenu
-      open
+    <ContextMenu
       onOpenChange={(open) => (open ? undefined : useCanvasAskStore.setState({ menu: null }))}
     >
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-hidden
-          tabIndex={-1}
-          className="pointer-events-none fixed size-px opacity-0"
-          style={{ left: menu.at.x, top: menu.at.y }}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" data-canvas-node-controls>
-        <DropdownMenuItem onSelect={() => openCanvasAsk(menu.boardId, menu.nodes, flow)}>
+      <ContextMenuTrigger asChild>
+        <span ref={setAnchor} aria-hidden className="pointer-events-none fixed size-0" />
+      </ContextMenuTrigger>
+      <ContextMenuContent data-canvas-node-controls>
+        <ContextMenuItem onSelect={() => openCanvasAsk(menu.boardId, menu.nodes, flow)}>
           <MessageCircleQuestion />
           {t('canvas.ask.action', 'Ask bot')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 

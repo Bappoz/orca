@@ -47,6 +47,10 @@ export function openCanvasAsk(
   return true
 }
 
-export function closeCanvasAsk(): void {
+/** With a key, only that request's own form may close it. */
+export function closeCanvasAsk(key?: number): void {
+  if (key !== undefined && useCanvasAskStore.getState().request?.key !== key) {
+    return
+  }
   useCanvasAskStore.setState({ request: null, menu: null })
 }

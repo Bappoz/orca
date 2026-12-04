@@ -1,14 +1,13 @@
 import React from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
-import { openBotSession } from '@/components/bots/bot-session-open'
 import { CommentTextArea } from '@/components/canvas/comments/CommentTextArea'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
-import { askCanvasBot, openBotHomeTab, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { askCanvasBot, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { botRefKey, type BotOnHost } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { sortBotsBySidebarOrder } from '../../../../../shared/bots/bot-homes'
@@ -17,12 +16,14 @@ import { useCanvasBoardHost } from '../state/canvas-board-host'
 import { useCanvasStore } from '../state/canvas-store'
 import { AskBotDestination } from './AskBotDestination'
 import { askMayHaveArrived } from './canvas-ask-delivery'
+import { openUncertainAsk, type SentCanvasAsk } from './canvas-ask-follow-up'
+import { AskBotUncertain } from './AskBotUncertain'
 import type { CanvasAskSelection } from './canvas-ask-selection'
 import { closeCanvasAsk, useCanvasAskStore } from './canvas-ask-store'
 
 type Outcome =
   | { kind: 'refused'; message: string }
-  | { kind: 'unknown'; bot: Bot & BotOnHost; sessionId: string | null }
+  | { kind: 'unknown'; bot: Bot & BotOnHost; sessionId: string | null; sent: SentCanvasAsk }
 
 function AskChips({
   boardId,
@@ -89,20 +90,26 @@ function AskBotForm({
     sending.current = true
     setBusy(true)
     setOutcome(null)
+    const items = useCanvasStore.getState().boardsById[boardId]?.items ?? []
+    const sent = {
+      boardId,
+      objective: objective.trim(),
+      before: new Set(items.map((item) => item.id))
+    }
     try {
       const result = await askCanvasBot(picked, {
         chat,
-        ask: { boardId, ...selection, objective: objective.trim() }
+        ask: { boardId, ...selection, objective: sent.objective }
       })
       if (result.delivery === 'accepted') {
         onDone()
         return
       }
-      setOutcome({ kind: 'unknown', bot: picked, sessionId: result.sessionId })
+      setOutcome({ kind: 'unknown', bot: picked, sessionId: result.sessionId, sent })
     } catch (error) {
       setOutcome(
         askMayHaveArrived(error)
-          ? { kind: 'unknown', bot: picked, sessionId: null }
+          ? { kind: 'unknown', bot: picked, sessionId: null, sent }
           : { kind: 'refused', message: botErrorMessage(error) }
       )
     }
@@ -159,27 +166,15 @@ function AskBotForm({
         </p>
       ) : null}
       {outcome?.kind === 'unknown' ? (
-        <>
-          <p role="alert" className="text-xs text-muted-foreground">
-            {t(
-              'canvas.ask.maybeSent',
-              'It may have been sent. Check the chat before asking again.'
-            )}
-          </p>
-          <Button
-            size="sm"
-            onClick={() => {
-              if (outcome.sessionId) {
-                openBotSession(outcome.bot, outcome.sessionId)
-              } else {
-                void openBotHomeTab(outcome.bot)
-              }
-              onDone()
-            }}
-          >
-            {t('canvas.ask.openChat', 'Open chat')}
-          </Button>
-        </>
+        <AskBotUncertain
+          bot={outcome.bot}
+          sessionId={outcome.sessionId}
+          sent={outcome.sent}
+          onOpen={() => {
+            openUncertainAsk(outcome.bot, outcome.sessionId, outcome.sent)
+            onDone()
+          }}
+        />
       ) : (
         <Button size="sm" disabled={!ready} onClick={() => void send()}>
           {busy ? t('canvas.ask.sending', 'Asking…') : t('canvas.ask.send', 'Ask')}
@@ -194,18 +189,20 @@ export function AskBotPopover({ boardId }: { boardId: string }): React.JSX.Eleme
   const flow = useReactFlow()
   const request = useCanvasAskStore((s) => s.request)
   // A request left by another board, or by a board that closed, is not this surface's.
-  React.useEffect(() => closeCanvasAsk, [boardId])
+  React.useEffect(() => () => closeCanvasAsk(), [boardId])
   if (request?.boardId !== boardId) {
     return null
   }
   const screen = flow.flowToScreenPosition(request.selection.at)
+  // A send that outlives its form must not close the one open now.
+  const close = (): void => closeCanvasAsk(request.key)
   return (
-    <Popover key={request.key} open onOpenChange={(open) => (open ? undefined : closeCanvasAsk())}>
+    <Popover key={request.key} open onOpenChange={(open) => (open ? undefined : close())}>
       <PopoverAnchor asChild>
         <span aria-hidden className="fixed size-0" style={{ left: screen.x, top: screen.y }} />
       </PopoverAnchor>
       <PopoverContent align="start" className="w-80 p-3" data-canvas-node-controls>
-        <AskBotForm boardId={boardId} selection={request.selection} onDone={closeCanvasAsk} />
+        <AskBotForm boardId={boardId} selection={request.selection} onDone={close} />
       </PopoverContent>
     </Popover>
   )
