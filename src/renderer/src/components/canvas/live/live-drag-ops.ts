@@ -49,7 +49,14 @@ export function dragStopOps(
 ): CanvasOp[] {
   const whiteboard = nodes.flatMap((node) =>
     isWhiteboardData(node.data)
-      ? [{ id: node.data.itemId, rev: node.data.rev, position: absolute(node) }]
+      ? [
+          {
+            id: node.data.itemId,
+            rev: node.data.rev,
+            position: absolute(node),
+            ...(node.data.kind === 'bot' ? { w: node.width, h: node.height } : {})
+          }
+        ]
       : []
   )
   const pins = nodes

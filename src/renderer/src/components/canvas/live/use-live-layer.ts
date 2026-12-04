@@ -1,5 +1,11 @@
 import React from 'react'
-import { useNodesState, useReactFlow, type Node, type OnNodeDrag } from '@xyflow/react'
+import {
+  useNodesState,
+  useReactFlow,
+  useViewportStore,
+  type Node,
+  type OnNodeDrag
+} from '@xyflow/react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import { CANVAS_MAX_OPS_PER_APPLY } from '../../../../../shared/canvas/canvas-model'
@@ -9,6 +15,8 @@ import { buildCommentNodes, type CommentPin } from '../comments/comment-nodes'
 import { useCommentViewStore } from '../comments/comment-view-store'
 import { buildWhiteboardNodes } from '../whiteboard/whiteboard-nodes'
 import type { WhiteboardNode } from '../whiteboard/whiteboard-node-types'
+import { createBotNodeLinks } from './BotNodeEdges'
+import { isCompactZoom } from './semantic-zoom'
 import { useBotCanvasPanes, useBotWorkerEdges } from './BotNodes'
 import { dragStopOps } from './live-drag-ops'
 import {
@@ -34,6 +42,7 @@ const NO_ENDED: ReadonlySet<string> = new Set()
 export type LiveLayer = {
   nodes: CanvasNode[]
   edges: LiveEdge[]
+  botLinks: ReturnType<typeof createBotNodeLinks>
   onNodesChange: ReturnType<typeof useNodesState<CanvasNode>>[2]
   onNodeDragStart: OnNodeDrag<Node>
   onNodeDragStop: OnNodeDrag<Node>
@@ -64,12 +73,14 @@ export function useLiveLayer(
       ),
     [board.items, board.pins, board.runs, runs, endedPaneKeys, collapsed, now]
   )
+  const [botLinks] = React.useState(createBotNodeLinks)
+  const compactBots = useViewportStore((state) => isCompactZoom(state.transform[2]))
   const botPanes = useBotCanvasPanes(built.nodes)
   const whiteboard = React.useMemo(
-    () => buildWhiteboardNodes(board.items, built.nodes, botPanes),
-    [board.items, built.nodes, botPanes]
+    () => buildWhiteboardNodes(board.items, built.nodes, botPanes, compactBots),
+    [board.items, built.nodes, botPanes, compactBots]
   )
-  const botEdges = useBotWorkerEdges(board.id, board.items, botPanes)
+  const botEdges = useBotWorkerEdges(botLinks, board.items, botPanes)
   const edges = React.useMemo(() => [...built.edges, ...botEdges], [built.edges, botEdges])
   const merged = React.useMemo<CanvasNode[]>(() => {
     const parents = [...whiteboard, ...built.nodes]
@@ -188,5 +199,5 @@ export function useLiveLayer(
     (_event, _node, dragged) => persistDrag(dragged),
     [persistDrag]
   )
-  return { nodes, edges, onNodesChange, onNodeDragStart, onNodeDragStop }
+  return { nodes, edges, botLinks, onNodesChange, onNodeDragStart, onNodeDragStop }
 }

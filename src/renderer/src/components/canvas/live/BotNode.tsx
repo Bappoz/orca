@@ -1,13 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { MessageSquare, Pause, Trash2, Unplug } from 'lucide-react'
-import {
-  Handle,
-  Position,
-  useReactFlow,
-  useViewportStore,
-  type Node,
-  type NodeProps
-} from '@xyflow/react'
+import { Handle, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AttentionDot } from '@/components/bots/AttentionDot'
 import { BotAvatar } from '@/components/bots/BotAvatar'
@@ -17,8 +10,8 @@ import {
   useBotAvatarBadgeSleeping
 } from '@/components/bots/bot-avatar-status-badge'
 import { BotRowLineText, useBotRowLine } from '@/components/bots/BotRowActivityLine'
-import { useBotActivityRead } from '@/components/bots/use-bot-activity'
-import { refreshBotPurposes, useKnownBotPurposes } from '@/components/bots/use-bot-purposes'
+import { useCurrentBotActivity } from '@/components/bots/use-bot-activity'
+import { useBotPurpose } from '@/components/bots/use-bot-purposes'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -34,7 +27,6 @@ import {
   readHostBots,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
-import { botRefKey } from '@/lib/bot-hosts'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import {
   botCanvasWorkers,
@@ -43,19 +35,15 @@ import {
 import { foldBotStatus, type BotRowStatus } from '../../../../../shared/bots/bot-row-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { CanvasTarget } from '../../../../../shared/canvas/canvas-model'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useCanvasBoardId } from '../focus/canvas-board-id'
 import { deleteCanvasItemSelection } from '../whiteboard/delete-whiteboard-selection'
-import { publishBotLinks } from './BotNodeEdges'
+import { BotNodeLinksContext, publishBotLinks } from './BotNodeEdges'
 import { useBotMotionCue, useBotWindowHidden, type BotMotionFacts } from './BotNodeMotion'
 import { useKeepEventsFromFlow } from './nodes/keep-events-from-flow'
-import { isCompactZoom } from './semantic-zoom'
+import { canvasBotHostOfTarget, useCanvasBoardBotHost } from './BotNodeTarget'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import './bot-node.css'
 
@@ -69,6 +57,7 @@ export type BotNodeData = {
   target: CanvasTarget
   botId: string
   display: 'avatar' | 'card'
+  compact: boolean
   /** The board's live terminal nodes, shared by every bot node. */
   panes: readonly BotCanvasPane[]
 }
@@ -78,17 +67,16 @@ export type BotNodeType = Node<BotNodeData, 'canvasBot'>
 type BotPresence = 'ready' | 'offline' | 'pending' | 'disabled' | 'ended'
 
 function useCanvasBot(
-  hostId: ExecutionHostId,
+  hostId: ExecutionHostId | null,
   botId: string
 ): { bot: Bot | null; presence: BotPresence } {
   const enabled = useBotsEnabled()
   const readBot = useCallback(
-    () => readHostBots(hostId).find((bot) => bot.id === botId) ?? null,
+    () => (hostId ? (readHostBots(hostId).find((bot) => bot.id === botId) ?? null) : null),
     [hostId, botId]
   )
   const readPresence = useCallback((): BotPresence => {
-    const state = readBotHostState(hostId)
-    if (state !== 'live') {
+    if (!hostId || readBotHostState(hostId) !== 'live') {
       return 'offline'
     }
     if (readBot()) {
@@ -99,20 +87,6 @@ function useCanvasBot(
   const bot = useSyncExternalStore(subscribeToBotChanges, readBot, readBot)
   const presence = useSyncExternalStore(subscribeToBotChanges, readPresence, readPresence)
   return { bot, presence: enabled ? presence : 'disabled' }
-}
-
-const askedPurposeHosts = new Set<ExecutionHostId>()
-
-function useSpecialty(hostId: ExecutionHostId, botId: string): string | null {
-  const purposes = useKnownBotPurposes()
-  useEffect(() => {
-    // Once per host: a node remounts on every pan back into view.
-    if (!askedPurposeHosts.has(hostId)) {
-      askedPurposeHosts.add(hostId)
-      void refreshBotPurposes()
-    }
-  }, [hostId])
-  return purposes.get(botRefKey({ hostId, id: botId })) ?? null
 }
 
 function statusLabel(status: BotRowStatus, t: ReturnType<typeof useTranslate>): string {
@@ -144,7 +118,9 @@ function UnavailableBot({
     disabled: t('canvas.bot.disabled', 'Bots are turned off'),
     ended: t('canvas.bot.ended', 'This bot was deleted')
   }[presence]
-  const small = data.display === 'avatar'
+  const small = data.display === 'avatar' || data.compact
+  const [removeControl, setRemoveControl] = React.useState<HTMLButtonElement | null>(null)
+  useKeepEventsFromFlow(removeControl)
   const removeLabel = t('canvas.live.remove', 'Remove')
   return (
     <div
@@ -159,8 +135,10 @@ function UnavailableBot({
         <Button
           size={small ? 'icon-xs' : 'xs'}
           variant="ghost"
-          className="nodrag nopan"
+          ref={setRemoveControl}
+          data-canvas-node-controls
           aria-label={removeLabel}
+          disabled={data.locked}
           onClick={() => {
             if (boardId) {
               void deleteCanvasItemSelection(boardId, [data.itemId], flow.getNodes())
@@ -177,50 +155,53 @@ function UnavailableBot({
 
 function ReadyBot({ data, bot }: { data: BotNodeData; bot: Bot }): React.JSX.Element {
   const t = useTranslate()
-  const boardId = useCanvasBoardId()
-  // Only crossing the threshold re-renders the node.
-  const compact = useViewportStore((s) => isCompactZoom(s.transform[2]))
-  const expanded = data.display === 'card' && !compact
+  const links = React.useContext(BotNodeLinksContext)
+  const expanded = data.display === 'card' && !data.compact
   const owners = useMemo(() => [bot], [bot])
   const home = useBotHomeWorkspaces(owners, NO_GROUPS).find(
     (folder) => folder.id === bot.folderWorkspaceId
   )
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   const homeStatus = foldBotStatus(useWorktreeActivityStatus(workspaceId), bot.paused)
-  const activity = useBotActivityRead(bot)
+  const read = useCurrentBotActivity(bot)
+  const activity = read?.activity
   const workers = useMemo(
     () => (activity ? botCanvasWorkers(data.target, activity, data.panes) : []),
     [activity, data.target, data.panes]
   )
   const asking = workers.some((w) => w.dot === 'blocked' || w.dot === 'waiting')
   const status: BotRowStatus = bot.paused
-    ? homeStatus
+    ? 'inactive'
     : asking
       ? 'permission'
       : homeStatus === 'active' && workers.some((w) => w.dot === 'working')
         ? 'working'
         : homeStatus
   useEffect(() => {
-    if (boardId && activity) {
-      publishBotLinks(
-        boardId,
-        data.itemId,
-        workers.flatMap((w) => (w.nodeId ? [w.nodeId] : []))
-      )
+    if (links && read) {
+      publishBotLinks(links, data.itemId, {
+        bot: { hostId: bot.hostId, id: bot.id },
+        generation: read.generation,
+        targets: workers.flatMap((worker) => (worker.nodeId ? [worker.nodeId] : []))
+      })
     }
-  }, [boardId, activity, data.itemId, workers])
+  }, [links, read, data.itemId, bot.hostId, bot.id, workers])
   const facts = useMemo(
     (): BotMotionFacts | null =>
-      activity
+      read
         ? {
+            generation: read.generation,
+            paused: bot.paused,
             needsYou: status === 'permission',
-            running: activity.workers.flatMap((row) => (row.dispatchId ? [row.dispatchId] : [])),
-            done: activity.completed.flatMap((row) =>
+            running: read.activity.workers.flatMap((row) =>
+              row.dispatchId ? [row.dispatchId] : []
+            ),
+            done: read.activity.completed.flatMap((row) =>
               row.kind === 'worker' && row.dot === 'done' && row.dispatchId ? [row.dispatchId] : []
             )
           }
         : null,
-    [activity, status]
+    [read, bot.paused, status]
   )
   const { cue, clearCue } = useBotMotionCue(facts)
   const hidden = useBotWindowHidden()
@@ -230,7 +211,7 @@ function ReadyBot({ data, bot }: { data: BotNodeData; bot: Bot }): React.JSX.Ele
   }
   const stateText = bot.paused ? t('bots.row.paused', 'Paused') : statusLabel(status, t)
   const picture = (
-    <span className="canvas-bot-picture relative flex shrink-0" onAnimationEnd={clearCue}>
+    <span data-canvas-bot-picture className="relative flex shrink-0" onAnimationEnd={clearCue}>
       <BotAvatar
         bot={bot}
         className="size-8 rounded-md text-sm"
@@ -244,32 +225,31 @@ function ReadyBot({ data, bot }: { data: BotNodeData; bot: Bot }): React.JSX.Ele
       ref={observeOffscreenAnimation}
       role="group"
       aria-label={`${bot.name}, ${stateText}`}
-      className={[
-        'h-full',
-        bot.paused ? 'canvas-bot-paused' : '',
-        status === 'working' ? 'canvas-bot-working' : '',
-        cue ? `canvas-bot-cue-${cue}` : '',
-        hidden ? 'canvas-bot-hidden' : ''
-      ].join(' ')}
+      className="h-full"
+      data-canvas-bot-paused={bot.paused || undefined}
+      data-canvas-bot-working={status === 'working' || undefined}
+      data-canvas-bot-cue={cue ?? undefined}
+      data-canvas-bot-hidden={hidden || undefined}
     >
-      {data.display === 'card' ? (
-        <div className="canvas-bot-surface flex h-full flex-col gap-1.5 overflow-hidden rounded-lg border border-border bg-card p-3 text-xs text-card-foreground shadow-xs">
+      {expanded ? (
+        <div
+          data-canvas-bot-surface
+          className="flex h-full flex-col gap-1.5 overflow-hidden rounded-lg border border-border bg-card p-3 text-xs text-card-foreground shadow-xs"
+        >
           <div className="flex min-w-0 items-center gap-2">
             {picture}
             <span className="min-w-0 flex-1 truncate font-medium">{bot.name}</span>
             {status === 'permission' ? <AttentionDot /> : null}
             {bot.paused ? <Pause className="size-3.5 text-muted-foreground" aria-hidden /> : null}
           </div>
-          {expanded ? (
-            <BotCardDetails bot={bot} home={home ?? null} data={data} workers={workers} />
-          ) : (
-            <p className="text-muted-foreground">{stateText}</p>
-          )}
+          <BotCardDetails bot={bot} home={home ?? null} workers={workers} />
         </div>
       ) : (
-        <div className="flex h-full items-center justify-center gap-1" title={bot.name}>
+        <div
+          className="flex h-full items-center justify-center"
+          title={`${bot.name}, ${stateText}`}
+        >
           {picture}
-          {status === 'permission' ? <AttentionDot /> : null}
         </div>
       )}
     </div>
@@ -281,16 +261,14 @@ const NO_GROUPS: Parameters<typeof useBotHomeWorkspaces>[1] = []
 function BotCardDetails({
   bot,
   home,
-  data,
   workers
 }: {
   bot: Bot
   home: FolderWorkspace | null
-  data: BotNodeData
   workers: ReturnType<typeof botCanvasWorkers>
 }): React.JSX.Element {
   const t = useTranslate()
-  const specialty = useSpecialty(bot.hostId, data.botId)
+  const specialty = useBotPurpose(bot)
   const items = useListedBotItemsNeedingOwner(bot)
   const [actions, setActions] = React.useState<HTMLDivElement | null>(null)
   useKeepEventsFromFlow(actions)
@@ -320,7 +298,8 @@ function BotCardDetails({
       ) : null}
       <div
         ref={setActions}
-        className="nodrag nopan mt-auto flex items-center justify-between gap-2"
+        data-canvas-node-controls
+        className="mt-auto flex items-center justify-between gap-2"
       >
         <span className="text-2xs text-muted-foreground">
           {items ? t('canvas.bot.items', 'Items needing you: {{count}}', { count: items }) : null}
@@ -337,10 +316,7 @@ function BotCardDetails({
 export const BotNode = React.memo(function BotNode({
   data
 }: NodeProps<BotNodeType>): React.JSX.Element {
-  const hostId =
-    data.target.kind === 'local'
-      ? LOCAL_EXECUTION_HOST_ID
-      : toRuntimeExecutionHostId(data.target.environmentId)
+  const hostId = canvasBotHostOfTarget(data.target, useCanvasBoardBotHost())
   const { bot, presence } = useCanvasBot(hostId, data.botId)
   return (
     <>

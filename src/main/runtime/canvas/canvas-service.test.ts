@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasActor, CanvasBoardFrame } from '../../../shared/canvas/canvas-ops'
 import { memoryCanvasStore } from './canvas.test-fixture'
+import type { CanvasBindableRun } from './canvas-run-binding'
 import { CanvasService } from './canvas-service'
 
 const USER: CanvasActor = { kind: 'user' }
 const AGENT: CanvasActor = { kind: 'agent', id: 'tab_1:leaf_a', label: null }
 
-function service(runs: Record<string, string | null> = {}) {
+function service(
+  runs: Record<string, string | null> = {},
+  coordinators?: Record<string, CanvasBindableRun>
+) {
   const { store, boards } = memoryCanvasStore()
   let next = 0
   const svc = new CanvasService({
     store: () => store,
-    readRun: (id) => (id in runs ? { id, coordinatorPaneKey: runs[id] } : null),
+    readRun: (id) =>
+      coordinators?.[id] ?? (id in runs ? { id, coordinatorPaneKey: runs[id] } : null),
     now: () => 100,
     newId: (prefix) => `${prefix}${++next}`
   })
@@ -112,6 +117,50 @@ describe('CanvasService', () => {
     expect(saved()[0].runs).toEqual([
       { target: { kind: 'local' }, runId: 'run_late', state: 'bound', source: 'auto' }
     ])
+  })
+
+  it('considers a late coordinator pane without reconsidering its bot', () => {
+    const run: CanvasBindableRun = {
+      id: 'run_bot',
+      coordinatorBotId: 'bot_a',
+      coordinatorPaneKey: null
+    }
+    const { svc } = service({}, { run_bot: run })
+    const addBot = (name: string) => {
+      const board = svc.createBoard(USER, { name })
+      svc.apply(USER, board.id, [
+        { op: 'create', item: { kind: 'bot', bot: { target: { kind: 'local' }, botId: 'bot_a' } } }
+      ])
+      return board.id
+    }
+    const original = addBot('Original bot')
+    const changed = new Set([run.id])
+    svc.noteRunsChanged(changed)
+    svc.detachRun(USER, original, run.id)
+    const lateBot = addBot('Late bot')
+    const paneBoard = svc.createBoard(USER, { name: 'Coordinator pane' }).id
+    const leaf = '00000000-0000-4000-8000-000000000001'
+    svc.apply(USER, paneBoard, [
+      {
+        op: 'create',
+        item: {
+          kind: 'pane',
+          pane: {
+            target: { kind: 'local' },
+            worktreeId: 'wt',
+            tabId: 'tab_1',
+            paneKey: `tab_1:${leaf}`
+          }
+        }
+      }
+    ])
+    run.coordinatorPaneKey = `tab_2:${leaf}`
+    svc.noteRunsChanged(changed)
+    expect(svc.getBoard(paneBoard).runs).toEqual([
+      { target: { kind: 'local' }, runId: 'run_bot', state: 'bound', source: 'auto' }
+    ])
+    expect(svc.getBoard(original).runs[0]?.state).toBe('detached')
+    expect(svc.getBoard(lateBot).runs).toEqual([])
   })
 
   it('refuses a rename from an old read', () => {

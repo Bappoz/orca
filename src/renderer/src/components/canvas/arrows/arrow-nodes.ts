@@ -29,26 +29,29 @@ export function arrowEndpointNodes(items: readonly CanvasItem[], live: readonly 
     if (item.kind === 'arrow' || item.kind === 'comment') {
       continue
     }
-    if (item.kind === 'pane') {
-      const node = panes.get(item.id)
+    if (item.kind === 'pane' || item.kind === 'bot') {
+      const node = item.kind === 'pane' ? panes.get(item.id) : nodes.get(item.id)
       if (node) {
         byItem.set(item.id, {
           nodeId: node.id,
           box: { ...absolute(node), w: node.width ?? item.w, h: node.height ?? item.h }
         })
+        continue
       }
-    } else {
-      byItem.set(item.id, {
-        nodeId: item.id,
-        box: {
-          x: item.x,
-          y: item.y,
-          w: item.w,
-          h: item.h,
-          shape: item.kind === 'shape' ? item.shape : undefined
-        }
-      })
+      if (item.kind === 'pane') {
+        continue
+      }
     }
+    byItem.set(item.id, {
+      nodeId: item.id,
+      box: {
+        x: item.x,
+        y: item.y,
+        w: item.w,
+        h: item.h,
+        shape: item.kind === 'shape' ? item.shape : undefined
+      }
+    })
   }
   return byItem
 }

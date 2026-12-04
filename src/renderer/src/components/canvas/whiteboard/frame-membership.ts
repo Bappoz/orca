@@ -29,7 +29,7 @@ export function containingFrameId(
   return smallest?.id
 }
 
-type Move = { id: string; rev: number; position: XYPosition }
+type Move = { id: string; rev: number; position: XYPosition; w?: number; h?: number }
 
 /** Parent and children indexes of the frame graph, built once per drop. Only frames can be
  *  parents; any item kind may be a child. */
@@ -145,8 +145,11 @@ export function whiteboardDragOps(
     const rect = rectOf(item)
     const excluded = item.kind === 'frame' ? descendantIds(item.id, children) : new Set([item.id])
     const choice =
-      containingFrameId(frames, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }, excluded) ??
-      null
+      containingFrameId(
+        frames,
+        { x: rect.x + (move.w ?? rect.w) / 2, y: rect.y + (move.h ?? rect.h) / 2 },
+        excluded
+      ) ?? null
     const safe = choice === null || !reaches(choice, item.id, parentNow)
     const parent = safe ? choice : (parents.get(item.id) ?? null)
     parentNow.set(item.id, parent)

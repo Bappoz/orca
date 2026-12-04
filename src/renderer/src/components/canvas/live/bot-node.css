@@ -1,25 +1,25 @@
 /* Bot node motion. Reduced motion, a hidden window and offscreen nodes all stay still. */
-.canvas-bot-paused .canvas-bot-picture {
+[data-canvas-bot-paused] [data-canvas-bot-picture] {
   filter: saturate(0.15);
 }
 
-.canvas-bot-paused .canvas-bot-surface {
+[data-canvas-bot-paused] [data-canvas-bot-surface] {
   background: color-mix(in srgb, var(--card) 60%, var(--muted));
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .canvas-bot-working .canvas-bot-picture {
+  [data-canvas-bot-working] [data-canvas-bot-picture] {
     animation: canvas-bot-bob 1.6s ease-in-out infinite;
   }
-  .canvas-bot-cue-nudge .canvas-bot-picture {
+  [data-canvas-bot-cue='nudge'] [data-canvas-bot-picture] {
     animation: canvas-bot-nudge 400ms ease-in-out 1;
   }
-  .canvas-bot-cue-settle .canvas-bot-picture {
+  [data-canvas-bot-cue='settle'] [data-canvas-bot-picture] {
     animation: canvas-bot-settle 480ms ease-out 1;
   }
 }
 
-.canvas-bot-hidden .canvas-bot-picture {
+[data-canvas-bot-hidden] [data-canvas-bot-picture] {
   animation-play-state: paused;
 }
 

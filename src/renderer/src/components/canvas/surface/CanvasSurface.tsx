@@ -14,6 +14,7 @@ import '@xyflow/react/style.css'
 import './canvas.css'
 import { focusSurfaceOnPointerDown } from '../create/surface-pointer-focus'
 import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
+import { BotNodeLinksContext } from '../live/BotNodeEdges'
 import { BotNodePicker } from '../live/BotNodePicker'
 import { CanvasPropertiesBar } from '../properties/CanvasPropertiesBar'
 import { CanvasToolbar } from '../toolbar/CanvasToolbar'
@@ -139,7 +140,7 @@ function BoardFlow({
         : undefined
     beginComment(boardId, point, targetId, flow.getNodes())
   }
-  return (
+  const surface = (
     <ReactFlow
       nodes={live.nodes}
       edges={live.edges}
@@ -198,6 +199,9 @@ function BoardFlow({
       <CommentComposer boardId={boardId} />
       {children}
     </ReactFlow>
+  )
+  return (
+    <BotNodeLinksContext.Provider value={live.botLinks}>{surface}</BotNodeLinksContext.Provider>
   )
 }
 

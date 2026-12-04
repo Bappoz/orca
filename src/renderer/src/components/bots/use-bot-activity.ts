@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { useBotHostGeneration } from '@/lib/bot-host-link-read'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
@@ -19,10 +21,19 @@ export const NO_ACTIVITY: BotActivity = {
 export type BotActivityWithAuthority = { activity: BotActivityRead; authority: BotReadAuthority }
 
 // One read per bot for every surface that shows it (panel, header, toggle, wait cards).
-const activityRead = createBotHostRead<BotActivityWithAuthority>(
+const activityRead = createBotHostRead<BotActivityWithAuthority & { generation: number }>(
   'bots.activity',
-  (result: { activity: BotActivityRead }, authority) => ({ activity: result.activity, authority }),
-  'Failed to read bot activity:',
+  (result: { activity: BotActivityRead }, authority, generation) => ({
+    activity: result.activity,
+    authority,
+    generation
+  }),
+  (error) => {
+    // A deletion can reach the host before its authoritative catalog update reaches the node.
+    if (!(error instanceof RuntimeRpcCallError && error.message === 'bot_not_found')) {
+      console.error('Failed to read bot activity:', error)
+    }
+  },
   BOT_WORK_KINDS
 )
 
@@ -37,6 +48,12 @@ export function useBotActivity(bot: Bot | null): BotActivity {
 /** The same read, null until it lands. */
 export function useBotActivityRead(bot: Bot | null): BotActivityRead | null {
   return useBotHostRead(activityRead, bot, selectActivity)
+}
+
+export function useCurrentBotActivity(bot: Bot) {
+  const generation = useBotHostGeneration(bot.hostId)
+  const read = useBotHostRead(activityRead, bot)
+  return read?.generation === generation ? read : null
 }
 
 /** The read with its authority, for a surface that acts on what it shows (Delete). */

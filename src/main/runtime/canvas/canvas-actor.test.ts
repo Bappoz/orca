@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
+import {
+  createOrcaSessionId,
+  formatOrcaSessionAddress
+} from '../../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { OrchestrationCompatibilityEvidence } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { resolveCanvasActor, type CanvasActorContext } from './canvas-actor'
 
+const BOT: Bot = {
+  id: 'bot_a',
+  name: 'Ada',
+  folder: 'ada',
+  folderWorkspaceId: 'home_a',
+  hostId: 'local',
+  agent: 'claude',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: null,
+  createdAt: 1,
+  updatedAt: 1
+}
 const LIVE = { terminalHandle: 'term_1', paneKey: 'tab_1:leaf_1', launchToken: 'token-1' }
 
 // The runtime attests only the terminal whose launch token it issued.
@@ -12,7 +34,7 @@ function ctx(overrides: Partial<CanvasActorContext>): CanvasActorContext {
   return {
     runtime: {
       bots: {
-        list: () => [{ id: 'bot_a', name: 'Ada', folderWorkspaceId: 'home_a' } as Bot]
+        list: () => [BOT]
       },
       verifyOrchestrationCompatibilityCaller: (
         evidence: OrchestrationCompatibilityEvidence | null | undefined
@@ -101,16 +123,17 @@ describe('resolveCanvasActor', () => {
   })
 
   it('names a bot only for a verified session in its home, under the same author id', () => {
+    const sessionId = createOrcaSessionId(() => '00000000-0000-4000-8000-000000000001')
     const session = (workspaceId: string) =>
       ctx({
         orchestrationCaller: {
-          address: 'orca_session_id:s1',
+          address: formatOrcaSessionAddress(sessionId),
           terminalHandle: null,
           paneKey: 'tab_s:leaf_s',
-          orcaSessionId: 's1',
-          sessionId: 's1',
+          orcaSessionId: sessionId,
+          sessionId,
           workspaceId
-        } as CanvasActorContext['orchestrationCaller']
+        }
       })
     expect(resolveCanvasActor(session(folderWorkspaceKey('home_a')), undefined)).toEqual({
       kind: 'agent',

@@ -1,5 +1,6 @@
 // One host read about a bot (its Activity, its chats tree, its Items), shared by every surface showing
 // that bot: one read at a time per bot, asks during it shared by one more after it.
+import { botHostGeneration } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { reuseEqualJson } from '../../../../shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '../../../../shared/bots/bot-change-scope'
@@ -79,8 +80,8 @@ export type BotHostReadState = 'loading' | 'ready' | 'failed'
 export function createBotHostRead<T>(
   method: string,
   /** The default read's value, from its reply and the host incarnation it was sent to. */
-  pick: (result: never, authority: BotReadAuthority) => T,
-  failure: string,
+  pick: (result: never, authority: BotReadAuthority, generation: number) => T,
+  failure: string | ((error: unknown) => void),
   kinds: readonly BotChangeKind[],
   /** The least time between two reads' starts; asks in between share the one after it. */
   minIntervalMs = 0,
@@ -99,9 +100,8 @@ export function createBotHostRead<T>(
     const key = botRefKey(bot)
     let entry = entries.get(key)
     if (!entry) {
-      const ref = { hostId: bot.hostId, id: bot.id }
       entry = {
-        bot: ref,
+        bot: { hostId: bot.hostId, id: bot.id },
         value: lastValues.get(key) ?? null,
         failure: null,
         listeners: new Set(),
@@ -120,12 +120,6 @@ export function createBotHostRead<T>(
     }
     return entry
   }
-
-  const finish = (
-    entry: BotReadEntry<T>,
-    waiter: BotSettledWaiter<T>,
-    settled: BotReadSettled<T>
-  ): void => finishBotSettledWaiter(entry.settled, waiter, settled)
 
   const read = async (key: string, entry: BotReadEntry<T>, whole: boolean): Promise<void> => {
     const current = ++entry.latest
@@ -180,45 +174,47 @@ export function createBotHostRead<T>(
       const at = performance.now()
       for (const waiter of entry.settled) {
         if (waiter.minSequence <= current) {
-          finish(entry, waiter, at >= waiter.deadline ? { ok: false } : settled)
+          const result: BotReadSettled<T> = at >= waiter.deadline ? { ok: false } : settled
+          finishBotSettledWaiter(entry.settled, waiter, result)
         }
       }
     }
-    const notify = (): void => entry.listeners.forEach((listener) => listener())
     try {
+      const generation = botHostGeneration(entry.bot.hostId)
       const value = options
         ? await options.load(entry.bot, previous, ask, show, live, () => entry.again)
         : await readDefault(entry.bot).then(({ result, authority }) =>
             // A reply no one shows any more is not compared.
-            live() ? reuseEqualJson(previous, pick(result, authority)) : previous
+            live() ? reuseEqualJson(previous, pick(result, authority, generation)) : previous
           )
       if (live()) {
         const changed = land(value)
         landed = value
         settle(value !== null ? { ok: true, value } : { ok: false })
         if (changed) {
-          notify()
+          entry.listeners.forEach((listener) => listener())
         }
       }
     } catch (error) {
-      console.error(failure, error)
-      let changed = false
-      // What a read with a failed Show more read stands; that ask fails (its caller says so).
-      if (error instanceof BotReadMoreFailed && live()) {
-        changed = land(error.landed)
+      if (!live()) {
+        return
       }
-      // A failed read of only more fails just that ask (its caller says so); the list stands.
-      const onlyMore = (!ask.whole && ask.parts.length === 0) || error instanceof BotReadMoreFailed
-      if (!onlyMore && live() && entry.failure !== 'failed') {
+      if (typeof failure === 'string') {
+        console.error(failure, error)
+      } else {
+        failure(error)
+      }
+      // Failed pagination keeps the parts that landed and settles the ask as uncertain.
+      const partial = error instanceof BotReadMoreFailed
+      let changed = partial && land(error.landed)
+      const onlyMore = partial || (!ask.whole && ask.parts.length === 0)
+      if (!onlyMore && entry.failure !== 'failed') {
         entry.failure = 'failed'
         changed = true
       }
-      // Any failed read is uncertain to a settled ask, a partial value landed or not.
-      if (live()) {
-        settle({ ok: false })
-      }
+      settle({ ok: false })
       if (changed) {
-        notify()
+        entry.listeners.forEach((listener) => listener())
       }
     } finally {
       waiters.forEach((tell) => tell(landed))
@@ -260,7 +256,8 @@ export function createBotHostRead<T>(
         resolve
       }
       // Armed at the ask: it covers a read still running, the minimum gap and the read itself.
-      waiter.timer = setTimeout(() => finish(entry, waiter, { ok: false }), remaining)
+      const expire = (): void => finishBotSettledWaiter(entry.settled, waiter, { ok: false })
+      waiter.timer = setTimeout(expire, remaining)
       entry.settled.add(waiter)
       if (!canStart) {
         entry.parts = 'whole'
@@ -332,7 +329,7 @@ export function createBotHostRead<T>(
           }
           entry.more.splice(0).forEach((tell) => tell(null))
           for (const waiter of entry.settled) {
-            finish(entry, waiter, { ok: false })
+            finishBotSettledWaiter(entry.settled, waiter, { ok: false })
           }
           entries.delete(key)
         }

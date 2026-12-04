@@ -18,6 +18,7 @@ import { applyCanvasOps } from './canvas-board-ops'
 import { canvasApplyFrame, canvasMetaFrame } from './canvas-change-frame'
 import { CanvasError } from './canvas-error'
 import { canMutateBoard } from './canvas-permission'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { bindRunToBoards, type CanvasBindableRun } from './canvas-run-binding'
 
 type CanvasServiceDeps = {
@@ -33,7 +34,7 @@ type BoardEmit = (frame: CanvasBoardFrame) => void
 export class CanvasService {
   private readonly subscribers = new Map<string, Set<BoardEmit>>()
   readonly focus = new CanvasFocusHub()
-  // Each Run is considered for binding once per process, not on every message it sends.
+  // Each coordinator identity is considered once per Run, even if another identity arrives later.
   private readonly consideredRuns = new Set<string>()
 
   constructor(private readonly deps: CanvasServiceDeps) {}
@@ -222,17 +223,30 @@ export class CanvasService {
   noteRunsChanged(runIds: ReadonlySet<string>): void {
     for (const runId of runIds) {
       const run = this.deps.readRun(runId)
-      // A Run seen before its coordinator has a pane or bot (session-first) is retried once it does.
-      if (!run?.coordinatorPaneKey && !run?.coordinatorBotId) {
+      if (!run) {
         continue
       }
-      // Keyed by identity, so a pane arriving after the bot still binds the boards holding it.
-      const identity = JSON.stringify([runId, run.coordinatorPaneKey, run.coordinatorBotId])
-      if (this.consideredRuns.has(identity)) {
+      const pane = run.coordinatorPaneKey
+      const bot = run.coordinatorBotId
+      const leaf = pane && parsePaneKey(pane)?.leafId
+      const paneKey = pane ? JSON.stringify([runId, leaf ? 'leaf' : 'pane', leaf ?? pane]) : null
+      const botKey = bot ? JSON.stringify([runId, 'bot', bot]) : null
+      const newPane = paneKey !== null && !this.consideredRuns.has(paneKey)
+      const newBot = botKey !== null && !this.consideredRuns.has(botKey)
+      if (!newPane && !newBot) {
         continue
       }
-      this.consideredRuns.add(identity)
-      for (const board of bindRunToBoards(this.boards(), run)) {
+      if (newPane) {
+        this.consideredRuns.add(paneKey)
+      }
+      if (newBot) {
+        this.consideredRuns.add(botKey)
+      }
+      for (const board of bindRunToBoards(this.boards(), {
+        id: runId,
+        coordinatorPaneKey: newPane ? pane : null,
+        coordinatorBotId: newBot ? bot : null
+      })) {
         this.write(board)
         this.emitMeta(board)
       }

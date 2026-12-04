@@ -233,3 +233,36 @@ describe('buildWhiteboardNodes arrows', () => {
     ).toEqual([])
   })
 })
+
+it('projects a compact bot tile and arrow endpoint without changing the saved card', () => {
+  const bot: CanvasItem = {
+    ...base,
+    id: 'bot',
+    x: 10,
+    y: 20,
+    w: 256,
+    h: 176,
+    kind: 'bot',
+    bot: { target: { kind: 'local' }, botId: 'bot_a' },
+    display: 'card'
+  }
+  const arrow: CanvasItem = {
+    ...base,
+    id: 'arrow',
+    kind: 'arrow',
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 0,
+    from: { itemId: 'bot' },
+    to: { x: 350, y: 36 },
+    label: ''
+  }
+  const items = [bot, arrow]
+  expect(buildWhiteboardNodes(items, [], [], true).map(({ id, width }) => [id, width])).toEqual([
+    ['bot', 32],
+    ['arrow', 304]
+  ])
+  expect(buildWhiteboardNodes(items)[0]?.width).toBe(256)
+  expect(bot.w).toBe(256)
+})

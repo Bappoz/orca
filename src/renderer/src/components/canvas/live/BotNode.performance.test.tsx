@@ -17,7 +17,7 @@ vi.mock('@xyflow/react', async (importOriginal) => ({
 }))
 
 const statuses = vi.hoisted(() => {
-  const values = new Map<string, string>()
+  const values = new Map<string, WorktreeStatus>()
   const listeners = new Set<() => void>()
   return {
     values,
@@ -25,7 +25,7 @@ const statuses = vi.hoisted(() => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    set: (id: string, status: string) => {
+    set: (id: string, status: WorktreeStatus) => {
       values.set(id, status)
       listeners.forEach((listener) => listener())
     }
@@ -35,13 +35,12 @@ vi.mock('@/components/sidebar/workspace-card/activity/use-worktree-activity-stat
   const react = await import('react')
   return {
     useWorktreeActivityStatus: (id: string): WorktreeStatus => {
-      const read = (): WorktreeStatus =>
-        (statuses.values.get(id) as WorktreeStatus | undefined) ?? 'active'
+      const read = (): WorktreeStatus => statuses.values.get(id) ?? 'active'
       return react.useSyncExternalStore(statuses.subscribe, read)
     }
   }
 })
-vi.mock('@/components/bots/use-bot-activity', () => ({ useBotActivityRead: () => null }))
+vi.mock('@/components/bots/use-bot-activity', () => ({ useCurrentBotActivity: () => null }))
 vi.mock('@/components/bots/BotAvatar', () => ({ BotAvatar: () => null }))
 vi.mock('@/lib/bot-catalog', () => {
   const homes: never[] = []
@@ -84,9 +83,23 @@ function props(botId: string): NodeProps<BotNodeType> {
     target: LOCAL,
     botId,
     display: 'avatar',
+    compact: false,
     panes: PANES
   }
-  return { id: `ci_${botId}`, data } as unknown as NodeProps<BotNodeType>
+  return {
+    id: data.itemId,
+    data,
+    type: 'canvasBot',
+    dragging: false,
+    draggable: true,
+    selectable: true,
+    deletable: true,
+    selected: false,
+    isConnectable: false,
+    zIndex: 0,
+    positionAbsoluteX: 0,
+    positionAbsoluteY: 0
+  }
 }
 
 describe('bot node render contract', () => {

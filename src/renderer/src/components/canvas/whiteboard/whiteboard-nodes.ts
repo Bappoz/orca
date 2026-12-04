@@ -4,6 +4,8 @@ import type { Node } from '@xyflow/react'
 import type { BotCanvasPane } from '../../../../../shared/bots/bot-canvas-activity'
 import { buildArrowNodes } from '../arrows/arrow-nodes'
 
+const BOT_TILE_SIZE = 32
+
 type Frame = Extract<CanvasItem, { kind: 'frame' }>
 
 /** The frame an item renders inside, with its nesting depth, or null when the reference is
@@ -32,7 +34,8 @@ function parentOf(
 function toNode(
   item: CanvasItem,
   parent: Frame | null,
-  panes: readonly BotCanvasPane[]
+  panes: readonly BotCanvasPane[],
+  compactBots: boolean
 ): WhiteboardNode | null {
   const common = {
     id: item.id,
@@ -112,6 +115,7 @@ function toNode(
           target: item.bot.target,
           botId: item.bot.botId,
           display: item.display,
+          compact: compactBots,
           panes
         }
       }
@@ -130,7 +134,8 @@ function toNode(
 export function buildWhiteboardNodes(
   items: readonly CanvasItem[],
   live: readonly Node[] = [],
-  panes: readonly BotCanvasPane[] = []
+  panes: readonly BotCanvasPane[] = [],
+  compactBots = false
 ): WhiteboardNode[] {
   const frames = new Map<string, Frame>()
   for (const item of items) {
@@ -151,10 +156,14 @@ export function buildWhiteboardNodes(
     })
   const nodes: WhiteboardNode[] = []
   for (const { item, parent } of ranked) {
-    const node = toNode(item, parent?.frame ?? null, panes)
+    const viewItem =
+      compactBots && item.kind === 'bot' && item.display === 'card'
+        ? { ...item, w: BOT_TILE_SIZE, h: BOT_TILE_SIZE }
+        : item
+    const node = toNode(viewItem, parent?.frame ?? null, panes, compactBots)
     if (node) {
       nodes.push(node)
     }
   }
-  return [...nodes, ...buildArrowNodes(items, live)]
+  return [...nodes, ...buildArrowNodes(items, [...live, ...nodes])]
 }

@@ -217,6 +217,26 @@ describe('requestSettled', () => {
     expect(fresh).toMatchObject({ ok: true })
   })
 
+  it('discards the failure of a closed read and reports a failure a surface still awaits', async () => {
+    const read = makeRead()
+    const close = read.subscribe(bot, () => {})
+    read.request(bot)
+    await flush()
+    close()
+    read.subscribe(bot, () => {})
+    const fresh = read.requestSettled(bot)
+    await flush()
+    calls[0].reject(new Error('bot_not_found'))
+    await flush()
+    expect(console.error).not.toHaveBeenCalled()
+    expect(read.state(KEY)).toBe('loading')
+
+    const down = new Error('transport down')
+    calls[1].reject(down)
+    await expect(fresh).resolves.toEqual({ ok: false })
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('read failed', down)
+  })
+
   it('is decided before listeners run, so one closing the last surface keeps the success', async () => {
     const read = makeRead()
     const close = read.subscribe(bot, () => close())

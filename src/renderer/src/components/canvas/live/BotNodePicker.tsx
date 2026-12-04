@@ -12,9 +12,8 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
 import type { CanvasTarget } from '../../../../../shared/canvas/canvas-model'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { canvasTargetOfBotHost, useCanvasBoardBotHost } from './BotNodeTarget'
 import { reportCanvasFailure, useCanvasStore } from '../state/canvas-store'
 import { applyUserOps } from '../undo/apply-user-ops'
 
@@ -22,17 +21,6 @@ type BotDisplay = 'avatar' | 'card'
 type Point = { x: number; y: number }
 
 const AVATAR_SIZE = { w: 56, h: 56 }
-
-/** Canvas targets are this computer or a paired server; bots on other hosts cannot be placed. */
-function canvasTargetOfBot(bot: Bot): CanvasTarget | null {
-  const host = parseExecutionHostId(bot.hostId)
-  if (host?.kind === 'local') {
-    return { kind: 'local' }
-  }
-  return host?.kind === 'runtime'
-    ? { kind: 'environment', environmentId: host.environmentId }
-    : null
-}
 
 /** False when the board refused it; the picker then stays open. */
 async function placeBot(
@@ -67,11 +55,12 @@ function PickerBody({ boardId, point }: { boardId: string; point: Point }): Reac
   const t = useTranslate()
   const enabled = useBotsEnabled()
   const bots = useBots(enabled)
+  const boardHost = useCanvasBoardBotHost()
   const [query, setQuery] = React.useState('')
   const [display, setDisplay] = React.useState<BotDisplay>('card')
   const placing = React.useRef(false)
   const placeable = bots.flatMap((bot) => {
-    const target = canvasTargetOfBot(bot)
+    const target = canvasTargetOfBotHost(bot.hostId, boardHost)
     return target ? [{ bot, target }] : []
   })
   const rows = filterByName(placeable, query, (row) => row.bot.name)
