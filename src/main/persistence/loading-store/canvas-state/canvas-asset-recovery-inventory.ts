@@ -1,32 +1,37 @@
-import { lstatSync, readFileSync, readdirSync } from 'node:fs'
+import { lstat, readFile, readdir } from 'node:fs/promises'
+import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { dirname } from 'node:path'
-import { profileStateDatabaseBackups } from '../../profile-state/backup/profile-state-backup-path'
+import { profileStateDatabaseBackupsAsync } from '../../profile-state/backup/profile-state-backup-path'
 import { readProfileStateDomain } from '../../profile-state/documents/profile-state-domain-reader'
-import { profileStateJsonExportPaths } from '../../profile-state/legacy-json/profile-state-export-path'
+import { profileStateJsonExportPathsAsync } from '../../profile-state/legacy-json/profile-state-export-path'
 import {
   PROFILE_STATE_LEGACY_BACKUP_COUNT,
   profileStateLegacyBackupPath
 } from '../../profile-state/legacy-json/profile-state-legacy-backup-path'
 
-/** Include every startup/recovery source the authority can admit. Unknown reads postpone GC. */
-export function readCanvasAssetRecoveryInventory(options: {
+export type CanvasAssetRecoveryLocation = {
   dataFile: string
   databaseFile: string
   profileId: string
-}): readonly unknown[] | undefined {
+}
+
+/** Worker-only: include all startup/recovery sources, including SQLite read snapshots. */
+export async function readCanvasAssetRecoveryInventory(
+  options: CanvasAssetRecoveryLocation
+): Promise<readonly unknown[] | undefined> {
   const { dataFile, databaseFile, profileId } = options
   if (
-    readdirSync(dirname(databaseFile)).some((name) => name.startsWith('profile-state-corrupt-'))
+    (await readdir(dirname(databaseFile))).some((name) => name.startsWith('profile-state-corrupt-'))
   ) {
     return undefined
   }
   const roots: unknown[] = []
   const databases = [
     databaseFile,
-    ...profileStateDatabaseBackups(databaseFile).map(({ path }) => path)
+    ...(await profileStateDatabaseBackupsAsync(databaseFile)).map(({ path }) => path)
   ]
   for (const path of databases) {
-    if (!lstatSync(path).isFile()) {
+    if (!(await lstat(path)).isFile()) {
       return undefined
     }
     const domain = readProfileStateDomain(path, profileId, 'canvasBoards')
@@ -39,20 +44,24 @@ export function readCanvasAssetRecoveryInventory(options: {
   }
   const jsonPaths = [
     dataFile,
-    ...profileStateJsonExportPaths(dataFile),
+    ...(await profileStateJsonExportPathsAsync(dataFile)),
     ...Array.from({ length: PROFILE_STATE_LEGACY_BACKUP_COUNT }, (_, index) =>
       profileStateLegacyBackupPath(dataFile, index)
     )
   ]
   for (const path of jsonPaths) {
-    const stat = lstatSync(path, { throwIfNoEntry: false })
+    const stat = await lstat(path).catch((error: unknown) => {
+      if (!isPathAbsentError(error)) {
+        throw error
+      }
+    })
     if (!stat) {
       continue
     }
     if (!stat.isFile()) {
       return undefined
     }
-    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return undefined
     }

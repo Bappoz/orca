@@ -83,6 +83,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'claude-profile-setup-worker-entry': resolve(
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts'
   ),
+  'canvas-asset-inventory-worker-entry': resolve(
+    'src/main/persistence/loading-store/canvas-state/canvas-asset-inventory-worker-entry.ts'
+  ),
   'profile-state-backup-worker-entry': resolve(
     'src/main/persistence/profile-state/backup/profile-state-backup-worker-entry.ts'
   ),

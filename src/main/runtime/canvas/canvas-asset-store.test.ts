@@ -1,7 +1,8 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import * as fileIo from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CanvasAssetStore } from './canvas-asset-store'
 
 const content = Buffer.from('hello')
@@ -18,31 +19,31 @@ describe('canvas asset publication', () => {
     store = new CanvasAssetStore(profile)
   })
 
-  afterEach(() => {
-    store.dispose()
+  afterEach(async () => {
+    await store.dispose()
     rmSync(profile, { recursive: true, force: true })
   })
 
-  it('never publishes incomplete or hash-mismatched uploads', () => {
-    const short = store.start(owner, start)
-    store.append(owner, short, 0, content.subarray(0, 4))
-    expect(() => store.commit(owner, short)).toThrow(/size/i)
+  it('never publishes incomplete or hash-mismatched uploads', async () => {
+    const short = await store.start(owner, start)
+    await store.append(owner, short, 0, content.subarray(0, 4))
+    await expect(store.commit(owner, short)).rejects.toThrow(/size/i)
 
-    const wrong = store.start(owner, start)
-    store.append(owner, wrong, 0, Buffer.from('world'))
-    expect(() => store.commit(owner, wrong)).toThrow(/hash/i)
+    const wrong = await store.start(owner, start)
+    await store.append(owner, wrong, 0, Buffer.from('world'))
+    await expect(store.commit(owner, wrong)).rejects.toThrow(/hash/i)
     expect(readdirSync(join(profile, 'canvas-assets'))).toEqual([])
   })
 
-  it('bounds actual writes independently of client declarations', () => {
-    expect(() => store.start(owner, { ...start, bytes: 52_428_801 })).toThrow(/size/i)
-    const limit = store.start(owner, { ...start, bytes: 52_428_800 })
-    store.abort(owner, limit)
+  it('bounds actual writes independently of client declarations', async () => {
+    await expect(store.start(owner, { ...start, bytes: 52_428_801 })).rejects.toThrow(/size/i)
+    const limit = await store.start(owner, { ...start, bytes: 52_428_800 })
+    await store.abort(owner, limit)
 
-    const upload = store.start(owner, start)
-    expect(() => store.append(owner, upload, 0, Buffer.from('hello!'))).toThrow(/size/i)
-    store.append(owner, upload, 0, content)
-    expect(store.commit(owner, upload)).toEqual({
+    const upload = await store.start(owner, start)
+    await expect(store.append(owner, upload, 0, Buffer.from('hello!'))).rejects.toThrow(/size/i)
+    await store.append(owner, upload, 0, content)
+    await expect(store.commit(owner, upload)).resolves.toEqual({
       kind: 'asset',
       assetId,
       bytes: 5,
@@ -53,24 +54,47 @@ describe('canvas asset publication', () => {
 
   it('deduplicates publication without transferring transaction ownership', async () => {
     const other = { ...owner, caller: 'bob' }
-    const first = store.start(owner, start)
-    const second = store.start(other, start)
-    const abandoned = store.start(owner, start)
-    store.append(owner, first, 0, content)
-    store.append(other, second, 0, content)
-    store.append(owner, abandoned, 0, content)
-    expect(() => store.abort(other, abandoned)).toThrow(/not found/i)
-    expect(() => store.commit({ ...owner, boardId: 'cb_other' }, first)).toThrow(/not found/i)
+    const first = await store.start(owner, start)
+    const second = await store.start(other, start)
+    const abandoned = await store.start(owner, start)
+    await store.append(owner, first, 0, content)
+    await store.append(other, second, 0, content)
+    await store.append(owner, abandoned, 0, content)
+    await expect(store.abort(other, abandoned)).rejects.toThrow(/not found/i)
+    await expect(store.commit({ ...owner, boardId: 'cb_other' }, first)).rejects.toThrow(
+      /not found/i
+    )
 
-    const [one, two] = await Promise.all([
-      Promise.resolve().then(() => store.commit(owner, first)),
-      Promise.resolve().then(() => store.commit(other, second))
-    ])
-    store.abort(owner, abandoned)
+    const [one, two] = await Promise.all([store.commit(owner, first), store.commit(other, second)])
+    await store.abort(owner, abandoned)
     expect(one).toEqual(two)
-    expect(store.commit(owner, first)).toEqual(one)
-    expect(() => store.commit(other, first)).toThrow(/not found/i)
+    await expect(store.commit(owner, first)).resolves.toEqual(one)
+    await expect(store.commit(other, first)).rejects.toThrow(/not found/i)
     expect(readdirSync(join(profile, 'canvas-assets'))).toEqual([assetId])
     expect(readFileSync(join(profile, 'canvas-assets', assetId), 'utf8')).toBe('hello')
+  })
+
+  it('publishes on volumes without hard links and refuses to clobber a corrupt blob', async () => {
+    const unsupportedLink = vi.spyOn(fileIo, 'link').mockRejectedValue(
+      Object.assign(new Error('Hard links unavailable'), {
+        code: process.platform === 'win32' ? 'EISDIR' : 'EPERM'
+      })
+    )
+    try {
+      const first = await store.start(owner, start)
+      await store.append(owner, first, 0, content)
+      await expect(store.commit(owner, first)).resolves.toMatchObject({ assetId })
+      const blob = join(store.root, assetId)
+      expect(readFileSync(blob, 'utf8')).toBe('hello')
+
+      writeFileSync(blob, 'world')
+      const second = await store.start(owner, start)
+      await store.append(owner, second, 0, content)
+      await expect(store.commit(owner, second)).rejects.toThrow(/integrity/i)
+      expect(readFileSync(blob, 'utf8')).toBe('world')
+      expect(readdirSync(store.root)).toEqual([assetId])
+    } finally {
+      unsupportedLink.mockRestore()
+    }
   })
 })

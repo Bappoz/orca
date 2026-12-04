@@ -33,12 +33,15 @@ function requireMediaCaller(context: RpcContext): string {
   return rpcCallerOperationKey(context.caller)
 }
 
-function upload<T>(
+async function upload<T>(
   context: RpcContext,
   params: { boardId: string; expectedRuntimeId?: string },
-  operation: (canvas: ReturnType<RpcContext['runtime']['getCanvasService']>, caller: string) => T,
+  operation: (
+    canvas: ReturnType<RpcContext['runtime']['getCanvasService']>,
+    caller: string
+  ) => Promise<T>,
   requireBoard = true
-): T {
+): Promise<T> {
   requireCanvasRuntime(context, params.expectedRuntimeId)
   const caller = requireMediaCaller(context)
   const canvas = context.runtime.getCanvasService()
@@ -46,7 +49,7 @@ function upload<T>(
     canvas.getBoard(params.boardId)
   }
   try {
-    return operation(canvas, caller)
+    return await operation(canvas, caller)
   } catch (error) {
     if (error instanceof CanvasError) {
       throw error
@@ -61,8 +64,8 @@ export const CANVAS_ASSET_METHODS = [
     permission: 'workspace',
     params: CanvasAssetUploadStartParams,
     handler: (params, context) =>
-      upload(context, params, (canvas, caller) => ({
-        uploadId: canvas.assets.start({ caller, boardId: params.boardId }, params)
+      upload(context, params, async (canvas, caller) => ({
+        uploadId: await canvas.assets.start({ caller, boardId: params.boardId }, params)
       }))
   }),
   defineMethod({
@@ -70,8 +73,8 @@ export const CANVAS_ASSET_METHODS = [
     permission: 'workspace',
     params: CanvasAssetUploadAppendParams,
     handler: (params, context) =>
-      upload(context, params, (canvas, caller) => ({
-        receivedBytes: canvas.assets.append(
+      upload(context, params, async (canvas, caller) => ({
+        receivedBytes: await canvas.assets.append(
           { caller, boardId: params.boardId },
           params.uploadId,
           params.offset,
@@ -96,8 +99,8 @@ export const CANVAS_ASSET_METHODS = [
       upload(
         context,
         params,
-        (canvas, caller) => {
-          canvas.assets.abort({ caller, boardId: params.boardId }, params.uploadId)
+        async (canvas, caller) => {
+          await canvas.assets.abort({ caller, boardId: params.boardId }, params.uploadId)
           return { aborted: true as const }
         },
         false
@@ -116,7 +119,7 @@ export const CANVAS_ASSET_METHODS = [
         throw new CanvasError('item_not_found', 'No canvas asset is referenced by this item.')
       }
       try {
-        const path = canvas.assets.findBlob(hash)
+        const path = await canvas.assets.findBlob(hash)
         const preview = path
           ? await readCanvasFilePreview(path, maxEdge)
           : { kind: 'missing' as const }
@@ -137,9 +140,9 @@ export const CANVAS_ASSET_METHODS = [
     name: 'canvas.workspaceFileRead',
     permission: 'workspace',
     params: CanvasWorkspaceFileReadParams,
-    handler: ({ worktree, relativePath, maxEdge }, context) => {
+    handler: ({ worktree, relativePath, maxEdge, ifVersion }, context) => {
       requireMediaCaller(context)
-      return readCanvasWorkspaceFile(context.runtime, worktree, relativePath, maxEdge)
+      return readCanvasWorkspaceFile(context.runtime, worktree, relativePath, maxEdge, ifVersion)
     }
   })
 ]

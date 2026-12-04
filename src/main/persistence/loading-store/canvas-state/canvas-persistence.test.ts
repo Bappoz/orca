@@ -267,16 +267,16 @@ it('retains blobs present only in an authoritative SQLite backup or JSON export'
   const authority = new ProfileStateSqliteAuthority(databaseFile, profileId)
   const assets = new CanvasAssetStore(directory)
   const owner = { caller: 'test', boardId: board.id }
-  const publish = (text: string) => {
+  const publish = async (text: string) => {
     const blob = Buffer.from(text)
-    const id = assets.start(owner, { name: 'fixture.txt', bytes: blob.length })
-    assets.append(owner, id, 0, blob)
-    return assets.commit(owner, id).assetId
+    const id = await assets.start(owner, { name: 'fixture.txt', bytes: blob.length })
+    await assets.append(owner, id, 0, blob)
+    return (await assets.commit(owner, id)).assetId
   }
   try {
-    const backedUp = publish('sqlite-backup')
-    const exported = publish('json-export')
-    const orphan = publish('true-orphan')
+    const backedUp = await publish('sqlite-backup')
+    const exported = await publish('json-export')
+    const orphan = await publish('true-orphan')
     const state = getDefaultPersistedState(directory)
     authority.writeSerializedState(
       Buffer.from(
@@ -301,14 +301,14 @@ it('retains blobs present only in an authoritative SQLite backup or JSON export'
     )
 
     const inventory = () => readCanvasAssetRecoveryInventory({ dataFile, databaseFile, profileId })
-    collectCanvasAssets(assets, inventory, 1)
-    collectCanvasAssets(assets, inventory, 604_800_002)
+    await collectCanvasAssets(assets, inventory, 1)
+    await collectCanvasAssets(assets, inventory, 604_800_002)
 
     expect(existsSync(join(assets.root, orphan))).toBe(false)
     expect(existsSync(join(assets.root, backedUp))).toBe(true)
     expect(existsSync(join(assets.root, exported))).toBe(true)
   } finally {
     authority.close()
-    assets.dispose()
+    await assets.dispose()
   }
 })

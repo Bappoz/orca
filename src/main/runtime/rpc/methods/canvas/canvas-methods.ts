@@ -62,8 +62,8 @@ export const CANVAS_METHODS = [
     name: 'canvas.boardDuplicate',
     permission: 'workspace',
     params: CanvasBoardDuplicateParams,
-    handler: ({ boardId, name, from }, context) => ({
-      board: context.runtime
+    handler: async ({ boardId, name, from }, context) => ({
+      board: await context.runtime
         .getCanvasService()
         .duplicateBoard(resolveCanvasActor(context, from), boardId, name)
     })

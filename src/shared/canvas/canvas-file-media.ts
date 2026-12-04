@@ -8,3 +8,8 @@ export type CanvasFilePreview =
   | { kind: 'file'; bytes: number }
   | { kind: 'preview-unavailable'; bytes: number }
   | { kind: 'missing' }
+
+/** A workspace preview may carry a version for a metadata-only refresh. Older hosts omit it. */
+export type CanvasWorkspaceFilePreview =
+  | (CanvasFilePreview & { version?: string })
+  | { kind: 'unchanged' }

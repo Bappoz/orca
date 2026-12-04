@@ -1,16 +1,5 @@
 import { createHash } from 'node:crypto'
-import {
-  appendFileSync,
-  closeSync,
-  fsyncSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { appendFile, lstat, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
@@ -18,14 +7,17 @@ import {
   sanitizeAgentSessionAttachmentName
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { CanvasItem } from '../../../shared/canvas/canvas-model'
-import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
-import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import {
   ChunkedUploadRegistry,
   nextChunkedUploadLength
 } from '../../native-chat/agent-session-attachments/chunked-upload-registry'
-import { publishFileWithoutOverwrite } from '../../filesystem/atomic-file-publication'
-import { syncDirectoryDurablySync } from '../../filesystem/durable-file-write'
+import { syncDirectory } from '../../filesystem/durable-file-write'
+import {
+  canvasAssetStat,
+  describeCanvasBlob,
+  publishCanvasBlob,
+  removeCanvasUploadPart
+} from './canvas-asset-blob'
 import { CanvasError } from './canvas-error'
 
 export const CANVAS_ASSET_ID_PATTERN = /^[0-9a-f]{64}$/
@@ -57,34 +49,10 @@ function uploadNotFound(): CanvasError {
   return new CanvasError('invalid_argument', 'Canvas asset upload was not found.')
 }
 
-function removePart(part: string): void {
-  try {
-    rmSync(part, { force: true })
-  } catch {
-    // Startup can retry a stranded part.
-  }
-}
-
-function fileMime(prefix: Buffer): string {
-  return (
-    detectImageFileSignature(prefix)?.mimeType ??
-    (isBinaryBuffer(prefix) ? 'application/octet-stream' : 'text/plain')
-  )
-}
-
-function readPrefix(path: string, limit: number): Buffer {
-  const fd = openSync(path, 'r')
-  try {
-    const prefix = Buffer.alloc(limit)
-    return prefix.subarray(0, readSync(fd, prefix, 0, limit, 0))
-  } finally {
-    closeSync(fd)
-  }
-}
-
-/** Synchronous publication and claims share the board write's main-thread boundary. */
 export class CanvasAssetStore {
   readonly root: string
+  private pending = Promise.resolve()
+  private closing: Promise<void> | undefined
   private readonly receipts = new Map<string, Receipt>()
   private readonly formerReferences = new Map<string, true>()
   private readonly parts = new Set<string>()
@@ -93,17 +61,53 @@ export class CanvasAssetStore {
     ttlMs: UPLOAD_IDLE_MS,
     tooManyMessage: 'Too many canvas asset uploads.',
     notFoundMessage: 'Canvas asset upload was not found.',
-    onExpire: (upload) => this.removeUploadPart(upload)
+    onExpire: (upload) => void this.enqueue(() => this.removeUploadPart(upload))
   })
 
   constructor(profile: string) {
     this.root = join(profile, 'canvas-assets')
   }
 
+  /** Serialize publication, collection and board asset writes over the same profile. */
+  runExclusive<T>(work: () => Promise<T>): Promise<T> {
+    if (this.closing) {
+      return Promise.reject(new CanvasError('invalid_argument', 'Canvas assets are closing.'))
+    }
+    return this.enqueue(work)
+  }
+
   start(
     owner: CanvasUploadOwner,
     input: { name: string; bytes: number; assetId?: string }
-  ): string {
+  ): Promise<string> {
+    return this.runExclusive(() => this.startUpload(owner, input))
+  }
+
+  append(owner: CanvasUploadOwner, id: string, offset: number, bytes: Buffer): Promise<number> {
+    return this.runExclusive(() => this.appendUpload(owner, id, offset, bytes))
+  }
+
+  commit(owner: CanvasUploadOwner, id: string): Promise<CanvasAsset> {
+    return this.runExclusive(() => this.commitUpload(owner, id))
+  }
+
+  abort(owner: CanvasUploadOwner, id: string): Promise<void> {
+    return this.runExclusive(() => this.abortUpload(owner, id))
+  }
+
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.pending.then(work)
+    this.pending = result.then(
+      () => {},
+      () => {}
+    )
+    return result
+  }
+
+  private async startUpload(
+    owner: CanvasUploadOwner,
+    input: { name: string; bytes: number; assetId?: string }
+  ): Promise<string> {
     if (
       !Number.isSafeInteger(input.bytes) ||
       input.bytes < 0 ||
@@ -114,27 +118,36 @@ export class CanvasAssetStore {
     if (input.assetId !== undefined && !CANVAS_ASSET_ID_PATTERN.test(input.assetId)) {
       throw new CanvasError('invalid_argument', 'Invalid canvas asset hash.')
     }
-    return this.uploads.create((id) => {
-      mkdirSync(this.root, { recursive: true, mode: 0o700 })
-      if (!lstatSync(this.root).isDirectory()) {
-        throw new Error('Invalid canvas asset directory.')
-      }
-      const part = join(this.root, `.upload-${id}.part`)
-      writeFileSync(part, '', { flag: 'wx', mode: 0o600 })
+    await mkdir(this.root, { recursive: true, mode: 0o700 })
+    if (!(await lstat(this.root)).isDirectory()) {
+      throw new Error('Invalid canvas asset directory.')
+    }
+    const id = this.uploads.create((uploadId) => ({
+      owner,
+      part: join(this.root, `.upload-${uploadId}.part`),
+      name: sanitizeAgentSessionAttachmentName(input.name),
+      expectedHash: input.assetId,
+      expectedLength: input.bytes,
+      receivedLength: 0,
+      digest: createHash('sha256')
+    }))
+    const { part } = this.requireOwned(owner, id)
+    try {
+      await writeFile(part, '', { flag: 'wx', mode: 0o600 })
       this.parts.add(part)
-      return {
-        owner,
-        part,
-        name: sanitizeAgentSessionAttachmentName(input.name),
-        expectedHash: input.assetId,
-        expectedLength: input.bytes,
-        receivedLength: 0,
-        digest: createHash('sha256')
-      }
-    })
+    } catch (error) {
+      this.uploads.delete(id)
+      throw error
+    }
+    return id
   }
 
-  append(owner: CanvasUploadOwner, id: string, offset: number, bytes: Buffer): number {
+  private async appendUpload(
+    owner: CanvasUploadOwner,
+    id: string,
+    offset: number,
+    bytes: Buffer
+  ): Promise<number> {
     const upload = this.requireOwned(owner, id)
     if (bytes.length > AGENT_SESSION_ATTACHMENT_CHUNK_BYTES) {
       throw new CanvasError('limit_exceeded', 'Canvas asset chunk is too large.')
@@ -144,10 +157,10 @@ export class CanvasAssetStore {
       exceeded: 'Canvas asset upload exceeds its declared size.'
     })
     try {
-      appendFileSync(upload.part, bytes)
+      await appendFile(upload.part, bytes)
       upload.digest.update(bytes)
     } catch (error) {
-      this.abort(owner, id)
+      await this.abortUpload(owner, id)
       throw error
     }
     upload.receivedLength = nextLength
@@ -155,7 +168,7 @@ export class CanvasAssetStore {
     return nextLength
   }
 
-  commit(owner: CanvasUploadOwner, id: string): CanvasAsset {
+  private async commitUpload(owner: CanvasUploadOwner, id: string): Promise<CanvasAsset> {
     const receipt = this.receipts.get(id)
     if (receipt && receipt.expiresAt > Date.now()) {
       if (!sameOwner(receipt.owner, owner)) {
@@ -167,7 +180,7 @@ export class CanvasAssetStore {
     try {
       if (
         upload.receivedLength !== upload.expectedLength ||
-        lstatSync(upload.part).size !== upload.expectedLength
+        (await lstat(upload.part)).size !== upload.expectedLength
       ) {
         throw new CanvasError('invalid_argument', 'Canvas asset upload size is incomplete.')
       }
@@ -180,20 +193,10 @@ export class CanvasAssetStore {
         assetId,
         name: upload.name,
         bytes: upload.receivedLength,
-        mime: fileMime(readPrefix(upload.part, BINARY_PROBE_BYTES))
+        mime: (await describeCanvasBlob(upload.part)).mime
       }
-      const final = this.path(assetId)
-      const fd = openSync(upload.part, 'r+')
-      try {
-        fsyncSync(fd)
-      } finally {
-        closeSync(fd)
-      }
-      this.claim(assetId)
-      if (!publishFileWithoutOverwrite(upload.part, final)) {
-        this.verifyPublished(asset, final)
-      }
-      syncDirectoryDurablySync(this.root)
+      await this.claim(assetId)
+      await publishCanvasBlob(upload.part, this.path(assetId), assetId, asset.bytes)
       this.receipts.set(id, { owner, asset, expiresAt: Date.now() + UPLOAD_IDLE_MS })
       if (this.receipts.size > RECEIPT_LIMIT) {
         const oldest = this.receipts.keys().next()
@@ -203,11 +206,11 @@ export class CanvasAssetStore {
       }
       return asset
     } finally {
-      this.abort(owner, id)
+      await this.abortUpload(owner, id)
     }
   }
 
-  abort(owner: CanvasUploadOwner, id: string): void {
+  private async abortUpload(owner: CanvasUploadOwner, id: string): Promise<void> {
     const upload = this.uploads.peek(id)
     const receipt = this.receipts.get(id)
     if (
@@ -218,7 +221,7 @@ export class CanvasAssetStore {
     }
     if (upload) {
       this.uploads.delete(id)
-      this.removeUploadPart(upload)
+      await this.removeUploadPart(upload)
     }
   }
 
@@ -247,55 +250,41 @@ export class CanvasAssetStore {
     }
   }
 
-  claim(assetId: string): void {
+  async claim(assetId: string): Promise<void> {
     this.path(assetId)
     const marker = join(this.root, `.orphan-${assetId}`)
-    if (lstatSync(marker, { throwIfNoEntry: false })) {
-      rmSync(marker)
-      syncDirectoryDurablySync(this.root)
+    if (await canvasAssetStat(marker)) {
+      await rm(marker)
+      await syncDirectory(this.root)
     }
   }
 
-  findBlob(assetId: string): string | undefined {
+  async findBlob(assetId: string): Promise<string | undefined> {
     const path = this.path(assetId)
-    if (!lstatSync(this.root, { throwIfNoEntry: false })?.isDirectory()) {
+    if (!(await canvasAssetStat(this.root))?.isDirectory()) {
       return undefined
     }
-    const stat = lstatSync(path, { throwIfNoEntry: false })
+    const stat = await canvasAssetStat(path)
     return stat?.isFile() && stat.size <= AGENT_SESSION_ATTACHMENT_MAX_BYTES ? path : undefined
   }
 
-  describe(assetId: string): Pick<CanvasAsset, 'bytes' | 'mime'> | undefined {
-    const path = this.findBlob(assetId)
-    return path === undefined
-      ? undefined
-      : { bytes: lstatSync(path).size, mime: fileMime(readPrefix(path, BINARY_PROBE_BYTES)) }
+  async describe(assetId: string): Promise<Pick<CanvasAsset, 'bytes' | 'mime'> | undefined> {
+    const path = await this.findBlob(assetId)
+    return path === undefined ? undefined : describeCanvasBlob(path)
   }
 
   isStaged(path: string): boolean {
     return this.parts.has(path)
   }
 
-  dispose(): void {
-    this.uploads.clear()
-    for (const part of this.parts) {
-      removePart(part)
-    }
-    this.parts.clear()
-    this.receipts.clear()
-    this.formerReferences.clear()
-  }
-
-  private verifyPublished(asset: CanvasAsset, path: string): void {
-    if (
-      this.describe(asset.assetId)?.bytes !== asset.bytes ||
-      createHash('sha256').update(readFileSync(path)).digest('hex') !== asset.assetId
-    ) {
-      throw new CanvasError(
-        'invalid_argument',
-        'Existing canvas asset failed integrity verification.'
-      )
-    }
+  dispose(): Promise<void> {
+    return (this.closing ??= this.enqueue(async () => {
+      this.uploads.clear()
+      await Promise.all([...this.parts].map(removeCanvasUploadPart))
+      this.parts.clear()
+      this.receipts.clear()
+      this.formerReferences.clear()
+    }))
   }
 
   private path(assetId: string): string {
@@ -313,8 +302,8 @@ export class CanvasAssetStore {
     return upload
   }
 
-  private removeUploadPart(upload: Upload): void {
+  private async removeUploadPart(upload: Upload): Promise<void> {
     this.parts.delete(upload.part)
-    removePart(upload.part)
+    await removeCanvasUploadPart(upload.part)
   }
 }

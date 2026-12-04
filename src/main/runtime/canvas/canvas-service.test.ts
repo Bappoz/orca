@@ -24,12 +24,12 @@ function service(
 }
 
 describe('CanvasService', () => {
-  it('delivers the first ink schema bump in subscriber metadata', () => {
+  it('delivers the first ink schema bump in subscriber metadata', async () => {
     const { svc } = service()
     const board = svc.createBoard(USER, { name: 'B' })
     const frames: CanvasBoardFrame[] = []
     svc.subscribe(board.id, (frame) => frames.push(frame))
-    svc.apply(USER, board.id, [{ op: 'create', item: { kind: 'ink', points: [[0, 0]] } }])
+    await svc.apply(USER, board.id, [{ op: 'create', item: { kind: 'ink', points: [[0, 0]] } }])
     expect(frames[0]).toMatchObject({ type: 'snapshot', board: { schemaVersion: 1 } })
     expect(frames[1]).toMatchObject({
       type: 'changes',
@@ -37,12 +37,12 @@ describe('CanvasService', () => {
       upserted: [{ kind: 'ink' }]
     })
   })
-  it('emits a snapshot then item changes to subscribers, and deleted on board removal', () => {
+  it('emits a snapshot then item changes to subscribers, and deleted on board removal', async () => {
     const { svc } = service()
     const board = svc.createBoard(USER, { name: 'B' })
     const frames: CanvasBoardFrame[] = []
     svc.subscribe(board.id, (f) => frames.push(f))
-    svc.apply(USER, board.id, [{ op: 'create', item: { kind: 'note', markdown: 'n' } }])
+    await svc.apply(USER, board.id, [{ op: 'create', item: { kind: 'note', markdown: 'n' } }])
     svc.deleteBoard(USER, board.id)
     expect(frames.map((f) => f.type)).toEqual(['snapshot', 'changes', 'deleted'])
     expect(frames[1]).toMatchObject({
@@ -64,10 +64,10 @@ describe('CanvasService', () => {
     expect(() => svc.getBoard('cb_missing')).toThrow(/not on this runtime/)
   })
 
-  it('binds a new Run to the board holding its coordinator, once, and keeps a detach', () => {
+  it('binds a new Run to the board holding its coordinator, once, and keeps a detach', async () => {
     const { svc, saved } = service({ run_1: 'tab_1:leaf_c' })
     const board = svc.createBoard(USER, { name: 'B' })
-    svc.apply(USER, board.id, [
+    await svc.apply(USER, board.id, [
       {
         op: 'create',
         item: {
@@ -93,11 +93,11 @@ describe('CanvasService', () => {
     ])
   })
 
-  it('binds a Run whose coordinator pane is known only after it starts', () => {
+  it('binds a Run whose coordinator pane is known only after it starts', async () => {
     const runs: Record<string, string | null> = { run_late: null }
     const { svc, saved } = service(runs)
     const board = svc.createBoard(USER, { name: 'B' })
-    svc.apply(USER, board.id, [
+    await svc.apply(USER, board.id, [
       {
         op: 'create',
         item: {
@@ -119,28 +119,28 @@ describe('CanvasService', () => {
     ])
   })
 
-  it('considers a late coordinator pane without reconsidering its bot', () => {
+  it('considers a late coordinator pane without reconsidering its bot', async () => {
     const run: CanvasBindableRun = {
       id: 'run_bot',
       coordinatorBotId: 'bot_a',
       coordinatorPaneKey: null
     }
     const { svc } = service({}, { run_bot: run })
-    const addBot = (name: string) => {
+    const addBot = async (name: string) => {
       const board = svc.createBoard(USER, { name })
-      svc.apply(USER, board.id, [
+      await svc.apply(USER, board.id, [
         { op: 'create', item: { kind: 'bot', bot: { target: { kind: 'local' }, botId: 'bot_a' } } }
       ])
       return board.id
     }
-    const original = addBot('Original bot')
+    const original = await addBot('Original bot')
     const changed = new Set([run.id])
     svc.noteRunsChanged(changed)
     svc.detachRun(USER, original, run.id)
-    const lateBot = addBot('Late bot')
+    const lateBot = await addBot('Late bot')
     const paneBoard = svc.createBoard(USER, { name: 'Coordinator pane' }).id
     const leaf = '00000000-0000-4000-8000-000000000001'
-    svc.apply(USER, paneBoard, [
+    await svc.apply(USER, paneBoard, [
       {
         op: 'create',
         item: {
@@ -173,20 +173,22 @@ describe('CanvasService', () => {
     )
   })
 
-  it('duplicates items with new ids and keeps frame and arrow links inside the copy', () => {
+  it('duplicates items with new ids and keeps frame and arrow links inside the copy', async () => {
     const { svc } = service()
     const board = svc.createBoard(USER, { name: 'B' })
-    const { upserted } = svc.apply(USER, board.id, [
+    const { upserted } = await svc.apply(USER, board.id, [
       { op: 'create', item: { kind: 'frame', title: 'F' } }
     ])
     const frameId = upserted[0].id
-    const note = svc.apply(USER, board.id, [
-      { op: 'create', item: { kind: 'note', markdown: 'n', frameId } }
-    ]).upserted[0]
-    svc.apply(USER, board.id, [
+    const note = (
+      await svc.apply(USER, board.id, [
+        { op: 'create', item: { kind: 'note', markdown: 'n', frameId } }
+      ])
+    ).upserted[0]
+    await svc.apply(USER, board.id, [
       { op: 'create', item: { kind: 'arrow', from: { itemId: frameId }, to: { itemId: note.id } } }
     ])
-    const copy = svc.duplicateBoard(USER, board.id)
+    const copy = await svc.duplicateBoard(USER, board.id)
     const ids = new Set(copy.items.map((i) => i.id))
     expect(copy).toMatchObject({ name: 'B copy', rev: 1 })
     expect(copy.items.some((i) => board.items.some((o) => o.id === i.id))).toBe(false)

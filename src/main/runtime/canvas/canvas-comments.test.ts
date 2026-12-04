@@ -167,7 +167,7 @@ describe('comment host', () => {
     }
   })
 
-  it('duplicates attachments to copied target ids', () => {
+  it('duplicates attachments to copied target ids', async () => {
     const { store } = memoryCanvasStore()
     let next = 0
     const svc = new CanvasService({
@@ -177,11 +177,11 @@ describe('comment host', () => {
       newId: (prefix) => `${prefix}${++next}`
     })
     const source = svc.createBoard(USER, { name: 'Source' })
-    svc.apply(USER, source.id, [{ op: 'create', item: { kind: 'note', markdown: 'target' } }])
-    svc.apply(USER, source.id, [
+    await svc.apply(USER, source.id, [{ op: 'create', item: { kind: 'note', markdown: 'target' } }])
+    await svc.apply(USER, source.id, [
       { op: 'create', item: { kind: 'comment', body: 'attached', attachedTo: 'ci_2' } }
     ])
-    const copy = svc.duplicateBoard(USER, source.id)
+    const copy = await svc.duplicateBoard(USER, source.id)
     expect(copy.items[0].id).toBe('ci_5')
     expect(copy.items[1]).toMatchObject({ id: 'ci_6', attachedTo: 'ci_5' })
   })

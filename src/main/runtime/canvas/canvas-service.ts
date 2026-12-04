@@ -1,8 +1,6 @@
 import {
   CanvasBoardNameSchema,
-  type CanvasAnchor,
   type CanvasBoard,
-  type CanvasItem,
   type CanvasTarget
 } from '../../../shared/canvas/canvas-model'
 import type {
@@ -17,10 +15,11 @@ import { CanvasFocusHub } from './canvas-focus-hub'
 import { applyCanvasOps } from './canvas-board-ops'
 import { canvasApplyFrame, canvasMetaFrame } from './canvas-change-frame'
 import { CanvasError } from './canvas-error'
-import { canMutateBoard } from './canvas-permission'
+import { requireBoardActor } from './canvas-permission'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { CanvasAssetStore } from './canvas-asset-store'
-import { canvasItemAssetId, prepareCanvasAssetWrite } from './canvas-asset-board-budget'
+import { prepareAppliedCanvasAssets, prepareCanvasAssetWrite } from './canvas-asset-board-budget'
+import { assertCanvasBoardRevision, copyCanvasBoard } from './canvas-board-copy'
 import { bindRunToBoards, type CanvasBindableRun } from './canvas-run-binding'
 
 type CanvasServiceDeps = {
@@ -47,6 +46,10 @@ export class CanvasService {
       throw new CanvasError('invalid_argument', 'Canvas assets are unavailable on this runtime.')
     }
     return this.deps.assets
+  }
+
+  closeAssets(): Promise<void> | undefined {
+    return this.deps.assets?.dispose()
   }
 
   listBoards(): CanvasBoardSummary[] {
@@ -97,49 +100,27 @@ export class CanvasService {
   renameBoard(actor: CanvasActor, boardId: string, name: string, expectedRev: number): CanvasBoard {
     requireBoardActor(actor)
     const board = this.getBoard(boardId)
-    if (board.rev !== expectedRev) {
-      throw new CanvasError(
-        'stale_rev',
-        `Board ${boardId} changed since it was read (rev ${board.rev}, not ${expectedRev}).`,
-        { boardId, rev: board.rev }
-      )
-    }
+    assertCanvasBoardRevision(board, expectedRev)
     return this.writeMeta({ ...board, name: boardName(name) })
   }
 
-  duplicateBoard(actor: CanvasActor, boardId: string, name?: string): CanvasBoard {
-    requireBoardActor(actor)
-    const source = this.getBoard(boardId)
-    const now = this.deps.now()
-    const ids = new Map(source.items.map((item) => [item.id, this.deps.newId('ci_')]))
-    const relink = (anchor: CanvasAnchor): CanvasAnchor =>
-      'itemId' in anchor ? { itemId: ids.get(anchor.itemId) ?? anchor.itemId } : anchor
-    const items = source.items.map((item): CanvasItem => {
-      const copied = {
-        ...item,
-        id: ids.get(item.id) ?? item.id,
-        frameId: item.frameId ? (ids.get(item.frameId) ?? item.frameId) : null,
-        updatedAt: now,
-        rev: 1
-      }
-      return copied.kind === 'arrow'
-        ? { ...copied, from: relink(copied.from), to: relink(copied.to) }
-        : copied.kind === 'comment' && copied.attachedTo
-          ? { ...copied, attachedTo: ids.get(copied.attachedTo) ?? copied.attachedTo }
-          : copied
+  duplicateBoard(actor: CanvasActor, boardId: string, name?: string): Promise<CanvasBoard> {
+    return this.withAssets(async () => {
+      requireBoardActor(actor)
+      const source = this.getBoard(boardId)
+      const board = copyCanvasBoard(
+        source,
+        boardName(name ?? `${source.name} copy`),
+        this.deps.now(),
+        this.deps.newId
+      )
+      await prepareCanvasAssetWrite(this.deps.assets, board, source, board.items, {
+        duplicate: true
+      })
+      this.assertCurrent(source)
+      this.write(board)
+      return board
     })
-    const board: CanvasBoard = {
-      ...source,
-      id: this.deps.newId('cb_'),
-      name: boardName(name ?? `${source.name} copy`),
-      createdAt: now,
-      updatedAt: now,
-      rev: 1,
-      items
-    }
-    prepareCanvasAssetWrite(this.deps.assets, board, source, items, { duplicate: true })
-    this.write(board)
-    return board
   }
 
   deleteBoard(actor: CanvasActor, boardId: string): void {
@@ -170,33 +151,25 @@ export class CanvasService {
     boardId: string,
     ops: readonly CanvasOp[],
     caller?: string
-  ): CanvasApplyReceipt {
-    const board = this.getBoard(boardId)
-    const result = applyCanvasOps(board, ops, actor, {
-      now: this.deps.now(),
-      newItemId: () => this.deps.newId('ci_')
-    })
-    if (result.board !== board) {
-      const existing = new Map(board.items.map((item) => [item.id, item]))
-      const introduced = result.upserted.filter((item) => {
-        const previous = existing.get(item.id)
-        return !previous || canvasItemAssetId(previous) !== canvasItemAssetId(item)
+  ): Promise<CanvasApplyReceipt> {
+    return this.withAssets(async () => {
+      const board = this.getBoard(boardId)
+      const result = applyCanvasOps(board, ops, actor, {
+        now: this.deps.now(),
+        newItemId: () => this.deps.newId('ci_')
       })
-      if (introduced.some((item) => item.kind === 'file')) {
-        requireBoardActor(actor)
+      if (result.board !== board) {
+        const prepared = prepareAppliedCanvasAssets(this.deps.assets, board, result, actor, caller)
+        const released = prepared ? await prepared : []
+        this.assertCurrent(board)
+        this.write(result.board)
+        for (const id of released) {
+          this.deps.assets?.rememberRemoved(boardId, id)
+        }
+        this.emit(boardId, canvasApplyFrame(board, result))
       }
-      const released =
-        result.removed.length > 0 ||
-        introduced.some((item) => item.kind === 'file' || item.kind === 'browser')
-          ? prepareCanvasAssetWrite(this.deps.assets, result.board, board, introduced, { caller })
-          : []
-      this.write(result.board)
-      for (const id of released) {
-        this.deps.assets?.rememberRemoved(boardId, id)
-      }
-      this.emit(boardId, canvasApplyFrame(board, result))
-    }
-    return { rev: result.board.rev, upserted: result.upserted, removed: result.removed }
+      return { rev: result.board.rev, upserted: result.upserted, removed: result.removed }
+    })
   }
 
   attachRun(
@@ -285,6 +258,14 @@ export class CanvasService {
     }
   }
 
+  private withAssets<T>(work: () => Promise<T>): Promise<T> {
+    return this.deps.assets ? this.deps.assets.runExclusive(work) : work()
+  }
+
+  private assertCurrent(board: CanvasBoard): void {
+    assertCanvasBoardRevision(this.getBoard(board.id), board.rev)
+  }
+
   private boards(): readonly CanvasBoard[] {
     return this.deps.store()?.getCanvasBoards?.() ?? []
   }
@@ -321,15 +302,6 @@ export class CanvasService {
         console.warn('[canvas] board subscriber failed', error)
       }
     }
-  }
-}
-
-function requireBoardActor(actor: CanvasActor): void {
-  if (!canMutateBoard(actor)) {
-    throw new CanvasError(
-      'not_permitted',
-      'Only the user changes boards; agents add items and edit their own.'
-    )
   }
 }
 

@@ -50,7 +50,9 @@ export type DurableProfileStateMutation<T> = {
 
 export type StoreRuntimeOptions = {
   dataFile?: string
-  readCanvasAssetRecoveryInventory?: () => readonly unknown[] | undefined
+  readCanvasAssetRecoveryInventory?: (
+    signal?: AbortSignal
+  ) => Promise<readonly unknown[] | undefined>
   storageAuthority?: AutomationStorageAuthority
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string

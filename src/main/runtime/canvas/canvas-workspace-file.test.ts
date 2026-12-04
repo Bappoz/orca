@@ -47,11 +47,22 @@ it('keeps live file reads inside their workspace even when the target belongs to
       })
     )
     const workspace = `id:${folderWorkspaceKey('proof-folder')}`
-    await expect(readCanvasWorkspaceFile(runtime, workspace, 'note.txt', 320)).resolves.toEqual({
+    const initial = await readCanvasWorkspaceFile(runtime, workspace, 'note.txt', 320)
+    expect(initial).toMatchObject({
       kind: 'text',
       text: 'local',
       bytes: 5
     })
+    if (initial.kind !== 'text' || !initial.version) {
+      throw new Error('Expected a versioned text preview.')
+    }
+    await expect(
+      readCanvasWorkspaceFile(runtime, workspace, 'note.txt', 320, initial.version)
+    ).resolves.toEqual({ kind: 'unchanged' })
+    await writeFile(join(root, 'note.txt'), 'updated content')
+    await expect(
+      readCanvasWorkspaceFile(runtime, workspace, 'note.txt', 320, initial.version)
+    ).resolves.toMatchObject({ kind: 'text', text: 'updated content', bytes: 15 })
     await expect(readCanvasWorkspaceFile(runtime, workspace, 'missing.txt', 320)).resolves.toEqual({
       kind: 'missing'
     })

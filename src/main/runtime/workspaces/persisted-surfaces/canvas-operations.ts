@@ -9,6 +9,7 @@ import { OrcaRuntimeWithOrchestrationDatabaseBinding } from './orchestration-dat
 
 export abstract class OrcaRuntimeWithCanvasOperations extends OrcaRuntimeWithOrchestrationDatabaseBinding {
   // Not field initializers: a base constructor can bind the database before this class's fields run.
+  declare private canvasAssetCollectionSlot: AbortController | undefined
   declare private canvasServiceSlot: CanvasService | undefined
   declare private canvasRunWatchSlot: (() => void) | undefined
 
@@ -20,11 +21,14 @@ export abstract class OrcaRuntimeWithCanvasOperations extends OrcaRuntimeWithOrc
     const directory = this.store?.getProfileStorageDirectory?.()
     const assets = directory && new CanvasAssetStore(directory)
     if (assets) {
-      try {
-        collectCanvasAssets(assets, () => this.store?.getCanvasAssetInventory?.(), Date.now())
-      } catch (error) {
-        console.warn('[canvas] Asset collection did not complete', error)
-      }
+      const collection = new AbortController()
+      this.canvasAssetCollectionSlot = collection
+      void collectCanvasAssets(
+        assets,
+        async () => this.store?.getCanvasAssetInventory?.(collection.signal),
+        Date.now(),
+        collection.signal
+      ).catch((error: unknown) => console.warn('[canvas] Asset collection did not complete', error))
     }
     return (this.canvasServiceSlot = new CanvasService({
       assets: assets || undefined,
@@ -44,6 +48,11 @@ export abstract class OrcaRuntimeWithCanvasOperations extends OrcaRuntimeWithOrc
       now: () => Date.now(),
       newId: (prefix) => `${prefix}${randomUUID()}`
     }))
+  }
+
+  closeCanvasAssets(): Promise<void> | undefined {
+    this.canvasAssetCollectionSlot?.abort()
+    return this.canvasServiceSlot?.closeAssets()
   }
 
   /** Binding runs in main, so a Run binds to its coordinator's boards with no canvas view open (D3). */

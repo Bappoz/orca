@@ -32,7 +32,7 @@ it('cannot use a different caller or board to attach an upload, or read it witho
   try {
     const upload = {
       boardId: first.id,
-      uploadId: canvas.assets.start(
+      uploadId: await canvas.assets.start(
         { caller: 'trusted-local:desktop', boardId: first.id },
         {
           name: 'proof.txt',
@@ -78,14 +78,14 @@ it('cannot use a different caller or board to attach an upload, or read it witho
       ok: true,
       result: { kind: 'text', text: 'hello', bytes: 5 }
     })
-    canvas.apply(user, first.id, [{ op: 'delete', id: item.id, expectedRev: item.rev }])
+    await canvas.apply(user, first.id, [{ op: 'delete', id: item.id, expectedRev: item.rev }])
     expect(await call('canvas.assetRead', { boardId: first.id, itemId: item.id })).toMatchObject({
       ok: false,
       error: { code: 'item_not_found' }
     })
     expect(await call('canvas.apply', apply)).toMatchObject({ ok: true })
   } finally {
-    canvas.assets.dispose()
+    await runtime.closeCanvasAssets()
     rmSync(profile, { recursive: true, force: true })
   }
 })

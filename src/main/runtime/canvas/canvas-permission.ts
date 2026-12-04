@@ -1,3 +1,4 @@
+import { CanvasError } from './canvas-error'
 import type { CanvasBoard, CanvasItem } from '../../../shared/canvas/canvas-model'
 import type { CanvasActor } from '../../../shared/canvas/canvas-ops'
 import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
@@ -26,4 +27,13 @@ export function canMutateBoard(actor: CanvasActor): boolean {
 /** An agent is its pane; a pane moved to another tab keeps its leaf, and so its authorship. */
 export function isSameAgent(a: string, b: string): boolean {
   return isEquivalentPaneKey(a, b)
+}
+
+export function requireBoardActor(actor: CanvasActor): void {
+  if (!canMutateBoard(actor)) {
+    throw new CanvasError(
+      'not_permitted',
+      'Only the user changes boards; agents add items and edit their own.'
+    )
+  }
 }

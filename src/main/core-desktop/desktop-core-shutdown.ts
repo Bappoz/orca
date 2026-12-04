@@ -194,11 +194,13 @@ export function beginDesktopCoreShutdown(
     })()
     return { sshShutdown, watcherShutdown, storeFlush }
   }
-  // Removal writers and pending pane grids must settle before the profile freezes.
+  const canvasAssetsShutdown = runtime?.closeCanvasAssets() ?? Promise.resolve()
+  // Removal writers, Canvas asset writes and pending pane grids must settle before the profile freezes.
   const finalSaves = Promise.all([
     paneGridFlush,
     paintLedgerSave,
     removalQuiescence,
+    canvasAssetsShutdown,
     profileCheckpoint.catch(() => {})
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)
@@ -253,6 +255,7 @@ export function beginDesktopCoreShutdown(
     { name: 'ssh', promise: sshShutdown },
     { name: 'plugin-hosts', promise: pluginHostShutdown },
     { name: 'skill-uploads', promise: skillUploadShutdown },
+    { name: 'canvas-assets', promise: canvasAssetsShutdown },
     { name: 'grok-hooks', promise: grokHookCleanup },
     { name: 'wsl-channels', promise: wslChannelCleanup },
     { name: 'ref-maintenance', promise: refMaintenanceShutdown },

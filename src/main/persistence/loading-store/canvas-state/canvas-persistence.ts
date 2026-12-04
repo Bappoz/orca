@@ -34,10 +34,11 @@ export class CanvasPersistence {
     this[canvasPersistenceContext] = { runtime, scheduling, read: null }
   }
 
-  getCanvasAssetInventory(): readonly unknown[] | undefined {
+  async getCanvasAssetInventory(signal?: AbortSignal): Promise<readonly unknown[] | undefined> {
     const { runtime } = this[canvasPersistenceContext]
-    const recovery = runtime.readCanvasAssetRecoveryInventory?.()
-    return recovery && [runtime.state.canvasBoards ?? [], ...recovery]
+    const initial = runtime.state.canvasBoards ?? []
+    const recovery = await runtime.readCanvasAssetRecoveryInventory?.(signal)
+    return recovery && [initial, runtime.state.canvasBoards ?? [], ...recovery]
   }
 
   getCanvasBoards(): readonly CanvasBoard[] {

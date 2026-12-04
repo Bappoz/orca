@@ -31,18 +31,18 @@ it('enforces the final board budget before changing its revision or publishing a
       mime: 'application/octet-stream'
     }))
     // Inject only verified blob metadata so the boundary test doesn’t allocate 250 MiB.
-    assets.describe = (hash) => fixtures.find((file) => file.assetId === hash)
+    assets.describe = async (hash) => fixtures.find((file) => file.assetId === hash)
     assets.canAttach = () => true
     const create = (source: CanvasAsset): CanvasOp => ({
       op: 'create',
       item: { kind: 'file', source }
     })
-    service.apply(user, boardId, [...fixtures.slice(0, 4), fixtures[0]].map(create))
+    await service.apply(user, boardId, [...fixtures.slice(0, 4), fixtures[0]].map(create))
     const frames: unknown[] = []
     service.subscribe(boardId, (frame) => frames.push(frame))
     const results = await Promise.allSettled([
-      Promise.resolve().then(() => service.apply(user, boardId, [create(fixtures[4])])),
-      Promise.resolve().then(() => service.apply(user, boardId, [create(fixtures[5])]))
+      service.apply(user, boardId, [create(fixtures[4])]),
+      service.apply(user, boardId, [create(fixtures[5])])
     ])
     expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected'])
     expect(results[1]).toMatchObject({ reason: { code: 'limit_exceeded' } })
@@ -51,15 +51,52 @@ it('enforces the final board budget before changing its revision or publishing a
     expect(frames).toHaveLength(2)
 
     const last = service.getBoard(boardId).items.at(-1)!
-    service.apply(user, boardId, [{ op: 'delete', id: last.id, expectedRev: last.rev }])
-    expect(service.apply(user, boardId, [create(fixtures[4])]).upserted[0]).toMatchObject({
+    await service.apply(user, boardId, [{ op: 'delete', id: last.id, expectedRev: last.rev }])
+    expect((await service.apply(user, boardId, [create(fixtures[4])])).upserted[0]).toMatchObject({
       source: fixtures[4]
     })
-    expect(service.duplicateBoard(user, boardId).items.at(-1)).toMatchObject({
+    expect((await service.duplicateBoard(user, boardId)).items.at(-1)).toMatchObject({
       source: fixtures[4]
     })
   } finally {
-    assets.dispose()
+    await assets.dispose()
     rmSync(profile, { recursive: true, force: true })
   }
+})
+
+it('does not overwrite a board rename during asynchronous blob validation', async () => {
+  const assets = new CanvasAssetStore(tmpdir())
+  const { store } = memoryCanvasStore()
+  let sequence = 0
+  const user = { kind: 'user' } as const
+  const service = new CanvasService({
+    store: () => store,
+    assets,
+    readRun: () => null,
+    now: () => 1,
+    newId: (prefix) => `${prefix}${++sequence}`
+  })
+  const source: CanvasAsset = {
+    kind: 'asset',
+    assetId: 'a'.repeat(64),
+    name: 'hello.txt',
+    bytes: 5,
+    mime: 'text/plain'
+  }
+  const reading = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  assets.canAttach = () => true
+  assets.describe = async () => {
+    reading.resolve()
+    await finish.promise
+    return { bytes: 5, mime: 'text/plain' }
+  }
+  assets.claim = async () => {}
+  const { id } = service.createBoard(user, { name: 'Before' })
+  const writing = service.apply(user, id, [{ op: 'create', item: { kind: 'file', source } }])
+  await reading.promise
+  service.renameBoard(user, id, 'After', 1)
+  finish.resolve()
+  await expect(writing).rejects.toMatchObject({ code: 'stale_rev' })
+  expect(service.getBoard(id)).toMatchObject({ name: 'After', rev: 2, items: [] })
 })

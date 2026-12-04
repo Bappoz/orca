@@ -24,7 +24,7 @@ describe('runtime canvas run binding', () => {
     runtime.setOrchestrationDb(db)
     const canvas = runtime.getCanvasService()
     const board = canvas.createBoard({ kind: 'user' }, { name: 'B' })
-    canvas.apply({ kind: 'user' }, board.id, [
+    await canvas.apply({ kind: 'user' }, board.id, [
       {
         op: 'create',
         item: {

@@ -42,5 +42,10 @@ export const CanvasAssetReadParams = lazyZodSchema(() =>
 )
 
 export const CanvasWorkspaceFileReadParams = lazyZodSchema(() =>
-  z.strictObject({ worktree: identifier, relativePath: identifier, maxEdge: previewEdge })
+  z.strictObject({
+    worktree: identifier,
+    relativePath: identifier,
+    maxEdge: previewEdge,
+    ifVersion: z.string().min(1).max(256).optional()
+  })
 )

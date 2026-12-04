@@ -1,4 +1,4 @@
-import { readCanvasAssetRecoveryInventory } from '../../loading-store/canvas-state/canvas-asset-recovery-inventory'
+import { runCanvasAssetInventoryWorker } from '../../loading-store/canvas-state/canvas-asset-inventory-worker'
 import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
 import { Store } from '../../loading-store/store'
 import {
@@ -36,7 +36,15 @@ export async function createLiveProfileStateStore(
       ...prepared,
       store: new Store({
         dataFile: options.dataFile,
-        readCanvasAssetRecoveryInventory: () => readCanvasAssetRecoveryInventory(options),
+        readCanvasAssetRecoveryInventory: (signal) =>
+          runCanvasAssetInventoryWorker(
+            {
+              dataFile: options.dataFile,
+              databaseFile: options.databaseFile,
+              profileId: options.profileId
+            },
+            signal
+          ),
         storageAuthority: options.storageAuthority,
         initializeHomeWorkspace: options.initializeHomeWorkspace,
         assignOnboardingAgentSurfaceCohort:

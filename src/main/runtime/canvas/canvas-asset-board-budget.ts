@@ -1,6 +1,8 @@
 import type { CanvasBoard, CanvasItem } from '../../../shared/canvas/canvas-model'
 import { normalizeRuntimeRelativePath } from '../files/paths/runtime-relative-paths'
 import type { CanvasAssetStore } from './canvas-asset-store'
+import type { CanvasActor } from '../../../shared/canvas/canvas-ops'
+import { requireBoardActor } from './canvas-permission'
 import { CanvasError } from './canvas-error'
 
 const BOARD_ASSET_BYTES = 250 * 1024 * 1024
@@ -33,21 +35,21 @@ function validateWorktreePath(path: string): void {
   }
 }
 
-/** Keep this synchronous with the board write, so the budget always sees the latest revision. */
-export function prepareCanvasAssetWrite(
+/** Run under the asset lock, and fence the board revision again before saving. */
+export async function prepareCanvasAssetWrite(
   assets: CanvasAssetStore | undefined,
   next: CanvasBoard,
   previous: CanvasBoard,
   introduced: readonly CanvasItem[],
   options: { duplicate?: boolean; caller?: string }
-): string[] {
+): Promise<string[]> {
   const before = assetIds(previous.items)
   const after = assetIds(next.items)
-  const checked = new Map<string, ReturnType<CanvasAssetStore['describe']>>()
-  const describe = (id: string) => {
+  const checked = new Map<string, Awaited<ReturnType<CanvasAssetStore['describe']>>>()
+  const describe = async (id: string) => {
     if (!checked.has(id)) {
       try {
-        checked.set(id, assets?.describe(id))
+        checked.set(id, await assets?.describe(id))
       } catch {
         throw new CanvasError('invalid_argument', 'Canvas asset metadata is unavailable.')
       }
@@ -66,7 +68,7 @@ export function prepareCanvasAssetWrite(
     if (!before.has(id) && !assets?.canAttach(next.id, id, options.caller)) {
       throw new CanvasError('not_permitted', 'Canvas asset is unavailable for this board.')
     }
-    const metadata = describe(id)
+    const metadata = await describe(id)
     if (
       !metadata ||
       (item.kind === 'file' &&
@@ -78,19 +80,48 @@ export function prepareCanvasAssetWrite(
     claims.add(id)
   }
   if (claims.size > 0 || options.duplicate) {
-    const bytes = (ids: Set<string>) =>
-      Array.from(ids).reduce((sum, id) => sum + (describe(id)?.bytes ?? 0), 0)
-    const total = bytes(after)
-    if (total > BOARD_ASSET_BYTES && (options.duplicate || total > bytes(before))) {
+    const bytes = async (ids: Set<string>): Promise<number> => {
+      let total = 0
+      for (const id of ids) {
+        total += (await describe(id))?.bytes ?? 0
+      }
+      return total
+    }
+    const total = await bytes(after)
+    if (total > BOARD_ASSET_BYTES && (options.duplicate || total > (await bytes(before)))) {
       throw new CanvasError('limit_exceeded', 'Canvas board assets exceed the 250 MiB limit.')
     }
     for (const id of claims) {
       try {
-        assets?.claim(id)
+        await assets?.claim(id)
       } catch {
         throw new CanvasError('invalid_argument', 'Canvas asset could not be claimed.')
       }
     }
   }
   return Array.from(before).filter((id) => !after.has(id))
+}
+
+export function prepareAppliedCanvasAssets(
+  assets: CanvasAssetStore | undefined,
+  before: CanvasBoard,
+  result: { board: CanvasBoard; upserted: readonly CanvasItem[]; removed: readonly string[] },
+  actor: CanvasActor,
+  caller?: string
+): Promise<string[]> | undefined {
+  const existing = new Map(before.items.map((item) => [item.id, item]))
+  const introduced = result.upserted.filter((item) => {
+    const previous = existing.get(item.id)
+    return !previous || canvasItemAssetId(previous) !== canvasItemAssetId(item)
+  })
+  if (introduced.some((item) => item.kind === 'file')) {
+    requireBoardActor(actor)
+  }
+  if (
+    result.removed.length ||
+    introduced.some((item) => item.kind === 'file' || item.kind === 'browser')
+  ) {
+    return prepareCanvasAssetWrite(assets, result.board, before, introduced, { caller })
+  }
+  return undefined
 }

@@ -18,37 +18,37 @@ function setup() {
 }
 
 describe('ink host', () => {
-  it('accepts 2000 points but refuses 2001 points before writing anything', () => {
+  it('accepts 2000 points but refuses 2001 points before writing anything', async () => {
     const { svc, board, apply } = setup()
     const points = Array.from({ length: 2000 }, (): [number, number] => [0, 0])
-    apply([{ op: 'create', item: { kind: 'ink', points } }])
-    expect(() =>
+    await apply([{ op: 'create', item: { kind: 'ink', points } }])
+    await expect(
       apply([{ op: 'create', item: { kind: 'ink', points: [...points, [1, 1]] } }])
-    ).toThrow(/points/)
+    ).rejects.toThrow(/points/)
     expect(svc.getBoard(board.id).items).toHaveLength(1)
   })
 
-  it('refuses a create past 100000 board points atomically and frees capacity on delete', () => {
+  it('refuses a create past 100000 board points atomically and frees capacity on delete', async () => {
     const { svc, board, apply } = setup()
     const points = Array.from({ length: 2000 }, (): [number, number] => [0, 0])
-    apply(Array.from({ length: 50 }, () => ({ op: 'create', item: { kind: 'ink', points } })))
+    await apply(Array.from({ length: 50 }, () => ({ op: 'create', item: { kind: 'ink', points } })))
     const full = structuredClone(svc.getBoard(board.id))
     const extra: CanvasOp[] = [
       { op: 'create', item: { kind: 'note', markdown: 'discard me' } },
       { op: 'create', item: { kind: 'ink', points: [[0, 0]] } }
     ]
-    expect(() => apply(extra)).toThrow(expect.objectContaining({ code: 'limit_exceeded' }))
+    await expect(apply(extra)).rejects.toThrow(expect.objectContaining({ code: 'limit_exceeded' }))
     expect(svc.getBoard(board.id)).toEqual(full)
-    apply([
+    await apply([
       { op: 'delete', id: full.items[0].id, expectedRev: 1 },
       { op: 'create', item: { kind: 'ink', points } }
     ])
     expect(svc.getBoard(board.id).items).toHaveLength(50)
   })
 
-  it('refuses points and size patches but allows ink movement and styling', () => {
+  it('refuses points and size patches but allows ink movement and styling', async () => {
     const { svc, board, apply } = setup()
-    apply([
+    await apply([
       {
         op: 'create',
         item: {
@@ -63,11 +63,11 @@ describe('ink host', () => {
     const id = svc.getBoard(board.id).items[0].id
     const patches: CanvasItemPatch[] = [{ points: [[1, 2]] }, { w: 500 }, { h: 500 }]
     for (const patch of patches) {
-      expect(() => apply([{ op: 'update', id, expectedRev: 1, patch }])).toThrow(
+      await expect(apply([{ op: 'update', id, expectedRev: 1, patch }])).rejects.toThrow(
         expect.objectContaining({ code: 'invalid_argument' })
       )
     }
-    apply([
+    await apply([
       { op: 'update', id, expectedRev: 1, patch: { x: 50, y: 60, stroke: 'blue', strokeWidth: 4 } }
     ])
     expect(svc.getBoard(board.id).items[0]).toMatchObject({
@@ -83,9 +83,9 @@ describe('ink host', () => {
       strokeWidth: 4
     })
   })
-  it('rounds fractional ink bounds and pressure and recreates stored geometry exactly', () => {
+  it('rounds fractional ink bounds and pressure and recreates stored geometry exactly', async () => {
     const { svc, board, apply } = setup()
-    apply([
+    await apply([
       {
         op: 'create',
         item: {
@@ -120,7 +120,7 @@ describe('ink host', () => {
       stroke: 'red',
       strokeWidth: 8
     })
-    apply([{ op: 'create', item: stored }])
+    await apply([{ op: 'create', item: stored }])
     expect(svc.getBoard(board.id).items[1]).toMatchObject({
       x: 100.22,
       y: 195.36,
@@ -133,10 +133,10 @@ describe('ink host', () => {
     })
   })
 
-  it('places a dot at the draft origin rather than beside existing items', () => {
+  it('places a dot at the draft origin rather than beside existing items', async () => {
     const { svc, board, apply } = setup()
-    apply([{ op: 'create', item: { kind: 'note', markdown: 'n', x: 800, y: 900 } }])
-    apply([{ op: 'create', item: { kind: 'ink', points: [[4, -2]] } }])
+    await apply([{ op: 'create', item: { kind: 'note', markdown: 'n', x: 800, y: 900 } }])
+    await apply([{ op: 'create', item: { kind: 'ink', points: [[4, -2]] } }])
     expect(svc.getBoard(board.id).items[1]).toMatchObject({
       x: 4,
       y: -2,
@@ -146,15 +146,15 @@ describe('ink host', () => {
     })
   })
 
-  it('stamps v2 only after ink and never lowers it after deletion', () => {
+  it('stamps v2 only after ink and never lowers it after deletion', async () => {
     const { svc, board, apply } = setup()
     expect(board.schemaVersion).toBe(1)
-    apply([{ op: 'create', item: { kind: 'note', markdown: 'n' } }])
+    await apply([{ op: 'create', item: { kind: 'note', markdown: 'n' } }])
     expect(svc.getBoard(board.id).schemaVersion).toBe(1)
-    apply([{ op: 'create', item: { kind: 'ink', points: [[0, 0]] } }])
+    await apply([{ op: 'create', item: { kind: 'ink', points: [[0, 0]] } }])
     expect(svc.getBoard(board.id).schemaVersion).toBe(2)
     const ink = svc.getBoard(board.id).items[1]
-    apply([{ op: 'delete', id: ink.id, expectedRev: 1 }])
+    await apply([{ op: 'delete', id: ink.id, expectedRev: 1 }])
     expect(svc.getBoard(board.id).schemaVersion).toBe(2)
   })
 })
