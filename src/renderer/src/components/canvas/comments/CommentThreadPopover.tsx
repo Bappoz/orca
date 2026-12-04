@@ -9,6 +9,7 @@ import { useNoteDraftStore } from '../whiteboard/note-draft-store'
 import { useKeepEventsFromFlow } from '../live/nodes/keep-events-from-flow'
 import { useCommentViewStore } from './comment-view-store'
 import { changeComment, replyToComment } from './comment-actions'
+import { AskedBotOpenChat } from './AskedBotOpenChat'
 import { CommentTextArea } from './CommentTextArea'
 
 export function CommentThreadPopover({
@@ -113,6 +114,7 @@ export function CommentThreadPopover({
                   </div>
                 </ScrollArea>
               </div>
+              <AskedBotOpenChat asked={item.askedBot} />
               {item.locked ? (
                 <p className="text-xs text-muted-foreground">
                   {t('canvas.comment.locked', 'This thread is locked.')}

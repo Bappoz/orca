@@ -8,6 +8,7 @@ export type CommentPinData = {
   locked: boolean
   replies: number
   resolved: boolean
+  askedBot?: Extract<CanvasItem, { kind: 'comment' }>['askedBot']
 }
 export type CommentPin = Node<CommentPinData, 'canvasComment'>
 
@@ -59,7 +60,8 @@ export function buildCommentNodes(
           rev: item.rev,
           locked: item.locked === true,
           replies: Math.max(0, item.thread.length - 1),
-          resolved: item.resolved
+          resolved: item.resolved,
+          askedBot: item.askedBot
         }
       }
     ]

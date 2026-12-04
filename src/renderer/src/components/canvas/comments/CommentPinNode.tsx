@@ -1,10 +1,10 @@
 import React from 'react'
 import type { NodeProps } from '@xyflow/react'
-import { MessageSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CommentPin } from './comment-nodes'
 import { useCanvasBoardId } from '../focus/canvas-board-id'
 import { useKeepEventsFromFlow } from '../live/nodes/keep-events-from-flow'
+import { AskedBotPinFace } from './AskedBotPinFace'
 import { CommentThreadPopover } from './CommentThreadPopover'
 import { useCommentViewStore } from './comment-view-store'
 
@@ -38,7 +38,7 @@ export const CommentPinNode = React.memo(function CommentPinNode({ data }: NodeP
         }
       )}
     >
-      <MessageSquare className="size-4" />
+      <AskedBotPinFace asked={data.askedBot} />
       {data.replies > 0 ? <span className="text-2xs">{data.replies}</span> : null}
     </button>
   )
