@@ -13,6 +13,21 @@ describe('reuseStableNodes', () => {
     expect(reuseStableNodes(previous, rebuilt)).toBe(previous)
   })
 
+  it('reuses an equivalent workspace file from a new board snapshot', () => {
+    const previous = [
+      node('file', 0, {
+        kind: 'file',
+        source: {
+          kind: 'worktree',
+          target: { kind: 'environment', environmentId: 'paired' },
+          worktreeId: 'workspace',
+          path: 'notes.txt'
+        }
+      })
+    ]
+    expect(reuseStableNodes(previous, structuredClone(previous))).toBe(previous)
+  })
+
   it('replaces only the node that changed', () => {
     const previous = [node('a'), node('b')]
     const next = reuseStableNodes(previous, [node('a'), node('b', 0, { kind: 'task', n: 2 })])

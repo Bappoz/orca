@@ -31934,6 +31934,7 @@
     "file": {
       "choose": "Add files",
       "cancelUpload": "Cancel file upload",
+      "uploadBusy": "Wait for the current file upload to finish.",
       "open": "Open",
       "missing": "File missing",
       "unavailable": "File unavailable",

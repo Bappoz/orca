@@ -1,18 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
 import { basename, joinPath } from '@/lib/path'
-import type { CanvasFilePreview } from '../../../../../shared/canvas/canvas-file-media'
+import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
+import type {
+  CanvasFilePreview,
+  CanvasWorkspaceFilePreview
+} from '../../../../../shared/canvas/canvas-file-media'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
 import type { CanvasFileSource } from './FileNodes'
+import { canvasBoardHost, canvasHostOfTarget, useCanvasBoardHost } from '../state/canvas-board-host'
 import { useCanvasStore } from '../state/canvas-store'
 
 export type WorkspaceFileSource = Extract<CanvasFileSource, { kind: 'worktree' }>
@@ -25,12 +27,18 @@ export function canvasFileName(source: CanvasFileSource): string {
 function readWorkspaceFile(
   source: WorkspaceFileSource,
   signal: AbortSignal | undefined,
-  maxEdge?: number
-): Promise<CanvasFilePreview> {
-  return callRuntimeRpc<CanvasFilePreview>(
+  maxEdge?: number,
+  ifVersion?: string
+): Promise<CanvasWorkspaceFilePreview> {
+  return callRuntimeRpc<CanvasWorkspaceFilePreview>(
     source.target,
     'canvas.workspaceFileRead',
-    { worktree: `id:${source.worktreeId}`, relativePath: source.path, maxEdge },
+    {
+      worktree: `id:${source.worktreeId}`,
+      relativePath: source.path,
+      maxEdge,
+      ...(ifVersion ? { ifVersion } : {})
+    },
     { signal, background: signal !== undefined }
   )
 }
@@ -41,52 +49,82 @@ export function useFileNodePreview(
   source: CanvasFileSource,
   retry: number
 ): PreviewState {
-  const [reply, setReply] = useState<{
-    source: CanvasFileSource
-    boardId: string
-    preview: PreviewState
-  }>()
+  const boardHost = useCanvasBoardHost()
+  const sourceKey =
+    source.kind === 'asset'
+      ? [source.assetId]
+      : [
+          source.target.kind,
+          source.target.kind === 'environment' ? source.target.environmentId : null,
+          source.worktreeId,
+          source.path
+        ]
+  const key = JSON.stringify([boardId, itemId, boardHost, ...sourceKey])
+  const readSource = useEffectEvent(() => source)
+  const [reply, setReply] = useState<{ key: string; preview: PreviewState }>()
   useEffect(() => {
     if (!boardId) {
       return
     }
+    const current = readSource()
     const controller = new AbortController()
-    let next: ReturnType<typeof setTimeout> | undefined
+    const { signal } = controller
+    let version: string | undefined
+    const show = (preview: PreviewState): void => {
+      if (!signal.aborted) {
+        setReply({ key, preview })
+      }
+    }
     const refresh = async (): Promise<void> => {
       try {
-        const preview = await (source.kind === 'asset'
-          ? callRuntimeRpc<CanvasFilePreview>(
+        if (current.kind === 'asset') {
+          show(
+            await callRuntimeRpc<CanvasFilePreview>(
               { kind: 'local' },
               'canvas.assetRead',
               { boardId, itemId },
-              { signal: controller.signal, background: true }
+              { signal, background: true }
             )
-          : readWorkspaceFile(source, controller.signal))
-        if (!controller.signal.aborted) {
-          setReply({ source, boardId, preview })
+          )
+        } else if (canvasHostOfTarget(current.target, boardHost)) {
+          const preview = await readWorkspaceFile(current, signal, undefined, version)
+          if (preview.kind !== 'unchanged') {
+            version = preview.version
+            show(preview)
+          }
+        } else {
+          show({ kind: 'unavailable' })
         }
       } catch {
-        if (!controller.signal.aborted) {
-          setReply({ source, boardId, preview: { kind: 'unavailable' } })
-        }
-      }
-      if (source.kind === 'worktree' && !controller.signal.aborted) {
-        next = setTimeout(() => void refresh(), 5_000)
+        version = undefined
+        show({ kind: 'unavailable' })
       }
     }
-    void refresh()
+    if (current.kind === 'asset') {
+      void refresh()
+      return () => controller.abort()
+    }
+    const stop = installWindowVisibilityTimeoutPoller({
+      run: refresh,
+      getDelayMs: () => 5_000,
+      cooldownMs: 5_000
+    })
     return () => {
       controller.abort()
-      clearTimeout(next)
+      stop()
     }
-  }, [boardId, itemId, source, retry])
-  return reply?.source === source && reply.boardId === boardId ? reply.preview : { kind: 'loading' }
+  }, [boardHost, boardId, itemId, key, retry])
+  return reply?.key === key ? reply.preview : { kind: 'loading' }
 }
 
 export async function openCanvasWorkspaceFile(
   boardId: string | null,
   source: WorkspaceFileSource
 ): Promise<void> {
+  const host = canvasHostOfTarget(source.target, canvasBoardHost(useAppStore.getState()))
+  if (!host) {
+    throw new Error(translate('canvas.file.unavailable', 'File unavailable'))
+  }
   const preview = await readWorkspaceFile(source, undefined, 0)
   if (useCanvasStore.getState().activeBoardId !== boardId) {
     return
@@ -95,16 +133,12 @@ export async function openCanvasWorkspaceFile(
     throw new Error(translate('canvas.file.missing', 'File missing'))
   }
   const state = useAppStore.getState()
-  const host =
-    source.target.kind === 'environment'
-      ? toRuntimeExecutionHostId(source.target.environmentId)
-      : LOCAL_EXECUTION_HOST_ID
+  if (canvasHostOfTarget(source.target, canvasBoardHost(state)) !== host) {
+    throw new Error(translate('canvas.file.unavailable', 'File unavailable'))
+  }
   const workspace = selectWorkspaceByHostTarget(
     state,
-    hostWorktreeTarget({
-      id: source.worktreeId,
-      hostId: host
-    })
+    hostWorktreeTarget({ id: source.worktreeId, hostId: host })
   )
   if (!workspace) {
     throw new Error(translate('canvas.file.unavailable', 'File unavailable'))
@@ -117,13 +151,15 @@ export async function openCanvasWorkspaceFile(
     state.setActiveWorktree(workspace.id, host)
   }
   state.setActiveView('terminal')
+  const executionHost = parseExecutionHostId(host)
   state.openFile(
     {
       filePath,
       relativePath: source.path,
       worktreeId: workspace.id,
       mode: 'edit',
-      language: detectLanguage(filePath)
+      language: detectLanguage(filePath),
+      runtimeEnvironmentId: executionHost?.kind === 'runtime' ? executionHost.environmentId : null
     },
     { preview: false }
   )

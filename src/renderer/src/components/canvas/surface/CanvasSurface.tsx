@@ -76,7 +76,8 @@ function BoardFlow({
   root: React.RefObject<HTMLElement | null>
   children?: React.ReactNode
 }): React.JSX.Element {
-  const files = useFileNodeIntake(boardId, root)
+  const filePicker = React.useRef<HTMLInputElement>(null)
+  const files = useFileNodeIntake(boardId, root, filePicker)
   const tool = useCanvasStore((s) => s.activeTool)
   const minimapOpen = useCanvasStore((s) => s.minimapOpen)
   const setViewport = useCanvasStore((s) => s.setViewport)
@@ -196,12 +197,18 @@ function BoardFlow({
         hidden
         type="file"
         multiple
-        ref={files.input}
+        ref={filePicker}
         onChange={(event) => {
           files.onFiles(event.currentTarget.files)
           event.currentTarget.value = ''
         }}
       />
+      {files.dropActive ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-10 ring-2 ring-inset ring-ring"
+        />
+      ) : null}
       <CanvasToolbar
         chooseFiles={files.choose}
         cancelFiles={files.busy ? files.cancel : undefined}

@@ -39,6 +39,7 @@ import {
   lockOps,
   orderOps,
   hasColor,
+  hasStroke,
   isWhiteboardItem,
   type ZOrderAction
 } from './properties-bar-actions'
@@ -166,6 +167,7 @@ function PropertiesBarContent({
   ]
   const fillDisabled = colorOps(items, 'default').length === 0
   const fillShown = items.some(hasColor)
+  const strokeShown = items.some(hasStroke)
   const hasText = items.some((item) => item.kind === 'text')
   const fontDisabled = fontSizeStepOps(items, 0).length === 0
   const orderDisabled = items.every((item) => item.locked === true)
@@ -220,7 +222,9 @@ function PropertiesBarContent({
             />
             {hasText ? (
               <>
-                <Separator orientation="vertical" className="mx-0.5 h-5" />
+                {fillShown || strokeShown ? (
+                  <Separator orientation="vertical" className="mx-0.5 h-5" />
+                ) : null}
                 <PropertyButton
                   icon={Minus}
                   label={t('canvas.properties.smaller', 'Smaller text')}
@@ -235,7 +239,9 @@ function PropertiesBarContent({
                 />
               </>
             ) : null}
-            <Separator orientation="vertical" className="mx-0.5 h-5" />
+            {fillShown || strokeShown || hasText ? (
+              <Separator orientation="vertical" className="mx-0.5 h-5" />
+            ) : null}
             {orderButtons.map(({ action, icon, label }) => (
               <PropertyButton
                 key={action}

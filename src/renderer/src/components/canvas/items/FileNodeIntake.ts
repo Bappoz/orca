@@ -1,66 +1,30 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import { useReactFlow, type XYPosition } from '@xyflow/react'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
-import {
-  getWorkspaceFileDragRejectionMessage,
-  hasWorkspaceFileDragType,
-  readWorkspaceFileDragPaths,
-  readWorkspaceFileDragSource
-} from '@/lib/files/drop/workspace-file-drag'
+import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import { basename } from '@/lib/path'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useAppStore } from '@/store'
-import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES
 } from '../../../../../shared/agent-session/agent-session-attachments'
-import type { CanvasBoard, CanvasTarget } from '../../../../../shared/canvas/canvas-model'
+import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasFilePreview } from '../../../../../shared/canvas/canvas-file-media'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
-import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
 import { applyUserOps } from '../undo/apply-user-ops'
 import { reportCanvasFailure, useCanvasStore } from '../state/canvas-store'
 import { canvasCenterPoint } from '../toolbar/use-canvas-shortcuts'
 import { containingFrameId } from '../whiteboard/frame-membership'
 import { canvasFileName, type WorkspaceFileSource } from './FileNodePreview'
+import { workspaceFiles } from './FileNodeWorkspaceDrop'
 import type { CanvasFileSource } from './FileNodes'
 
 const BOARD_TARGET = { kind: 'local' } as const
 type TransferFile = File | WorkspaceFileSource
 type AssetSource = Extract<CanvasFileSource, { kind: 'asset' }>
-
-function workspaceFiles(transfer: DataTransfer): WorkspaceFileSource[] {
-  const stamp = readWorkspaceFileDragSource(transfer)
-  const host = stamp && parseExecutionHostId(stamp.executionHostId)
-  if (!stamp || !host) {
-    throw new Error(translate('canvas.file.unavailable', 'File unavailable'))
-  }
-  const workspace = selectWorkspaceByHostTarget(
-    useAppStore.getState(),
-    hostWorktreeTarget({ id: stamp.workspaceId, hostId: stamp.executionHostId })
-  )
-  if (!workspace) {
-    throw new Error(translate('canvas.file.unavailable', 'File unavailable'))
-  }
-  const paths = readWorkspaceFileDragPaths(transfer)
-  if (paths.status === 'rejected') {
-    throw new Error(getWorkspaceFileDragRejectionMessage(paths.reason))
-  }
-  const environmentId =
-    stamp.runtimeEnvironmentId ?? (host.kind === 'runtime' ? host.environmentId : undefined)
-  const target: CanvasTarget = environmentId ? { kind: 'environment', environmentId } : BOARD_TARGET
-  return paths.paths.map((absolute) => ({
-    kind: 'worktree',
-    target,
-    worktreeId: workspace.id,
-    // Preserve per-file errors in mixed drops.
-    path: relativePathInsideRoot(workspace.path, absolute) || ''
-  }))
-}
 
 async function uploadFile(
   boardId: string,
@@ -136,88 +100,117 @@ function transferIsFile(transfer: DataTransfer): boolean {
   return transfer.types.includes('Files') || hasWorkspaceFileDragType(transfer)
 }
 
-export function useFileNodeIntake(boardId: string, root: RefObject<HTMLElement | null>) {
+async function ingestCanvasFiles(
+  boardId: string,
+  files: readonly TransferFile[],
+  point: XYPosition,
+  signal: AbortSignal,
+  t: ReturnType<typeof useTranslate>
+): Promise<void> {
+  const {
+    _meta: { runtimeId },
+    result: { board }
+  } = await callRuntimeRpcResponse<{ board: CanvasBoard }>(
+    BOARD_TARGET,
+    'canvas.boardGet',
+    { boardId },
+    { signal }
+  )
+  signal.throwIfAborted()
+  const state = useCanvasStore.getState()
+  if (state.activeBoardId !== boardId) {
+    return
+  }
+  state.applyFrame(boardId, { type: 'snapshot', board })
+  for (const [index, file] of files.entries()) {
+    if (signal.aborted || useCanvasStore.getState().activeBoardId !== boardId) {
+      break
+    }
+    try {
+      const source =
+        file instanceof File
+          ? await uploadFile(boardId, file, runtimeId, signal)
+          : await validateWorkspaceFile(file, signal)
+      signal.throwIfAborted()
+      const store = useCanvasStore.getState()
+      if (store.activeBoardId !== boardId) {
+        break
+      }
+      const x = Math.round(point.x + index * 24)
+      const y = Math.round(point.y + index * 24)
+      const frameId = containingFrameId(store.boardsById[boardId]?.items ?? [], { x, y })
+      await applyUserOps(
+        boardId,
+        [{ op: 'create', item: { kind: 'file', source, x, y, frameId } }],
+        {
+          runtimeId,
+          signal
+        }
+      )
+    } catch (error) {
+      if (!signal.aborted) {
+        const name = file instanceof File ? basename(file.name) : canvasFileName(file)
+        reportCanvasFailure(error, t('canvas.file.addFailed', 'Could not add {{name}}.', { name }))
+      }
+    }
+  }
+}
+
+async function handleCanvasFileIntake(
+  work: Promise<void>,
+  signal: AbortSignal,
+  failedMessage: string,
+  finish: () => void
+): Promise<void> {
+  try {
+    await work
+  } catch (error) {
+    if (!signal.aborted) {
+      reportCanvasFailure(error, failedMessage)
+    }
+  } finally {
+    finish()
+  }
+}
+
+export function useFileNodeIntake(
+  boardId: string,
+  root: RefObject<HTMLElement | null>,
+  input: RefObject<HTMLInputElement | null>
+) {
+  const t = useTranslate()
   const flow = useReactFlow()
-  const input = useRef<HTMLInputElement>(null)
   const inFlight = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState(false)
+  const [dropActive, setDropActive] = useState(false)
 
-  const ingest = async (files: readonly TransferFile[], point: XYPosition): Promise<void> => {
-    if (
-      files.length === 0 ||
-      inFlight.current ||
-      useCanvasStore.getState().activeBoardId !== boardId
-    ) {
+  const ingest = (files: readonly TransferFile[], point: XYPosition): void => {
+    if (files.length === 0 || useCanvasStore.getState().activeBoardId !== boardId) {
+      return
+    }
+    if (inFlight.current) {
+      toast.info(t('canvas.file.uploadBusy', 'Wait for the current file upload to finish.'))
       return
     }
     const controller = new AbortController()
     const { signal } = controller
     inFlight.current = controller
     setBusy(true)
-    try {
-      const {
-        _meta: { runtimeId },
-        result: { board }
-      } = await callRuntimeRpcResponse<{ board: CanvasBoard }>(
-        BOARD_TARGET,
-        'canvas.boardGet',
-        { boardId },
-        { signal }
-      )
-      signal.throwIfAborted()
-      const state = useCanvasStore.getState()
-      if (state.activeBoardId !== boardId) {
-        return
-      }
-      state.applyFrame(boardId, { type: 'snapshot', board })
-      for (const [index, file] of files.entries()) {
-        if (signal.aborted || useCanvasStore.getState().activeBoardId !== boardId) {
-          break
-        }
-        try {
-          const source =
-            file instanceof File
-              ? await uploadFile(boardId, file, runtimeId, signal)
-              : await validateWorkspaceFile(file, signal)
-          signal.throwIfAborted()
-          const store = useCanvasStore.getState()
-          if (store.activeBoardId !== boardId) {
-            break
-          }
-          const x = Math.round(point.x + index * 24)
-          const y = Math.round(point.y + index * 24)
-          const frameId = containingFrameId(store.boardsById[boardId]?.items ?? [], { x, y })
-          await applyUserOps(
-            boardId,
-            [{ op: 'create', item: { kind: 'file', source, x, y, frameId } }],
-            {
-              runtimeId,
-              signal
-            }
-          )
-        } catch (error) {
-          if (!signal.aborted) {
-            const name = file instanceof File ? basename(file.name) : canvasFileName(file)
-            reportCanvasFailure(
-              error,
-              translate('canvas.file.addFailed', 'Could not add {{name}}.', { name })
-            )
-          }
+    void handleCanvasFileIntake(
+      ingestCanvasFiles(boardId, files, point, signal, t),
+      signal,
+      t('canvas.file.addFilesFailed', 'Could not add files.'),
+      () => {
+        if (inFlight.current === controller) {
+          inFlight.current = null
+          setBusy(false)
         }
       }
-    } catch (error) {
-      if (!signal.aborted) {
-        reportCanvasFailure(error, translate('canvas.file.addFilesFailed', 'Could not add files.'))
-      }
-    } finally {
-      if (inFlight.current === controller) {
-        inFlight.current = null
-        setBusy(false)
-      }
-    }
+    )
   }
 
   const drop = useEffectEvent((event: DragEvent) => {
+    setDropActive(false)
     const transfer = event.dataTransfer
     if (!transfer || !transferIsFile(transfer) || !intakeAllowed(event.target)) {
       return
@@ -227,9 +220,9 @@ export function useFileNodeIntake(boardId: string, root: RefObject<HTMLElement |
       const files = hasWorkspaceFileDragType(transfer)
         ? workspaceFiles(transfer)
         : Array.from(transfer.files)
-      void ingest(files, flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }))
+      ingest(files, flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }))
     } catch (error) {
-      reportCanvasFailure(error, translate('canvas.file.addFilesFailed', 'Could not add files.'))
+      reportCanvasFailure(error, t('canvas.file.addFilesFailed', 'Could not add files.'))
     }
   })
 
@@ -243,7 +236,7 @@ export function useFileNodeIntake(boardId: string, root: RefObject<HTMLElement |
     })
     if (imageFiles.length > 0) {
       event.preventDefault()
-      void ingest(imageFiles, canvasCenterPoint(root.current, flow))
+      ingest(imageFiles, canvasCenterPoint(root.current, flow))
     }
   })
 
@@ -256,31 +249,43 @@ export function useFileNodeIntake(boardId: string, root: RefObject<HTMLElement |
     element?.addEventListener(
       'dragover',
       (event) => {
-        if (
-          event.dataTransfer &&
-          transferIsFile(event.dataTransfer) &&
-          intakeAllowed(event.target)
-        ) {
+        const transfer = event.dataTransfer
+        const accepts = Boolean(transfer && transferIsFile(transfer) && intakeAllowed(event.target))
+        setDropActive(accepts)
+        if (accepts && transfer) {
           event.preventDefault()
-          event.dataTransfer.dropEffect = 'copy'
+          transfer.dropEffect = 'copy'
         }
       },
       options
     )
+    element?.addEventListener(
+      'dragleave',
+      (event) => {
+        if (!(event.relatedTarget instanceof Node) || !element.contains(event.relatedTarget)) {
+          setDropActive(false)
+        }
+      },
+      options
+    )
+    window.addEventListener('dragend', () => setDropActive(false), options)
+    window.addEventListener('drop', () => setDropActive(false), options)
     return () => {
       scope.abort()
-      inFlight.current?.abort()
+      const active = inFlight.current
+      inFlight.current = null
+      active?.abort()
     }
   }, [boardId, root])
 
   return {
-    input,
+    dropActive,
     busy,
     choose: () => input.current?.click(),
     cancel: () => inFlight.current?.abort(),
     onFiles: (files: FileList | null) => {
       if (files && root.current) {
-        void ingest(Array.from(files), canvasCenterPoint(root.current, flow))
+        ingest(Array.from(files), canvasCenterPoint(root.current, flow))
       }
     }
   }

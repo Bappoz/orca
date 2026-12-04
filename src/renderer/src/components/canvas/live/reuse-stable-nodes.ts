@@ -4,9 +4,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+function equalRecord(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  compareTarget: boolean
+): boolean {
   const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]))
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => {
+      const x = a[key]
+      const y = b[key]
+      return (
+        Object.is(x, y) ||
+        (compareTarget &&
+          key === 'target' &&
+          isPlainObject(x) &&
+          isPlainObject(y) &&
+          equalRecord(x, y, false))
+      )
+    })
+  )
 }
 
 /** Ink points are the one list in node data; a board snapshot brings equal ones in new arrays. */
@@ -25,7 +43,10 @@ function dataEqual(a: Record<string, unknown>, b: Record<string, unknown>): bool
     keys.every((key) => {
       const x = a[key]
       const y = b[key]
-      return listEqual(x, y) || (isPlainObject(x) && isPlainObject(y) && shallowEqual(x, y))
+      return (
+        listEqual(x, y) ||
+        (isPlainObject(x) && isPlainObject(y) && equalRecord(x, y, key === 'source'))
+      )
     })
   )
 }
