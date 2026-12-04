@@ -6,6 +6,7 @@ import {
 import type {
   CanvasActor,
   CanvasApplyReceipt,
+  CanvasApplyResult,
   CanvasBoardFrame,
   CanvasBoardSummary,
   CanvasOp
@@ -31,6 +32,7 @@ type CanvasServiceDeps = {
 }
 
 type BoardEmit = (frame: CanvasBoardFrame) => void
+type BoardChange<T> = (board: CanvasBoard, deps: Parameters<typeof applyCanvasOps>[3]) => T
 
 /** Boards of this runtime's profile: reads, writes, per-board change streams and Run binding. */
 export class CanvasService {
@@ -170,6 +172,21 @@ export class CanvasService {
       }
       return { rev: result.board.rev, upserted: result.upserted, removed: result.removed }
     })
+  }
+
+  newItemId(): string {
+    return this.deps.newId('ci_')
+  }
+
+  /** A host-made change, written and streamed like applied ops; the caller authorizes it. */
+  change<T extends CanvasApplyResult | null>(boardId: string, make: BoardChange<T>): T {
+    const board = this.getBoard(boardId)
+    const result = make(board, { now: this.deps.now(), newItemId: () => this.newItemId() })
+    if (result) {
+      this.write(result.board)
+      this.emit(boardId, canvasApplyFrame(board, result))
+    }
+    return result
   }
 
   attachRun(

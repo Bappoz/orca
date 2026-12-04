@@ -69,7 +69,9 @@ const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES,
   // The author of a canvas write is the session's agent.
-  ...CANVAS_WRITE_METHOD_NAMES
+  ...CANVAS_WRITE_METHOD_NAMES,
+  // Only a person asks a bot from a board, so an agent session must be seen as one.
+  'bots.canvasAsk'
 ])
 
 /** Detect session evidence or a declared session caller synchronously so terminal calls avoid another async hop. */

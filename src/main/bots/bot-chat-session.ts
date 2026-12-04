@@ -6,7 +6,6 @@ import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
@@ -33,7 +32,8 @@ import {
 import type { BotController } from './bot-controller'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
 import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
-import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
+import { botChatSenderFields, type BotChatSender } from './bot-chat-sender'
+export type { BotChatSender } from './bot-chat-sender'
 import {
   assertBotRunWanted,
   botMessageBody,
@@ -71,12 +71,12 @@ export type BotChatDependencies = {
   dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
 }
 
-/** Who a bot chat's message is from: absent, a person; else another agent, or one of Orca's own turns. */
-export type BotChatSender =
-  | AgentMessageSource
-  | 'bot-created'
-  | 'card-answer'
-  | { kind: 'took-over'; tookOver: TookOverNotice }
+export type BotSendHooks = {
+  /** Runs under the bot's lock with the chat chosen; throwing sends nothing. */
+  beforeSend?: (sessionId: string) => void | Promise<void>
+  /** Runs as the host's send starts: a failure after it may still have been delivered. */
+  sending?: () => void
+}
 
 type Delivered = { sessionId: string; outcome: StructuredSessionTurnOutcome; fingerprint: string }
 
@@ -151,22 +151,25 @@ export function botChatSessions(deps: BotChatDependencies) {
     sessionId: string,
     text: string,
     from?: BotChatSender,
-    run?: BotRunFields
+    run?: BotRunFields,
+    hooks?: BotSendHooks
   ): Promise<Delivered> => {
-    const sender =
-      from === 'bot-created' || from === 'card-answer'
-        ? { origin: from }
-        : from?.kind === 'took-over'
-          ? { origin: 'took-over' as const, tookOver: from.tookOver }
-          : from
-            ? { from }
-            : {}
-    const body = { ...botMessageBody(text, run), ...sender }
+    const body = { ...botMessageBody(text, run), ...botChatSenderFields(from) }
     const operationId = run?.messageId ?? mintAgentSessionOperationId(Date.now())
     assertBotRunWanted(run)
+    await hooks?.beforeSend?.(sessionId)
+    const sending = hooks?.sending
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
-      host: turnHost,
+      host: sending
+        ? {
+            send: (...args) => {
+              sending()
+              return turnHost.send(...args)
+            },
+            waitForSendSettlement: (...args) => turnHost.waitForSendSettlement(...args)
+          }
+        : turnHost,
       sessionId,
       callerKey: `bot-chat:${botId}`,
       turn: {
@@ -212,10 +215,11 @@ export function botChatSessions(deps: BotChatDependencies) {
     botId: string,
     text: string,
     from?: BotChatSender,
-    run?: BotRunFields
+    run?: BotRunFields,
+    hooks?: BotSendHooks
   ): Promise<Delivered> =>
     deliverUnderLock(botId, async (host, bot, admitting) =>
-      deliver(host, admitting, botId, await open(host, bot), text, from, run)
+      deliver(host, admitting, botId, await open(host, bot), text, from, run, hooks)
     )
 
   /** As `sendToChat`, into another of the bot's chats the caller already checked takes mail. */
@@ -224,10 +228,11 @@ export function botChatSessions(deps: BotChatDependencies) {
     sessionId: string,
     text: string,
     run?: BotRunFields,
-    from?: BotChatSender
+    from?: BotChatSender,
+    hooks?: BotSendHooks
   ): Promise<Delivered> =>
     deliverUnderLock(botId, async (host, _bot, admitting) =>
-      deliver(host, admitting, botId, sessionId, text, from, run)
+      deliver(host, admitting, botId, sessionId, text, from, run, hooks)
     )
 
   /** An owner's card answer into `sessionId`, or into the Chat; `sending` runs as the host's send starts. */
@@ -238,12 +243,8 @@ export function botChatSessions(deps: BotChatDependencies) {
     sending: () => void
   ): Promise<Delivered> =>
     deliverUnderLock(botId, async (host, bot, admitting) => {
-      const send: StructuredAgentTurnHost['send'] = (...args) => {
-        sending()
-        return admitting.send(...args)
-      }
       const chat = sessionId ?? (await open(host, bot))
-      return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
+      return deliver(host, admitting, botId, chat, text, 'card-answer', undefined, { sending })
     })
 
   return { ensure, reset, withChat, sendToChat: send, sendToSession, sendCardAnswer }
