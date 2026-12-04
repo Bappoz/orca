@@ -2436,6 +2436,19 @@
       "manyOtherSites_other": "Read and change your data on {{hosts}} and {{count}} other sites"
     }
   },
+  "canvas": {
+    "ask": {
+      "frames": "Frames: {{count}}",
+      "frames_one": "Frame: {{count}}",
+      "frames_other": "Frames: {{count}}",
+      "items": "Items: {{count}}",
+      "items_one": "Item: {{count}}",
+      "items_other": "Items: {{count}}",
+      "runs": "Runs: {{count}}",
+      "runs_one": "Run: {{count}}",
+      "runs_other": "Runs: {{count}}"
+    }
+  },
   "codeHost": {
     "bitbucketConnect": {
       "accessTokenRequired": "Enter an access token.",

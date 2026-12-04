@@ -42,17 +42,26 @@ function AskChips({
     <div className="flex flex-wrap gap-1">
       {others > 0 ? (
         <Badge variant="outline">
-          {t('canvas.ask.items', 'Items: {{count}}', { count: others })}
+          {t('canvas.ask.items', 'Items: {{count}}', {
+            count: others,
+            defaultValue_one: 'Item: {{count}}'
+          })}
         </Badge>
       ) : null}
       {frames > 0 ? (
         <Badge variant="outline">
-          {t('canvas.ask.frames', 'Frames: {{count}}', { count: frames })}
+          {t('canvas.ask.frames', 'Frames: {{count}}', {
+            count: frames,
+            defaultValue_one: 'Frame: {{count}}'
+          })}
         </Badge>
       ) : null}
       {selection.runs.length > 0 ? (
         <Badge variant="outline">
-          {t('canvas.ask.runs', 'Runs: {{count}}', { count: selection.runs.length })}
+          {t('canvas.ask.runs', 'Runs: {{count}}', {
+            count: selection.runs.length,
+            defaultValue_one: 'Run: {{count}}'
+          })}
         </Badge>
       ) : null}
     </div>
