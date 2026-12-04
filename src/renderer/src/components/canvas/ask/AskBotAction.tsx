@@ -41,7 +41,15 @@ function AskMenu(): React.JSX.Element | null {
       <ContextMenuTrigger asChild>
         <span ref={setAnchor} aria-hidden className="pointer-events-none fixed size-0" />
       </ContextMenuTrigger>
-      <ContextMenuContent data-canvas-node-controls>
+      <ContextMenuContent
+        data-canvas-node-controls
+        // The menu handing focus back would dismiss the popover it just opened.
+        onCloseAutoFocus={(event) => {
+          if (useCanvasAskStore.getState().request) {
+            event.preventDefault()
+          }
+        }}
+      >
         <ContextMenuItem onSelect={() => openCanvasAsk(menu.boardId, menu.nodes, flow)}>
           <MessageCircleQuestion />
           {t('canvas.ask.action', 'Ask bot')}
