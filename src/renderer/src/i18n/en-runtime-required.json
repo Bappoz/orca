@@ -2447,6 +2447,10 @@
       "runs": "Runs: {{count}}",
       "runs_one": "Run: {{count}}",
       "runs_other": "Runs: {{count}}"
+    },
+    "browser": {
+      "deleteDetachesPins_one": "Deleting the browser item will detach {{count}} pin.",
+      "deleteDetachesPins_other": "Deleting the browser item will detach {{count}} pins."
     }
   },
   "codeHost": {
