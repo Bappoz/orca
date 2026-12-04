@@ -2,6 +2,7 @@ import { useState, type PointerEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import {
   CANVAS_MAX_TEXT_CHARS,
   type CanvasBrowserItem,
@@ -39,19 +40,19 @@ export function BrowserPinMarker({
       style={position ? { left: `${position.x * 100}%`, top: `${position.y * 100}%` } : undefined}
     >
       <CommentThreadPopover boardId={boardId} itemId={pin.id}>
-        <Button
-          variant={pin.resolved ? 'secondary' : 'outline'}
-          size="icon-sm"
-          className={
+        <button
+          type="button"
+          className={cn(
+            'flex size-8 items-center justify-center rounded-full border border-border text-sm font-medium shadow-xs hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
             pin.resolved
-              ? 'rounded-full'
-              : 'rounded-full bg-popover text-popover-foreground dark:bg-popover dark:hover:bg-accent'
-          }
+              ? 'bg-secondary text-secondary-foreground'
+              : 'bg-popover text-popover-foreground'
+          )}
           aria-label={t('canvas.browser.pinNumber', 'Open pin {{number}}', { number: index + 1 })}
           title={pin.thread[0]?.body}
         >
           {index + 1}
-        </Button>
+        </button>
       </CommentThreadPopover>
     </div>
   )

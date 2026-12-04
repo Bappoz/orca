@@ -21,6 +21,8 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 
 const LOCAL: { kind: 'local' } = { kind: 'local' }
 const MIN_CROP_PIXELS = 8
+// Base64 plus sealing overhead must fit a single paired request.
+const MAX_TERMINAL_CROP_BYTES = 512 * 1024
 
 export async function readBrowserThumbnail(
   boardId: string,
@@ -89,7 +91,10 @@ export async function uploadBrowserPinCrop(
   const state = useAppStore.getState()
   if (destination.kind === 'terminal') {
     const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId })
-    if (owner.kind !== 'resolved' || contentBase64.length > 512 * 1024) {
+    if (
+      owner.kind !== 'resolved' ||
+      base64DecodedByteLength(contentBase64) > MAX_TERMINAL_CROP_BYTES
+    ) {
       return null
     }
     const route = hostRouteForAuthority(owner.owner)

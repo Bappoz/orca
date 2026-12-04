@@ -74,12 +74,14 @@ function BrowserCard({
   const offline = useRuntimeHostDisconnected(environmentId)
   const showResolved = useCommentViewStore((state) => state.showResolved)
   const [retry, setRetry] = useState(0)
+  const [retryButton, setRetryButton] = useState<HTMLButtonElement | null>(null)
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
   const [orphanList, setOrphanList] = useState<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [drawing, setDrawing] = useState(false)
   const [selection, setSelection] = useState<Selection>()
+  useKeepEventsFromFlow(retryButton)
   useKeepEventsFromFlow(actions)
   useKeepEventsFromFlow(orphanList)
   const preview = useFileNodePreview(
@@ -101,9 +103,14 @@ function BrowserCard({
     if (!viewport) {
       return
     }
-    const measure = () => setSize({ width: viewport.clientWidth, height: viewport.clientHeight })
-    measure()
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) {
+        const { width, height } = entry.contentRect
+        setSize((current) =>
+          current.width === width && current.height === height ? current : { width, height }
+        )
+      }
+    })
     observer.observe(viewport)
     return () => observer.disconnect()
   }, [viewport])
@@ -222,6 +229,8 @@ function BrowserCard({
               <>
                 {t('canvas.browser.noPreview', 'Snapshot preview unavailable')}
                 <Button
+                  ref={setRetryButton}
+                  data-canvas-node-controls
                   size="icon-sm"
                   variant="ghost"
                   aria-label={t('canvas.browser.retryPreview', 'Retry preview')}

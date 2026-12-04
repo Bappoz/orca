@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
-import { callRuntimeRpc, callRuntimeRpcResponse } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRuntimeRpcResponse } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { applyOpsOnRuntime } from '../state/canvas-board-client'
 import { useCanvasStore } from '../state/canvas-store'
 import { uploadCanvasAsset } from '../items/canvas-asset-upload'
 import { applyUserOps } from '../undo/apply-user-ops'
@@ -10,7 +11,7 @@ import {
   type CanvasBrowserItem,
   type CanvasPageRef
 } from '../../../../../shared/canvas/canvas-model'
-import type { CanvasApplyReceipt, CanvasOp } from '../../../../../shared/canvas/canvas-ops'
+import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import {
   canvasBrowserPins,
   sameCanvasBrowserPage
@@ -37,16 +38,7 @@ export async function writeBrowserOps(
   signal: AbortSignal
 ) {
   signal.throwIfAborted()
-  return callRuntimeRpc<CanvasApplyReceipt>(
-    LOCAL,
-    'canvas.apply',
-    {
-      boardId,
-      expectedRuntimeId: runtimeId,
-      ops: ops.map((write) => ({ op: 'browser-write', write }))
-    },
-    { signal }
-  )
+  return applyOpsOnRuntime(boardId, ops, runtimeId, undefined, signal)
 }
 
 export function isBrowserConflict(error: unknown): boolean {

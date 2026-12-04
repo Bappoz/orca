@@ -2,91 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { CanvasBrowserItem } from '../../../../../shared/canvas/canvas-model'
 import { PropertyButton } from '../properties/PropertyButton'
-import { canvasBoardHost, canvasHostOfTarget } from '../state/canvas-board-host'
 import { reportCanvasFailure } from '../state/canvas-store'
 import { canvasBrowserRpcTarget, linkedCanvasPage } from './canvas-browser-route'
-import { readBrowserBoard, refreshCanvasSnapshot, writeBrowserOps } from './canvas-browser-writes'
+import { refreshCanvasSnapshot } from './canvas-browser-writes'
+import { openCanvasBrowser } from './open-canvas-browser'
 import { useBrowserSnapshotPermission } from './use-browser-snapshot-permission'
 import { BrowserSendPinsButton } from './BrowserSendPinsButton'
-
-async function openCanvasBrowser(
-  boardId: string,
-  item: CanvasBrowserItem,
-  signal: AbortSignal
-): Promise<void> {
-  const target = canvasBrowserRpcTarget(useAppStore.getState(), item.page)
-  if (!target) {
-    return
-  }
-  const { board, runtimeId } = await readBrowserBoard(boardId, signal)
-  const current = board.items.find((entry) => entry.id === item.id)
-  if (current?.kind !== 'browser' || current.rev !== item.rev) {
-    return
-  }
-  const options = { signal, wake: true }
-  const worktree = `id:${item.page.worktreeId}`
-  let pageId = item.page.browserTabId
-  try {
-    await callRuntimeRpc(target, 'browser.tabSwitch', { worktree, page: pageId }, options)
-  } catch (error) {
-    if (
-      !(error instanceof RuntimeRpcCallError) ||
-      !['browser_tab_not_found', 'browser_no_tab'].includes(error.code)
-    ) {
-      throw error
-    }
-    const url = URL.parse(item.url)
-    if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) {
-      throw error
-    }
-    const result = await callRuntimeRpc<{ browserPageId: string }>(
-      target,
-      'browser.tabCreate',
-      { worktree, url: url.href, activate: false, waitForRegistration: true },
-      options
-    )
-    pageId = result.browserPageId
-    await writeBrowserOps(
-      boardId,
-      runtimeId,
-      [
-        {
-          op: 'update',
-          id: item.id,
-          expectedRev: current.rev,
-          patch: { page: { ...item.page, browserTabId: pageId } }
-        }
-      ],
-      signal
-    )
-    await callRuntimeRpc(target, 'browser.tabSwitch', { worktree, page: pageId }, options)
-  }
-  const state = useAppStore.getState()
-  const host = canvasHostOfTarget(item.page.target, canvasBoardHost(state))
-  if (!host) {
-    return
-  }
-  const linked = { ...item.page, browserTabId: pageId }
-  const scope = parseWorkspaceKey(linked.worktreeId)
-  if (scope?.type === 'folder') {
-    state.setActiveFolderWorkspace(scope.folderWorkspaceId, host)
-  } else {
-    state.setActiveWorktree(linked.worktreeId, host)
-  }
-  state.setActiveView('terminal')
-  state.focusBrowserTabInWorktree(
-    linked.worktreeId,
-    linkedCanvasPage(state, linked)?.id ?? pageId,
-    {
-      surfacePane: true
-    }
-  )
-}
 
 export function BrowserNodeActions({
   boardId,

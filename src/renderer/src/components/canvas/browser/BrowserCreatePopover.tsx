@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { useShallow } from 'zustand/react/shallow'
 import { Globe } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { Button } from '@/components/ui/button'
@@ -30,17 +32,35 @@ export function BrowserCreatePopover() {
   const t = useTranslate()
   const permitCapture = useBrowserSnapshotPermission()
   const boardId = useCanvasStore((state) => state.activeBoardId)
-  const browserPages = useAppStore((state) => state.browserPagesByWorkspace)
   const [open, setOpen] = useState(false)
+  const browserPages = useAppStore(
+    useShallow((state) =>
+      open
+        ? Object.values(state.browserPagesByWorkspace).flatMap((pages) =>
+            pages.filter((page) => canvasPageLink(state, page))
+          )
+        : []
+    )
+  )
   const [busy, setBusy] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const operation = useRef<AbortController | null>(null)
   const flow = useReactFlow()
   useEffect(() => () => operation.current?.abort(), [boardId])
   const choose = (page: BrowserPage) => {
-    const link = canvasPageLink(useAppStore.getState(), page)
     const surface = trigger.current?.closest('.react-flow')
-    if (!boardId || !link || !surface || operation.current) {
+    if (!boardId || !surface || operation.current) {
+      return
+    }
+    const state = useAppStore.getState()
+    const current = state.browserPagesByWorkspace[page.workspaceId]?.find(
+      (entry) => entry.id === page.id
+    )
+    const link = current ? canvasPageLink(state, current) : null
+    if (!current || !link) {
+      toast.error(
+        t('canvas.browser.tabUnavailable', 'This browser tab is unavailable for canvas capture.')
+      )
       return
     }
     const center = canvasCenterPoint(surface, flow)
@@ -48,8 +68,8 @@ export function BrowserCreatePopover() {
       {
         kind: 'browser',
         page: link,
-        url: page.url,
-        title: page.title,
+        url: current.url,
+        title: current.title,
         snapshot: null
       },
       new Map()
@@ -103,29 +123,26 @@ export function BrowserCreatePopover() {
           <CommandList>
             <CommandEmpty>{t('canvas.browser.noTabs', 'No matching browser tabs')}</CommandEmpty>
             <CommandGroup>
-              {Object.values(browserPages)
-                .flat()
-                .filter((page) => page.url && !page.docLocation)
-                .map((page) => (
-                  <CommandItem
-                    key={page.id}
-                    value={page.id}
-                    keywords={[page.title, page.url]}
-                    onSelect={() => choose(page)}
-                  >
-                    <Globe className="size-4" />
-                    <span className="min-w-0">
-                      <span className="block truncate">
-                        {redactCanvasBrowserText(page.title || page.url)}
-                      </span>
-                      {page.title ? (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {redactCanvasBrowserUrl(page.url)}
-                        </span>
-                      ) : null}
+              {browserPages.map((page) => (
+                <CommandItem
+                  key={page.id}
+                  value={page.id}
+                  keywords={[page.title, page.url]}
+                  onSelect={() => choose(page)}
+                >
+                  <Globe className="size-4" />
+                  <span className="min-w-0">
+                    <span className="block truncate">
+                      {redactCanvasBrowserText(page.title || page.url)}
                     </span>
-                  </CommandItem>
-                ))}
+                    {page.title ? (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {redactCanvasBrowserUrl(page.url)}
+                      </span>
+                    ) : null}
+                  </span>
+                </CommandItem>
+              ))}
             </CommandGroup>
           </CommandList>
         </Command>

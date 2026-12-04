@@ -99,6 +99,53 @@ describe('browser snapshot and pin writes', () => {
     }
   )
 
+  it('rejects a browser reference added to an ordinary comment by its agent author', () => {
+    const agent: CanvasActor = { kind: 'agent', id: 'agent', label: null }
+    const ordinaryComment = { ...pin, attachedTo: null, pageRef: undefined, author: agent }
+    const op = {
+      op: 'update',
+      id: 'pin',
+      expectedRev: 1,
+      patch: { attachedTo: 'browser', pageRef }
+    }
+    expect(() => apply([op], agent, [browser, ordinaryComment])).toThrow(
+      expect.objectContaining({ code: 'not_permitted' })
+    )
+  })
+
+  it('keeps a user relink on the same workspace and host', () => {
+    const newTab = { ...browser.page, browserTabId: 'replacement' }
+    expect(apply([browserUpdate({ page: newTab })]).items[0]).toMatchObject({ page: newTab })
+    for (const page of [
+      { ...newTab, worktreeId: 'other' },
+      { ...newTab, target: { kind: 'environment', environmentId: 'other' } }
+    ]) {
+      expect(() => apply([browserUpdate({ page })])).toThrow(
+        expect.objectContaining({ code: 'invalid_argument' })
+      )
+    }
+  })
+
+  it('requires a pin wholly outside the current snapshot to be orphaned', () => {
+    const outside = {
+      ...pageRef,
+      rect: { ...rect, x: snapshot.width },
+      rectPage: { ...pageRef.rectPage, x: snapshot.width }
+    }
+    const create = (ref: CanvasPageRef) => ({
+      ...pinCreate,
+      item: { ...pinCreate.item, pageRef: ref }
+    })
+    expect(() => apply([create(outside)], user, [browser])).toThrow(
+      expect.objectContaining({ code: 'invalid_argument' })
+    )
+    expect(apply([create({ ...outside, orphaned: true })], user, [browser]).items[1]).toMatchObject(
+      {
+        pageRef: { orphaned: true }
+      }
+    )
+  })
+
   it('redacts copied credentials even when embedded in the page title', () => {
     const url =
       'https://name:pass@example.test/?token=secret-value&view=all#anchor?access_key=other-secret'

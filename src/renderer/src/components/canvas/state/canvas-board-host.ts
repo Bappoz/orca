@@ -8,9 +8,9 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 
-export function canvasBoardHost(
-  state: Pick<ReturnType<typeof useAppStore.getState>, 'runtimeEnvironments'>
-): ExecutionHostId | null {
+export function canvasBoardHost(state: {
+  runtimeEnvironments: readonly { id: string }[]
+}): ExecutionHostId | null {
   if (!isWebClientLocation()) {
     return LOCAL_EXECUTION_HOST_ID
   }

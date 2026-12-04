@@ -89,12 +89,17 @@ export async function sendBoardOps(
   ops: CanvasOp[],
   context: ActionContext,
   trackCreates = true,
+  board?: CanvasBoard,
   expectedRuntimeId?: string
 ): Promise<CanvasApplyReceipt> {
   context.markDispatched()
-  const receipt = await (expectedRuntimeId
-    ? applyCanvasOpsTrackingCreates(boardId, ops, trackCreates, expectedRuntimeId)
-    : applyCanvasOpsTrackingCreates(boardId, ops, trackCreates))
+  const receipt = await applyCanvasOpsTrackingCreates(
+    boardId,
+    ops,
+    trackCreates,
+    expectedRuntimeId,
+    board?.items
+  )
   if (!context.isOpen()) {
     toast.error(
       translate(

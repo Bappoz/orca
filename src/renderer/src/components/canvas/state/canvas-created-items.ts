@@ -4,7 +4,7 @@ import {
   type CanvasItem
 } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasApplyReceipt, CanvasOp } from '../../../../../shared/canvas/canvas-ops'
-import { applyOps, applyOpsOnRuntime } from './canvas-board-client'
+import { applyOps, applyOpsOnRuntime, applyOpsWithBoardItems } from './canvas-board-client'
 
 const createdByBoard = new Map<string, Set<string>>()
 const MAX_TRACKED_IDS = CANVAS_MAX_ITEMS_PER_BOARD * 2
@@ -37,11 +37,14 @@ export async function applyCanvasOpsTrackingCreates(
   boardId: string,
   ops: CanvasOp[],
   trackCreates = true,
-  expectedRuntimeId?: string
+  expectedRuntimeId?: string,
+  items?: readonly CanvasItem[]
 ): Promise<CanvasApplyReceipt> {
   const receipt = await (expectedRuntimeId
-    ? applyOpsOnRuntime(boardId, ops, expectedRuntimeId)
-    : applyOps(boardId, ops))
+    ? applyOpsOnRuntime(boardId, ops, expectedRuntimeId, items)
+    : items?.some((item) => item.kind === 'browser' || (item.kind === 'comment' && item.pageRef))
+      ? applyOpsWithBoardItems(boardId, ops, items)
+      : applyOps(boardId, ops))
   if (trackCreates && ops.some((op) => op.op === 'create')) {
     rememberCanvasCreates(
       boardId,

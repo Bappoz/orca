@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import type {
   CanvasBrowserItem,
   CanvasCommentItem
@@ -23,13 +22,11 @@ export function BrowserSendPinsButton({
 }) {
   const t = useTranslate()
   const board = useCanvasStore((state) => state.boardsById[boardId])
-  const mode = useAppStore((state) => state.agentSendPopoverTargetMode)
   const [open, setOpen] = useState(false)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   useKeepEventsFromFlow(content)
   const pins = canvasBrowserPins(board?.items ?? [], item.id).filter((pin) => !pin.resolved)
   const label = t('canvas.browser.sendPins', 'Send pins to agent')
-  const current = mode?.id === `canvas-annotations:${boardId}:${item.id}`
   const choose = (selection: CanvasCommentItem[]) => {
     setOpen(false)
     openBrowserPinAgentSend(boardId, item, selection)
@@ -51,35 +48,32 @@ export function BrowserSendPinsButton({
         ref={setContent}
         align="end"
         aria-label={label}
-        className="scrollbar-sleek max-h-64 w-64 overflow-y-auto p-1.5"
+        className="w-64"
         data-canvas-node-controls
       >
-        <Button
-          className="w-full justify-start"
-          variant="ghost"
-          size="sm"
-          onClick={() => choose(pins)}
-        >
-          {t('canvas.browser.sendAllPins', 'All open pins')}
-        </Button>
-        <Separator className="my-1" />
-        {pins.map((pin, index) => (
+        <div className="scrollbar-sleek max-h-64 overflow-y-auto">
           <Button
-            key={pin.id}
             className="w-full justify-start"
             variant="ghost"
             size="sm"
-            onClick={() => choose([pin])}
+            onClick={() => choose(pins)}
           >
-            <span className="shrink-0 text-muted-foreground">{index + 1}</span>
-            <span className="min-w-0 truncate">{pin.thread[0]?.body}</span>
+            {t('canvas.browser.sendAllPins', 'All open pins')}
           </Button>
-        ))}
-        {current && mode.eligiblePaneKeys.length === 0 ? (
-          <p className="px-2 py-1 text-xs text-muted-foreground">
-            {t('canvas.browser.noAgentTargets', 'No running agent in this workspace')}
-          </p>
-        ) : null}
+          <Separator className="my-1" />
+          {pins.map((pin, index) => (
+            <Button
+              key={pin.id}
+              className="w-full justify-start"
+              variant="ghost"
+              size="sm"
+              onClick={() => choose([pin])}
+            >
+              <span className="shrink-0 text-muted-foreground">{index + 1}</span>
+              <span className="min-w-0 truncate">{pin.thread[0]?.body}</span>
+            </Button>
+          ))}
+        </div>
       </PopoverContent>
     </Popover>
   )

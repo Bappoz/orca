@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { deriveRunningAgentSendTargets } from '@/lib/agent-session/messaging/running-agent-targets'
 import { translate } from '@/i18n/i18n'
 import type {
   CanvasBoard,
@@ -37,6 +38,12 @@ export function openBrowserPinAgentSend(
     )
   }
   const state = useAppStore.getState()
+  if (
+    !deriveRunningAgentSendTargets(state, worktreeId).some((target) => target.status === 'eligible')
+  ) {
+    toast.info(translate('canvas.browser.noAgentTargets', 'No running agent in this workspace'))
+    return
+  }
   state.setSidebarOpen(true)
   state.openAgentSendPopoverTargetMode({
     id: `canvas-annotations:${boardId}:${browser.id}`,

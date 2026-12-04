@@ -5,7 +5,10 @@ import type {
   CanvasItem,
   CanvasPageRef
 } from '../../../shared/canvas/canvas-model'
-import { canvasPageRectToSnapshot } from '../../../shared/canvas/canvas-annotation-mapping'
+import {
+  canvasPageRectToSnapshot,
+  canvasPinIntersectsSnapshot
+} from '../../../shared/canvas/canvas-annotation-mapping'
 import { redactCanvasBrowserText } from '../../../shared/canvas/canvas-browser-url-redaction'
 import {
   canvasBrowserPins,
@@ -64,6 +67,12 @@ function requireCurrentPinGrid(
     throw new CanvasError(
       'stale_rev',
       'The browser snapshot coordinates changed. Reread it and retry.'
+    )
+  }
+  if (!canvasPinIntersectsSnapshot(ref.rect, snapshot)) {
+    throw new CanvasError(
+      'invalid_argument',
+      'A pin outside its browser snapshot must be orphaned.'
     )
   }
 }

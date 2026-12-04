@@ -114,7 +114,10 @@ async function applyStep(
   }
   try {
     if (ops.length) {
-      receipt = combineCanvasUndoReceipts(receipt, await sendBoardOps(boardId, ops, context, false))
+      receipt = combineCanvasUndoReceipts(
+        receipt,
+        await sendBoardOps(boardId, ops, context, false, board)
+      )
     }
   } catch (error) {
     if (!context.isOpen()) {

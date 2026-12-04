@@ -47,7 +47,13 @@ export function BrowserAnnotationCanvasButton({
       .flat()
       .find((entry) => entry.id === pageId)
     const link = page ? canvasPageLink(state, page) : null
-    if (!link || operation.current) {
+    if (operation.current) {
+      return
+    }
+    if (!link) {
+      toast.error(
+        t('canvas.browser.tabUnavailable', 'This browser tab is unavailable for canvas capture.')
+      )
       return
     }
     const controller = new AbortController()

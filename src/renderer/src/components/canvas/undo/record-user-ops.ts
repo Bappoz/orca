@@ -20,9 +20,7 @@ export function applyAndRecord(
     const found = currentBoard(boardId, source, context)
     const before = found instanceof Promise ? await found : found
     target?.signal.throwIfAborted()
-    const receipt = await (target
-      ? sendBoardOps(boardId, ops, context, true, target.runtimeId)
-      : sendBoardOps(boardId, ops, context))
+    const receipt = await sendBoardOps(boardId, ops, context, true, before, target?.runtimeId)
     const step = before ? invertCanvasOps(ops, before, receipt) : null
     if (step) {
       canvasUndoHistory.push(boardId, step)

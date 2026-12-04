@@ -3,14 +3,17 @@ import type { BrowserPageAnnotation } from '../../../../../shared/browser/elemen
 import {
   CANVAS_MAX_OPS_PER_APPLY,
   type CanvasBrowserItem,
-  type CanvasCommentItem
+  type CanvasItem
 } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import {
   annotationToCanvasPageRef,
   canvasAnnotationsMissingFromPins
 } from '../../../../../shared/canvas/canvas-annotation-mapping'
-import { sameCanvasBrowserPage } from '../../../../../shared/canvas/canvas-browser-source'
+import {
+  canvasBrowserPins,
+  sameCanvasBrowserPage
+} from '../../../../../shared/canvas/canvas-browser-source'
 import { redactCanvasBrowserUrl } from '../../../../../shared/canvas/canvas-browser-url-redaction'
 import { captureCanvasSnapshot } from './canvas-snapshot-capture'
 import {
@@ -32,16 +35,14 @@ export async function putBrowserAnnotationsOnCanvas(
   const available = annotations.filter((note) => !isNoteInFlight(note))
   let captured = false
   for (let attempt = 0; attempt < 2; attempt++) {
-    const { board, runtimeId } = await readBrowserBoard(boardId, signal)
-    let browser = board.items.find(
-      (item): item is CanvasBrowserItem =>
-        item.kind === 'browser' && sameCanvasBrowserPage(item.page, link)
+    const isLinkedBrowser = (item: CanvasItem): item is CanvasBrowserItem =>
+      item.kind === 'browser' && sameCanvasBrowserPage(item.page, link)
+    let { board, runtimeId } = await readBrowserBoard(boardId, signal)
+    let browser = board.items.find(isLinkedBrowser)
+    let remaining = canvasAnnotationsMissingFromPins(
+      available,
+      browser ? canvasBrowserPins(board.items, browser.id) : []
     )
-    const existing = board.items.filter(
-      (item): item is CanvasCommentItem =>
-        item.kind === 'comment' && !!browser && item.pageRef?.itemId === browser.id
-    )
-    const remaining = canvasAnnotationsMissingFromPins(available, existing)
     if (!remaining.length) {
       return { placed: 0, missing: 0, skipped: available.length }
     }
@@ -72,12 +73,18 @@ export async function putBrowserAnnotationsOnCanvas(
         captured = true
       } else if (!captured) {
         await refreshCanvasSnapshot(boardId, browser, signal)
-        const { board: fresh } = await readBrowserBoard(boardId, signal)
-        browser = fresh.items.find(
-          (item): item is CanvasBrowserItem =>
-            item.kind === 'browser' && sameCanvasBrowserPage(item.page, link)
+        const fresh = await readBrowserBoard(boardId, signal)
+        board = fresh.board
+        runtimeId = fresh.runtimeId
+        browser = board.items.find(isLinkedBrowser)
+        remaining = canvasAnnotationsMissingFromPins(
+          available,
+          browser ? canvasBrowserPins(board.items, browser.id) : []
         )
         captured = true
+        if (!remaining.length) {
+          return { placed: 0, missing: 0, skipped: available.length }
+        }
       }
       if (!browser?.snapshot) {
         return {

@@ -22,7 +22,10 @@ export function canvasPageRectToSnapshot(
   }
 }
 
-function visible(rect: CanvasPageRef['rect'], snapshot: SnapshotGrid): boolean {
+export function canvasPinIntersectsSnapshot(
+  rect: CanvasPageRef['rect'],
+  snapshot: Pick<SnapshotGrid, 'width' | 'height'>
+): boolean {
   return (
     rect.w > 0 &&
     rect.h > 0 &&
@@ -49,7 +52,7 @@ export function annotationToCanvasPageRef(
     intent: note.intent,
     priority: note.priority,
     originId: note.id,
-    ...(visible(rect, snapshot) ? {} : { orphaned: true })
+    ...(canvasPinIntersectsSnapshot(rect, snapshot) ? {} : { orphaned: true })
   }
 }
 
@@ -63,7 +66,12 @@ export function reanchorCanvasPageRef(
   }
   const { orphaned: _orphaned, ...rest } = ref
   const rect = canvasPageRectToSnapshot(match, snapshot)
-  return { ...rest, rectPage: match, rect, ...(visible(rect, snapshot) ? {} : { orphaned: true }) }
+  return {
+    ...rest,
+    rectPage: match,
+    rect,
+    ...(canvasPinIntersectsSnapshot(rect, snapshot) ? {} : { orphaned: true })
+  }
 }
 
 export function canvasPinToAnnotation(

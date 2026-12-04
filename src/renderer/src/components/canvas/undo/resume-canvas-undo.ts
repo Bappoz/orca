@@ -95,12 +95,13 @@ export async function resumeCanvasUndo(
     })
   }
   try {
-    remaining = recover(remaining, await read())
+    const board = await read()
+    remaining = recover(remaining, board)
     if (remaining.length) {
       try {
         receipt = combineCanvasUndoReceipts(
           receipt,
-          await sendBoardOps(boardId, remaining, context)
+          await sendBoardOps(boardId, remaining, context, true, board)
         )
         remaining = []
       } catch (error) {
@@ -111,10 +112,14 @@ export async function resumeCanvasUndo(
     }
     // The rejected batch was atomic; isolate permanent refusals so other connections can finish.
     while (remaining.length) {
-      const ops = recover([remaining[0]], await read())
+      const latest = await read()
+      const ops = recover([remaining[0]], latest)
       if (ops.length) {
         try {
-          receipt = combineCanvasUndoReceipts(receipt, await sendBoardOps(boardId, ops, context))
+          receipt = combineCanvasUndoReceipts(
+            receipt,
+            await sendBoardOps(boardId, ops, context, true, latest)
+          )
         } catch (error) {
           if (canvasUndoRefusal(error) === 'ambiguous') {
             throw error
