@@ -48,6 +48,18 @@ export async function applyOps(boardId: string, ops: CanvasOp[]): Promise<Canvas
   return callRuntimeRpc<CanvasApplyReceipt>(LOCAL, 'canvas.apply', { boardId, ops })
 }
 
+export async function applyOpsOnRuntime(
+  boardId: string,
+  ops: CanvasOp[],
+  expectedRuntimeId: string
+): Promise<CanvasApplyReceipt> {
+  return callRuntimeRpc<CanvasApplyReceipt>(LOCAL, 'canvas.apply', {
+    boardId,
+    ops,
+    expectedRuntimeId
+  })
+}
+
 export async function setBoardSettings(
   boardId: string,
   patch: {

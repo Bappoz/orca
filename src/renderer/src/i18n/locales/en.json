@@ -31931,6 +31931,19 @@
     }
   },
   "canvas": {
+    "file": {
+      "choose": "Add files",
+      "cancelUpload": "Cancel file upload",
+      "open": "Open",
+      "missing": "File missing",
+      "unavailable": "File unavailable",
+      "previewUnavailable": "Preview unavailable",
+      "retry": "Retry file preview",
+      "openFailed": "Could not open the file.",
+      "tooLarge": "Files can be up to 50 MiB.",
+      "addFailed": "Could not add {{name}}.",
+      "addFilesFailed": "Could not add files."
+    },
     "create": {
       "notTerminal": "This agent did not open a terminal.",
       "terminalFailed": "Could not open a terminal.",

@@ -17,6 +17,7 @@ import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
 import { BotNodeLinksContext } from '../live/BotNodeEdges'
 import { BotNodePicker } from '../live/BotNodePicker'
 import { CanvasPropertiesBar } from '../properties/CanvasPropertiesBar'
+import { useFileNodeIntake } from '../items/FileNodeIntake'
 import { CanvasToolbar } from '../toolbar/CanvasToolbar'
 import { InkDraftLayer } from '../ink/InkDraftLayer'
 import { ArrowDraftLayer } from '../arrows/ArrowDraftLayer'
@@ -75,6 +76,7 @@ function BoardFlow({
   root: React.RefObject<HTMLElement | null>
   children?: React.ReactNode
 }): React.JSX.Element {
+  const files = useFileNodeIntake(boardId, root)
   const tool = useCanvasStore((s) => s.activeTool)
   const minimapOpen = useCanvasStore((s) => s.minimapOpen)
   const setViewport = useCanvasStore((s) => s.setViewport)
@@ -190,7 +192,20 @@ function BoardFlow({
       <ArrowDraftLayer root={root} boardId={boardId} enabled={tool === 'arrow'} />
       {/* Bottom-right holds the zoom controls and the app's floating panel toggle. */}
       {minimapOpen ? <MiniMap position="bottom-left" pannable zoomable /> : null}
-      <CanvasToolbar />
+      <input
+        hidden
+        type="file"
+        multiple
+        ref={files.input}
+        onChange={(event) => {
+          files.onFiles(event.currentTarget.files)
+          event.currentTarget.value = ''
+        }}
+      />
+      <CanvasToolbar
+        chooseFiles={files.choose}
+        cancelFiles={files.busy ? files.cancel : undefined}
+      />
       <CanvasPropertiesBar boardId={boardId} root={root} />
       <CanvasZoomControls />
       <CanvasShortcuts root={root} boardId={boardId} />

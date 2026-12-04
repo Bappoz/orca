@@ -11,12 +11,14 @@ import {
   MessageSquare,
   MousePointer2,
   Pencil,
+  Paperclip,
   Shapes,
   Square,
   SquareTerminal,
   StickyNote,
   Type,
   WandSparkles,
+  X,
   type LucideIcon
 } from 'lucide-react'
 import { Panel, useReactFlow } from '@xyflow/react'
@@ -85,6 +87,8 @@ function useItemLabel(id: string): string {
     bot: t('canvas.tool.bot', 'Add bot'),
     note: t('canvas.tool.note', 'Note'),
     text: t('canvas.tool.text', 'Text'),
+    files: t('canvas.file.choose', 'Add files'),
+    cancelFiles: t('canvas.file.cancelUpload', 'Cancel file upload'),
     shape: t('canvas.tool.shape', 'Shape'),
     pen: t('canvas.tool.pen', 'Pen'),
     eraser: t('canvas.tool.eraser', 'Eraser'),
@@ -197,7 +201,13 @@ function ShapeToolButton({ active }: { active: boolean }): React.JSX.Element {
   )
 }
 
-export function CanvasToolbar(): React.JSX.Element {
+export function CanvasToolbar({
+  chooseFiles,
+  cancelFiles
+}: {
+  chooseFiles?: () => void
+  cancelFiles?: () => void
+} = {}): React.JSX.Element {
   const t = useTranslate()
   const showResolved = useCommentViewStore((s) => s.showResolved)
   const activeTool = useCanvasStore((s) => s.activeTool)
@@ -254,6 +264,11 @@ export function CanvasToolbar(): React.JSX.Element {
           />
         )
       )}
+      {cancelFiles ? (
+        <ToolbarButton id="cancelFiles" icon={X} onClick={cancelFiles} />
+      ) : chooseFiles ? (
+        <ToolbarButton id="files" icon={Paperclip} onClick={chooseFiles} />
+      ) : null}
       <Button
         size="sm"
         variant={showResolved ? 'secondary' : 'ghost'}

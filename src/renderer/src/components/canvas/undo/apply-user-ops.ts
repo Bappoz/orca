@@ -12,6 +12,10 @@ export function storeBoardSource(boardId: string): BoardSource {
 }
 
 /** Every user whiteboard write goes through here; agent edits arrive by subscription and never do. */
-export function applyUserOps(boardId: string, ops: CanvasOp[]): Promise<CanvasApplyReceipt> {
-  return applyAndRecord(boardId, ops, storeBoardSource(boardId))
+export function applyUserOps(
+  boardId: string,
+  ops: CanvasOp[],
+  target?: { runtimeId: string; signal: AbortSignal }
+): Promise<CanvasApplyReceipt> {
+  return applyAndRecord(boardId, ops, storeBoardSource(boardId), target)
 }

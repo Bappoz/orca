@@ -13,12 +13,16 @@ import { invertCanvasOps } from './invert-canvas-ops'
 export function applyAndRecord(
   boardId: string,
   ops: CanvasOp[],
-  source: BoardSource
+  source: BoardSource,
+  target?: { runtimeId: string; signal: AbortSignal }
 ): Promise<CanvasApplyReceipt> {
   return enqueueBoardWrite(boardId, true, async (context) => {
     const found = currentBoard(boardId, source, context)
     const before = found instanceof Promise ? await found : found
-    const receipt = await sendBoardOps(boardId, ops, context)
+    target?.signal.throwIfAborted()
+    const receipt = await (target
+      ? sendBoardOps(boardId, ops, context, true, target.runtimeId)
+      : sendBoardOps(boardId, ops, context))
     const step = before ? invertCanvasOps(ops, before, receipt) : null
     if (step) {
       canvasUndoHistory.push(boardId, step)

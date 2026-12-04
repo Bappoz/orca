@@ -1,3 +1,4 @@
+import { fileNode } from '../items/FileNodes'
 import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
 import type { WhiteboardNode } from './whiteboard-node-types'
 import type { Node } from '@xyflow/react'
@@ -119,10 +120,11 @@ function toNode(
           panes
         }
       }
+    case 'file':
+      return fileNode(item, common)
     case 'arrow':
     case 'comment':
     case 'pane':
-    case 'file':
     case 'browser':
       return null
   }

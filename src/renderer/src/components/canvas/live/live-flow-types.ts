@@ -1,6 +1,7 @@
-import { BotNode } from './BotNode'
 import type { NodeTypes } from '@xyflow/react'
+import { FileNode } from '../items/FileNode'
 import { WHITEBOARD_NODE_TYPES } from '../whiteboard/whiteboard-node-types'
+import { BotNode } from './BotNode'
 import { AgentCardNode } from './nodes/AgentCardNode'
 import { RunFrameNode } from './nodes/RunFrameNode'
 import { TaskCardNode } from './nodes/TaskCardNode'
@@ -9,6 +10,7 @@ import { TaskCardNode } from './nodes/TaskCardNode'
 export const LIVE_NODE_TYPES = {
   ...WHITEBOARD_NODE_TYPES,
   canvasBot: BotNode,
+  canvasFile: FileNode,
   canvasRun: RunFrameNode,
   canvasAgent: AgentCardNode,
   canvasTask: TaskCardNode
