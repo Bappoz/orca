@@ -1,4 +1,5 @@
 // `orca canvas show`'s text of a board, also what a bot is shown of a selection.
+import { redactCanvasBrowserText, redactCanvasBrowserUrl } from './canvas-browser-url-redaction'
 import type { CanvasAnchor, CanvasAuthor, CanvasBoard, CanvasItem } from './canvas-model'
 
 const TEXT_PREVIEW_CHARS = 80
@@ -93,9 +94,12 @@ function itemText(item: CanvasItem): string {
     }
     case 'pane':
       return `${item.pane.paneKey}${item.endedAt === null ? '' : ' (ended)'}`
+    case 'browser':
+      return [redactCanvasBrowserText(item.title), redactCanvasBrowserUrl(item.url)]
+        .filter(Boolean)
+        .join(' — ')
     case 'bot':
     case 'file':
-    case 'browser':
       return ''
   }
 }

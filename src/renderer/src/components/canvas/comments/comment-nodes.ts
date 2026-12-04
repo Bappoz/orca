@@ -34,6 +34,9 @@ export function buildCommentNodes(
       return []
     }
     const target = item.attachedTo ? existing.get(item.attachedTo) : undefined
+    if (target?.kind === 'browser' && item.pageRef?.itemId === target.id) {
+      return []
+    }
     const parent = item.attachedTo ? byItem.get(item.attachedTo) : undefined
     if (parent?.hidden || (target && !parent)) {
       return []

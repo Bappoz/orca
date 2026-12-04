@@ -75,29 +75,29 @@ export function reanchorCanvasPageRef(
 }
 
 export function canvasPinToAnnotation(
-  browser: Pick<CanvasBrowserItem, 'id' | 'page' | 'snapshot' | 'url' | 'title'>,
+  browser: Pick<CanvasBrowserItem, 'id' | 'page' | 'snapshot' | 'url' | 'title'> | undefined,
   pin: Pick<CanvasCommentItem, 'id' | 'createdAt' | 'pageRef' | 'thread'>
 ): BrowserPageAnnotation | null {
   const ref = pin.pageRef
-  if (!ref || ref.itemId !== browser.id || !pin.thread[0]) {
+  if (!ref || (browser && ref.itemId !== browser.id) || !pin.thread[0]) {
     return null
   }
-  const snapshot = browser.snapshot
+  const snapshot = browser?.snapshot
   const scrollX = snapshot?.scrollX ?? 0
   const scrollY = snapshot?.scrollY ?? 0
   const dpr = snapshot?.dpr ?? 1
   const timestamp = (value: number): string => new Date(Math.min(value, 8.64e15)).toISOString()
   const parsed = browserPageAnnotationSchema.safeParse({
     id: pin.id,
-    browserPageId: browser.page.browserTabId,
+    browserPageId: browser?.page.browserTabId ?? '',
     comment: pin.thread[0].body,
     intent: ref.intent,
     priority: ref.priority,
     createdAt: timestamp(pin.createdAt),
     payload: {
       page: {
-        sanitizedUrl: browser.url,
-        title: browser.title,
+        sanitizedUrl: browser?.url ?? '',
+        title: browser?.title ?? '',
         viewportWidth: (snapshot?.width ?? 0) / dpr,
         viewportHeight: (snapshot?.height ?? 0) / dpr,
         scrollX,

@@ -32294,7 +32294,9 @@
       "saveSnapshot": "Save snapshot",
       "deleteDetachesPins_one": "Deleting the browser item will detach {{count}} pin.",
       "deleteDetachesPins_other": "Deleting the browser item will detach {{count}} pins.",
-      "deleteWithPins": "Delete browser item"
+      "deleteWithPins": "Delete browser item",
+      "askBotPins": "Ask bot about pins",
+      "askBotPinLimit": "Ask about up to {{count}} pins at a time."
     }
   }
 }

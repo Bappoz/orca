@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CanvasBrowserItem } from '../../../../../shared/canvas/canvas-model'
 import { PropertyButton } from '../properties/PropertyButton'
@@ -19,6 +20,7 @@ export function BrowserNodeActions({
   item: CanvasBrowserItem
 }) {
   const t = useTranslate()
+  const botsEnabled = useBotsEnabled()
   const permitCapture = useBrowserSnapshotPermission()
   const targetAvailable = useAppStore((state) => canvasBrowserRpcTarget(state, item.page) !== null)
   const pageKnown = useAppStore((state) => !!linkedCanvasPage(state, item.page))
@@ -73,7 +75,10 @@ export function BrowserNodeActions({
         disabled={busy || !targetAvailable}
         onClick={() => run('open')}
       />
-      <BrowserSendPinsButton boardId={boardId} item={item} />
+      <BrowserSendPinsButton boardId={boardId} item={item} destination="agent" />
+      {botsEnabled ? (
+        <BrowserSendPinsButton boardId={boardId} item={item} destination="bot" />
+      ) : null}
     </>
   )
 }

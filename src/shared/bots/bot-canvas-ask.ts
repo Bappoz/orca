@@ -1,6 +1,7 @@
 // The owner asks a bot about a selection of a canvas board (Ask bot): the request, and the turn it sends.
 import * as z from 'zod'
 import { CanvasTargetSchema, type CanvasBoard, type CanvasTarget } from '../canvas/canvas-model'
+import { formatCanvasAskBrowserPins } from '../canvas/canvas-ask-browser-pins-text'
 import { formatCanvasBoard } from '../canvas/canvas-board-summary-text'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -79,7 +80,16 @@ export function canvasAskContent(
       )
     )
   }
-  return formatCanvasBoard({ board: filtered, maxChars: CANVAS_ASK_CONTENT_MAX_CHARS })
+  const pins = formatCanvasAskBrowserPins(board.items, selected, CANVAS_ASK_CONTENT_MAX_CHARS)
+  const summary = formatCanvasBoard({
+    board: filtered,
+    maxChars: Math.max(0, CANVAS_ASK_CONTENT_MAX_CHARS - pins.length)
+  })
+  return pins
+    ? `${pins}
+
+${summary}`
+    : summary
 }
 
 /** Instructions, the owner's objective, then the board's own text: only that last part is untrusted,

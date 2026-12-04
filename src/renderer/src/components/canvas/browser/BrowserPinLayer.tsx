@@ -11,6 +11,7 @@ import {
   type CanvasPageRef
 } from '../../../../../shared/canvas/canvas-model'
 import { useKeepEventsFromFlow } from '../live/nodes/keep-events-from-flow'
+import { AskedBotPinFace } from '../comments/AskedBotPinFace'
 import { CommentThreadPopover } from '../comments/CommentThreadPopover'
 import { reportCanvasFailure } from '../state/canvas-store'
 import { addBrowserPin } from './canvas-browser-writes'
@@ -51,7 +52,7 @@ export function BrowserPinMarker({
           aria-label={t('canvas.browser.pinNumber', 'Open pin {{number}}', { number: index + 1 })}
           title={pin.thread[0]?.body}
         >
-          {index + 1}
+          {pin.askedBot ? <AskedBotPinFace asked={pin.askedBot} /> : index + 1}
         </button>
       </CommentThreadPopover>
     </div>

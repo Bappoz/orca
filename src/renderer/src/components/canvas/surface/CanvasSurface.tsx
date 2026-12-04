@@ -29,7 +29,6 @@ import { useCanvasShortcuts } from '../toolbar/use-canvas-shortcuts'
 import { useCanvasStore } from '../state/canvas-store'
 import { CanvasZoomControls } from './CanvasZoomControls'
 import { CANVAS_ZOOM, panModeForTool } from './canvas-zoom'
-import { withoutBrowserPinNodes } from '../browser/browser-canvas-nodes'
 import { useLiveLayer } from '../live/use-live-layer'
 import { useEndedPanes, useLocalRunPaneKeys } from '../live/use-ended-panes'
 import { useApplyCanvasFocus } from '../focus/use-apply-canvas-focus'
@@ -96,11 +95,7 @@ function BoardFlow({
   const { panOnDrag, selectionOnDrag } = panModeForTool(tool)
   const shown = React.useMemo(() => board ?? emptyBoard(boardId), [board, boardId])
   const live = useLiveLayer(shown, useEndedPanes(shown, useLocalRunPaneKeys(shown.runs)))
-  const { onNodesChange } = live
-  const nodes = React.useMemo(
-    () => withoutBrowserPinNodes(live.nodes, shown.items),
-    [live.nodes, shown.items]
-  )
+  const { nodes, onNodesChange } = live
   React.useEffect(() => {
     if (!pendingSelectId || !nodes.some((node) => node.id === pendingSelectId)) {
       return

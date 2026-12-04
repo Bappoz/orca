@@ -42,9 +42,20 @@ export function openCanvasAsk(
   if (!selection) {
     return false
   }
+  showCanvasAsk(boardId, selection)
+  return true
+}
+
+/** Browser pins have their own markers outside React Flow's selection. */
+export function openCanvasAskForItems(boardId: string, itemIds: string[], at: Point): void {
+  if (itemIds.length && selectBotsEnabled(useAppStore.getState())) {
+    showCanvasAsk(boardId, { itemIds, runs: [], at })
+  }
+}
+
+function showCanvasAsk(boardId: string, selection: CanvasAskSelection): void {
   opened += 1
   useCanvasAskStore.setState({ request: { boardId, selection, key: opened }, menu: null })
-  return true
 }
 
 /** With a key, only that request's own form may close it. */
