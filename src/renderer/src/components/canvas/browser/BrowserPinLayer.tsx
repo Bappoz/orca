@@ -42,7 +42,11 @@ export function BrowserPinMarker({
         <Button
           variant={pin.resolved ? 'secondary' : 'outline'}
           size="icon-sm"
-          className="rounded-full"
+          className={
+            pin.resolved
+              ? 'rounded-full'
+              : 'rounded-full bg-popover text-popover-foreground dark:bg-popover dark:hover:bg-accent'
+          }
           aria-label={t('canvas.browser.pinNumber', 'Open pin {{number}}', { number: index + 1 })}
           title={pin.thread[0]?.body}
         >
