@@ -1,66 +1,44 @@
 // @vitest-environment happy-dom
-// With the reply lost, opening the bot's Home would create a chat and show the wrong one.
-import { beforeEach, expect, it, vi } from 'vitest'
-import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
-import { openBotHomeTab } from '@/lib/bot-catalog'
+// With the reply lost, the owner has to land on the asked bot's chats on the host that runs it.
+import { beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
-import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
-import { useCommentViewStore } from '../comments/comment-view-store'
-import { makeBoard } from '../state/canvas-board.test-fixture'
-import { useCanvasStore } from '../state/canvas-store'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { openUncertainAsk } from './canvas-ask-follow-up'
 
-vi.mock('@/lib/bot-catalog', () => ({ openBotHomeTab: vi.fn() }))
-vi.mock('@/components/bots/BotRow', () => ({ openBotHomePanelFromSidebar: vi.fn() }))
-vi.mock('@/components/bots/bot-session-open', () => ({ openBotSession: vi.fn() }))
+const HOSTS = ['local', 'runtime:env-1'] as const
 
-const bot = { ...makeTestBot({ id: 'reviewer' }), hostId: 'local' as const }
-
-type CommentItem = Extract<CanvasItem, { kind: 'comment' }>
-
-const asked = (id: string, body: string): CommentItem => ({
-  id,
-  kind: 'comment',
-  x: 0,
-  y: 0,
-  w: 32,
-  h: 32,
-  z: 1,
-  rev: 1,
-  frameId: null,
-  author: { kind: 'user' },
+// The same bot and home ids on both hosts: only the host tells them apart.
+const home = (executionHostId: (typeof HOSTS)[number]): FolderWorkspace => ({
+  id: 'w1',
+  executionHostId,
+  projectGroupId: 'g1',
+  name: 'Reviewer',
+  folderPath: '/bots/reviewer',
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
   createdAt: 0,
   updatedAt: 0,
-  resolved: false,
-  thread: [{ id: `${id}-1`, author: { kind: 'user' }, body, createdAt: 0 }],
-  askedBot: { botId: 'reviewer', target: { kind: 'local' }, sessionId: 's1' }
+  lastActivityAt: 0
 })
 
 beforeEach(() => {
-  vi.clearAllMocks()
   useAppStore.setState(useAppStore.getInitialState(), true)
-  useCommentViewStore.setState({ openByBoardId: {} })
-  const items = [asked('old', 'Review this'), asked('new', 'Review this')]
-  useCanvasStore.setState({ boardsById: { cb_1: makeBoard({ id: 'cb_1', items }) } })
+  useAppStore.setState({ folderWorkspaces: HOSTS.map(home) })
 })
 
-const sent = (before: string[]) => ({
-  boardId: 'cb_1',
-  objective: 'Review this',
-  before: new Set(before)
-})
-
-it('opens the thread this ask left, without opening or creating a chat', () => {
-  openUncertainAsk(bot, null, sent(['old']))
-  expect(useCommentViewStore.getState().openByBoardId.cb_1).toBe('new')
-  expect(openBotHomeTab).not.toHaveBeenCalled()
-  expect(openBotHomePanelFromSidebar).not.toHaveBeenCalled()
-})
-
-it("goes to the bot's history when this ask left no thread", () => {
-  openUncertainAsk(bot, null, sent(['old', 'new']))
-  expect(openBotHomePanelFromSidebar).toHaveBeenCalledOnce()
-  expect(openBotHomeTab).not.toHaveBeenCalled()
-  expect(useCommentViewStore.getState().openByBoardId.cb_1).toBeUndefined()
-})
+it.each(HOSTS)(
+  "opens the bot's Chats tab on its %s home, not Activity and not a thread",
+  async (hostId) => {
+    openUncertainAsk({ id: 'reviewer', folderWorkspaceId: 'w1', hostId }, null)
+    await expect.poll(() => useAppStore.getState().rightSidebarTab).toBe('bot-chats')
+    const state = useAppStore.getState()
+    expect(state.rightSidebarOpen).toBe(true)
+    expect(state.activeView).toBe('terminal')
+    expect(state.activeWorkspaceKey).toBe('folder:w1')
+    expect(state.activeWorkspaceExecutionHostId).toBe(hostId)
+  }
+)

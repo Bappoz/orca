@@ -103,6 +103,29 @@ export async function openBotChatTab(
   )
 }
 
+/** The bot's page on its host with its Chats tab showing, where a chat nobody can name is found. */
+export async function openBotChatsTab(bot: BotHome): Promise<void> {
+  const intent = clickBotOpen()
+  const home = await admitServerBotHome(bot, intent).finally(intent.stop)
+  if (home === 'stale' || home === 'notified' || intent.linkOpened()) {
+    return
+  }
+  // A server bot's home is already open here; this computer's opens now.
+  const shown = home === 'opened' ? admitHome(bot) : null
+  if (!shown || 'refused' in shown) {
+    if (!shown?.refused.failureNotified) {
+      showChatOpenUnavailable({
+        message: homeDidNotLoad(),
+        retry: () => void openBotChatsTab(bot).catch(() => {})
+      })
+    }
+    return
+  }
+  const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
+  setRightSidebarTab('bot-chats')
+  setRightSidebarOpen(true)
+}
+
 /** Starts a bot chat on its host from the user's click, then opens it here. A move to another
  *  workspace while the host starts it keeps the window where the user put it. */
 export function startAndOpenBotChat(

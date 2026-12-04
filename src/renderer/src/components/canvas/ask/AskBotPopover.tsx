@@ -16,14 +16,14 @@ import { useCanvasBoardHost } from '../state/canvas-board-host'
 import { useCanvasStore } from '../state/canvas-store'
 import { AskBotDestination } from './AskBotDestination'
 import { askMayHaveArrived } from './canvas-ask-delivery'
-import { openUncertainAsk, type SentCanvasAsk } from './canvas-ask-follow-up'
+import { openUncertainAsk } from './canvas-ask-follow-up'
 import { AskBotUncertain } from './AskBotUncertain'
 import type { CanvasAskSelection } from './canvas-ask-selection'
 import { closeCanvasAsk, useCanvasAskStore } from './canvas-ask-store'
 
 type Outcome =
   | { kind: 'refused'; message: string }
-  | { kind: 'unknown'; bot: Bot & BotOnHost; sessionId: string | null; sent: SentCanvasAsk }
+  | { kind: 'unknown'; bot: Bot & BotOnHost; sessionId: string | null }
 
 function AskChips({
   boardId,
@@ -99,26 +99,20 @@ function AskBotForm({
     sending.current = true
     setBusy(true)
     setOutcome(null)
-    const items = useCanvasStore.getState().boardsById[boardId]?.items ?? []
-    const sent = {
-      boardId,
-      objective: objective.trim(),
-      before: new Set(items.map((item) => item.id))
-    }
     try {
       const result = await askCanvasBot(picked, {
         chat,
-        ask: { boardId, ...selection, objective: sent.objective }
+        ask: { boardId, ...selection, objective: objective.trim() }
       })
       if (result.delivery === 'accepted') {
         onDone()
         return
       }
-      setOutcome({ kind: 'unknown', bot: picked, sessionId: result.sessionId, sent })
+      setOutcome({ kind: 'unknown', bot: picked, sessionId: result.sessionId })
     } catch (error) {
       setOutcome(
         askMayHaveArrived(error)
-          ? { kind: 'unknown', bot: picked, sessionId: null, sent }
+          ? { kind: 'unknown', bot: picked, sessionId: null }
           : { kind: 'refused', message: botErrorMessage(error) }
       )
     }
@@ -176,11 +170,9 @@ function AskBotForm({
       ) : null}
       {outcome?.kind === 'unknown' ? (
         <AskBotUncertain
-          bot={outcome.bot}
           sessionId={outcome.sessionId}
-          sent={outcome.sent}
           onOpen={() => {
-            openUncertainAsk(outcome.bot, outcome.sessionId, outcome.sent)
+            openUncertainAsk(outcome.bot, outcome.sessionId)
             onDone()
           }}
         />
