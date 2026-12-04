@@ -144,19 +144,23 @@ function UnavailableBot({
     disabled: t('canvas.bot.disabled', 'Bots are turned off'),
     ended: t('canvas.bot.ended', 'This bot was deleted')
   }[presence]
+  const small = data.display === 'avatar'
+  const removeLabel = t('canvas.live.remove', 'Remove')
   return (
     <div
       role="group"
       aria-label={label}
+      title={small ? label : undefined}
       className="flex h-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-lg border border-dashed border-border bg-card/60 p-2 text-center text-2xs text-muted-foreground"
     >
-      <Unplug className="size-4 shrink-0" aria-hidden />
-      <span>{label}</span>
+      {small && presence === 'ended' ? null : <Unplug className="size-4 shrink-0" aria-hidden />}
+      {small ? null : <span>{label}</span>}
       {presence === 'ended' ? (
         <Button
-          size="xs"
+          size={small ? 'icon-xs' : 'xs'}
           variant="ghost"
           className="nodrag nopan"
+          aria-label={removeLabel}
           onClick={() => {
             if (boardId) {
               void deleteCanvasItemSelection(boardId, [data.itemId], flow.getNodes())
@@ -164,7 +168,7 @@ function UnavailableBot({
           }}
         >
           <Trash2 />
-          {t('canvas.live.remove', 'Remove')}
+          {small ? null : removeLabel}
         </Button>
       ) : null}
     </div>
