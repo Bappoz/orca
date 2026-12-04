@@ -7,6 +7,7 @@ import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import type { CanvasTarget } from '../../../../../shared/canvas/canvas-model'
 import { canvasBotDrop } from './canvas-bot-drop'
 
 const wt = makeWorktree({ id: 'repo::/w', repoId: 'repo' })
@@ -21,7 +22,7 @@ const agent = node('a', {
   paneKey: 'tab1:leaf',
   itemId: null
 })
-const bot = (target: object = { kind: 'local' }): Node =>
+const bot = (target: CanvasTarget = { kind: 'local' }): Node =>
   node('b', { kind: 'bot', botId: 'reviewer', target })
 
 beforeEach(() => {

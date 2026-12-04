@@ -114,6 +114,7 @@ afterEach(() => {
 })
 
 type DispatchContext = Parameters<RpcDispatcher['dispatch']>[1]
+type PairedOverrides = Partial<NonNullable<DispatchContext>>
 
 async function setup(runtime = new OrcaRuntimeService(memoryCanvasStore().store)) {
   chat.hostRef.current ??= FAKE_HOST
@@ -160,7 +161,7 @@ async function setup(runtime = new OrcaRuntimeService(memoryCanvasStore().store)
   return { ask, comments, canvas, board, noteId, replyFirst }
 }
 
-const paired = (over: object = {}): DispatchContext => ({
+const paired = (over: PairedOverrides = {}): DispatchContext => ({
   caller: { kind: 'paired-device', deviceId: 'd1' },
   clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY],
   ...over
@@ -350,12 +351,16 @@ describe('bots.canvasAsk compensation', () => {
     vi.spyOn(runtime, 'getCanvasService').mockReturnValue(service)
     try {
       const { ask, canvas, board, comments } = await setup(runtime)
+      const queued = vi.spyOn(assets, 'runExclusive')
       const attach = canvas.apply({ kind: 'user' }, board.id, [
         { op: 'create', item: { kind: 'file', source } }
       ])
       const asked = ask('home')
       const attached = expect(attach).resolves.toMatchObject({ upserted: [{ source }] })
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      // The ask has either joined the asset queue or already written past it.
+      await vi.waitFor(() =>
+        expect(queued.mock.calls.length >= 2 || comments().length === 1).toBe(true)
+      )
       release()
       await attached
       await expect(asked).resolves.toMatchObject({ ok: true })

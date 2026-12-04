@@ -210,8 +210,10 @@ export function AskBotPopover({ boardId }: { boardId: string }): React.JSX.Eleme
       <PopoverAnchor asChild>
         <span aria-hidden className="fixed size-0" style={{ left: screen.x, top: screen.y }} />
       </PopoverAnchor>
-      <PopoverContent align="start" className="w-80 p-3" data-canvas-node-controls>
-        <AskBotForm boardId={boardId} selection={request.selection} onDone={close} />
+      <PopoverContent align="start" className="w-80" data-canvas-node-controls>
+        <div className="p-3">
+          <AskBotForm boardId={boardId} selection={request.selection} onDone={close} />
+        </div>
       </PopoverContent>
     </Popover>
   )
