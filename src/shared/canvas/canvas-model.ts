@@ -79,7 +79,7 @@ export const CanvasPaneRefSchema = lazyZodSchema(() =>
 export type CanvasPaneRef = z.infer<typeof CanvasPaneRefSchema>
 
 const canvasBotRef = () => ({ target: CanvasTargetSchema, botId: z.string().min(1) })
-const canvasAssetId = lazyZodSchema(() => z.string().regex(/^[0-9a-f]{64}$/))
+export const CanvasAssetIdSchema = lazyZodSchema(() => z.string().regex(/^[0-9a-f]{64}$/))
 const canvasFileSource = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
@@ -90,7 +90,7 @@ const canvasFileSource = lazyZodSchema(() =>
     }),
     z.object({
       kind: z.literal('asset'),
-      assetId: canvasAssetId,
+      assetId: CanvasAssetIdSchema,
       name: z.string(),
       mime: z.string(),
       bytes: z.int().nonnegative()
@@ -100,7 +100,7 @@ const canvasFileSource = lazyZodSchema(() =>
 const canvasBrowserSnapshot = lazyZodSchema(() =>
   z
     .object({
-      assetId: canvasAssetId,
+      assetId: CanvasAssetIdSchema,
       width: positiveSize,
       height: positiveSize,
       scrollX: coordinate,
@@ -119,7 +119,9 @@ const canvasCommentPageRef = lazyZodSchema(() =>
       rectPage: z.object({ x: coordinate, y: coordinate, width: coordinate, height: coordinate }),
       sourceFile: z.string().nullable(),
       intent: z.enum(['fix', 'change', 'question', 'approve']),
-      priority: z.enum(['blocking', 'important', 'suggestion'])
+      priority: z.enum(['blocking', 'important', 'suggestion']),
+      orphaned: z.literal(true).optional(),
+      originId: z.string().min(1).optional()
     })
     .optional()
 )
@@ -229,6 +231,10 @@ export const CanvasItemSchema = lazyZodSchema(() =>
   ])
 )
 export type CanvasItem = z.infer<typeof CanvasItemSchema>
+export type CanvasBrowserItem = Extract<CanvasItem, { kind: 'browser' }>
+export type CanvasCommentItem = Extract<CanvasItem, { kind: 'comment' }>
+export type CanvasPageRef = NonNullable<CanvasCommentItem['pageRef']>
+export type CanvasBrowserSnapshot = NonNullable<CanvasBrowserItem['snapshot']>
 
 export const CanvasRunBindingSchema = lazyZodSchema(() =>
   z.object({

@@ -1,5 +1,10 @@
 import { CanvasError } from './canvas-error'
-import type { CanvasBoard, CanvasItem } from '../../../shared/canvas/canvas-model'
+import type {
+  CanvasBoard,
+  CanvasItem,
+  CanvasItemKind,
+  CanvasPageRef
+} from '../../../shared/canvas/canvas-model'
 import type { CanvasActor } from '../../../shared/canvas/canvas-ops'
 import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
 
@@ -35,5 +40,17 @@ export function requireBoardActor(actor: CanvasActor): void {
       'not_permitted',
       'Only the user changes boards; agents add items and edit their own.'
     )
+  }
+}
+
+export function requireCanvasBrowserActor(
+  item: { kind: CanvasItemKind; pageRef?: CanvasPageRef },
+  actor: CanvasActor
+): void {
+  if (
+    actor.kind !== 'user' &&
+    (item.kind === 'browser' || (item.kind === 'comment' && item.pageRef))
+  ) {
+    throw new CanvasError('not_permitted', 'Only the user can change browser items and pins.')
   }
 }

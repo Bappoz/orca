@@ -4,6 +4,12 @@ import type { CanvasActor, CanvasOpSchema } from '../../../shared/canvas/canvas-
 import { canvasCreateGeometry } from '../../../shared/canvas/canvas-create-geometry'
 import { checkReferences, definedFields, validItem } from './canvas-item-checks'
 
+import {
+  redactCanvasBrowserText,
+  redactCanvasBrowserUrl
+} from '../../../shared/canvas/canvas-browser-url-redaction'
+import { redactCanvasPageRef } from './canvas-browser-item-checks'
+
 type CreateDraft = Extract<z.output<typeof CanvasOpSchema>, { op: 'create' }>['item']
 type Deps = { now: number; newItemId: () => string }
 
@@ -34,6 +40,14 @@ export function createItem(
 /** The kind and the fields only that kind has; a comment opens its thread with the writer's body. */
 function ownFields(draft: CreateDraft, actor: CanvasActor, deps: Deps): Record<string, unknown> {
   switch (draft.kind) {
+    case 'browser':
+      return {
+        kind: draft.kind,
+        page: draft.page,
+        snapshot: draft.snapshot,
+        url: redactCanvasBrowserUrl(draft.url),
+        title: redactCanvasBrowserText(draft.title)
+      }
     case 'bot':
       return { kind: draft.kind, bot: draft.bot, display: draft.display }
     case 'ink':
@@ -80,9 +94,19 @@ function ownFields(draft: CreateDraft, actor: CanvasActor, deps: Deps): Record<s
     case 'comment':
       return {
         kind: draft.kind,
-        ...definedFields({ attachedTo: draft.attachedTo }),
+        ...definedFields({
+          attachedTo: draft.attachedTo,
+          pageRef: redactCanvasPageRef(draft.pageRef)
+        }),
         resolved: false,
-        thread: [{ id: deps.newItemId(), author: actor, body: draft.body, createdAt: deps.now }]
+        thread: [
+          {
+            id: deps.newItemId(),
+            author: actor,
+            body: draft.pageRef ? redactCanvasBrowserText(draft.body) : draft.body,
+            createdAt: deps.now
+          }
+        ]
       }
     case 'file':
       return { kind: draft.kind, source: draft.source }

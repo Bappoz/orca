@@ -3,6 +3,8 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   CANVAS_ITEM_KIND_FIELDS,
   CANVAS_MAX_TEXT_CHARS,
+  CANVAS_MAX_OPS_PER_APPLY,
+  CanvasAssetIdSchema,
   CanvasAuthorSchema,
   type CanvasAuthor,
   type CanvasBoard,
@@ -30,6 +32,7 @@ const commentBody = lazyZodSchema(() => z.string().min(1).max(CANVAS_MAX_TEXT_CH
  *  A comment starts from its first message, which becomes the thread's opening entry. */
 export const CanvasItemDraftSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('browser'), ...placement(), ...CANVAS_ITEM_KIND_FIELDS.browser }),
     z.object({ kind: z.literal('file'), ...placement(), ...CANVAS_ITEM_KIND_FIELDS.file }),
     z.object({ kind: z.literal('ink'), ...placement(), ...CANVAS_ITEM_KIND_FIELDS.ink }),
     z.object({
@@ -70,7 +73,8 @@ export const CanvasItemDraftSchema = lazyZodSchema(() =>
       kind: z.literal('comment'),
       ...placement(),
       body: commentBody,
-      attachedTo: CANVAS_ITEM_KIND_FIELDS.comment.attachedTo
+      attachedTo: CANVAS_ITEM_KIND_FIELDS.comment.attachedTo,
+      pageRef: CANVAS_ITEM_KIND_FIELDS.comment.pageRef
     }),
     z.object({
       kind: z.literal('pane'),
@@ -93,6 +97,10 @@ export type CanvasItemDraft = z.input<typeof CanvasItemDraftSchema>
 export const CanvasItemPatchSchema = lazyZodSchema(() =>
   z.object({
     attachedTo: CANVAS_ITEM_KIND_FIELDS.comment.attachedTo,
+    pageRef: CANVAS_ITEM_KIND_FIELDS.comment.pageRef,
+    page: CANVAS_ITEM_KIND_FIELDS.browser.page.optional(),
+    url: CANVAS_ITEM_KIND_FIELDS.browser.url.optional(),
+    snapshot: CANVAS_ITEM_KIND_FIELDS.browser.snapshot.optional(),
     points: CANVAS_ITEM_KIND_FIELDS.ink.points.optional(),
     strokeWidth: CANVAS_ITEM_KIND_FIELDS.ink.strokeWidth,
     x: coordinate.optional(),
@@ -125,11 +133,20 @@ const itemId = lazyZodSchema(() => z.string().min(1))
 
 export const CanvasOpSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
-    z.object({ op: z.literal('create'), item: CanvasItemDraftSchema }),
+    z.object({
+      op: z.literal('create'),
+      item: CanvasItemDraftSchema,
+      expectedSnapshot: CanvasAssetIdSchema.nullable().optional(),
+      expectedAbsentPage: z.literal(true).optional()
+    }),
     z.object({
       op: z.literal('update'),
       id: itemId,
       expectedRev: revision,
+      expectedPins: z
+        .array(itemId)
+        .max(CANVAS_MAX_OPS_PER_APPLY - 1)
+        .optional(),
       patch: CanvasItemPatchSchema
     }),
     z.object({ op: z.literal('delete'), id: itemId, expectedRev: revision }),

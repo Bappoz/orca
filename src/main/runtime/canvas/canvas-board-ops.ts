@@ -14,9 +14,24 @@ import {
   type CanvasOp
 } from '../../../shared/canvas/canvas-ops'
 import { CanvasError } from './canvas-error'
-import { canMutateBoard, canMutateItem, isSameAgent } from './canvas-permission'
+import {
+  canMutateBoard,
+  canMutateItem,
+  isSameAgent,
+  requireCanvasBrowserActor
+} from './canvas-permission'
 import { checkReferences, definedFields, describeIssue, validItem } from './canvas-item-checks'
 import { createItem } from './canvas-item-create'
+import {
+  CanvasBrowserWrites,
+  checkBrowserCreation,
+  checkPinCreation,
+  redactCanvasPageRef
+} from './canvas-browser-item-checks'
+import {
+  redactCanvasBrowserText,
+  redactCanvasBrowserUrl
+} from '../../../shared/canvas/canvas-browser-url-redaction'
 
 type ParsedOp = z.output<typeof CanvasOpSchema>
 type Deps = { now: number; newItemId: () => string }
@@ -38,12 +53,12 @@ const PATCHABLE_FIELDS: Record<CanvasItemKind, ReadonlySet<string>> = {
     'startHead',
     'endHead'
   ]),
-  comment: new Set([...GEOMETRY_FIELDS, 'attachedTo']),
+  comment: new Set([...GEOMETRY_FIELDS, 'attachedTo', 'pageRef']),
   pane: new Set([...GEOMETRY_FIELDS, 'pane', 'endedAt']),
   // Which bot and how it displays are chosen at creation.
   bot: new Set(GEOMETRY_FIELDS),
   file: new Set(GEOMETRY_FIELDS),
-  browser: new Set()
+  browser: new Set([...GEOMETRY_FIELDS, 'page', 'url', 'title', 'snapshot'])
 }
 
 /**
@@ -76,6 +91,7 @@ export function applyCanvasOps(
     )
   }
   const items = new Map(board.items.map((item) => [item.id, item]))
+  const browserWrites = new CanvasBrowserWrites(items)
   const touched = new Set<string>()
   const removed = new Set<string>()
   let pins = board.pins
@@ -95,6 +111,7 @@ export function applyCanvasOps(
     const op = parseOp(raw)
     switch (op.op) {
       case 'create': {
+        requireCanvasBrowserActor(op.item, actor)
         if (op.item.kind === 'ink') {
           inkPoints += op.item.points.length
           if (inkPoints > CANVAS_MAX_BOARD_INK_POINTS) {
@@ -108,7 +125,10 @@ export function applyCanvasOps(
             `A board holds at most ${CANVAS_MAX_ITEMS_PER_BOARD} items.`
           )
         }
-        put(createItem(op.item, items, actor, deps))
+        const created = createItem(op.item, items, actor, deps)
+        checkPinCreation(created, items, op.expectedSnapshot)
+        checkBrowserCreation(created, items, op.expectedAbsentPage)
+        put(created)
         break
       }
       case 'update': {
@@ -123,11 +143,29 @@ export function applyCanvasOps(
           )
         }
         checkReferences(op.patch, items, item.id)
-        const updated = { ...item, ...patch, updatedAt: deps.now, rev: item.rev + 1 }
+        const updated = validItem(
+          { ...item, ...patch, updatedAt: deps.now, rev: item.rev + 1 },
+          `update ${item.id}`
+        )
+        requireCanvasBrowserActor(updated, actor)
+        if (updated.kind === 'browser') {
+          updated.url = redactCanvasBrowserUrl(updated.url)
+          updated.title = redactCanvasBrowserText(updated.title)
+        }
+        if (updated.kind === 'comment' && op.patch.pageRef) {
+          updated.pageRef = redactCanvasPageRef(updated.pageRef)
+        }
+        browserWrites.update(
+          item,
+          updated,
+          op.expectedPins,
+          op.patch.snapshot !== undefined,
+          !!op.patch.pageRef
+        )
         if (updated.kind === 'comment' && updated.attachedTo) {
           updated.frameId = null
         }
-        put(validItem(updated, `update ${item.id}`))
+        put(updated)
         break
       }
       case 'delete': {
@@ -175,6 +213,7 @@ export function applyCanvasOps(
     }
   }
 
+  browserWrites.checkFinalState(touched, removed)
   if (touched.size === 0 && removed.size === 0 && !pinsChanged) {
     return { board, upserted: [], removed: [] }
   }
@@ -206,6 +245,7 @@ function writableItem(
   board: CanvasBoard
 ): CanvasItem {
   const item = existingItem(items, id)
+  requireCanvasBrowserActor(item, actor)
   if (!canMutateItem(item, actor, board)) {
     throw new CanvasError('not_permitted', refusalMessage(item, actor), { id })
   }

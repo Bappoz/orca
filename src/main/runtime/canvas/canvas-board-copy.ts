@@ -18,11 +18,25 @@ export function copyCanvasBoard(
       updatedAt: now,
       rev: 1
     }
+    if (copied.kind === 'comment') {
+      return {
+        ...copied,
+        ...(copied.attachedTo
+          ? { attachedTo: ids.get(copied.attachedTo) ?? copied.attachedTo }
+          : {}),
+        ...(copied.pageRef
+          ? {
+              pageRef: {
+                ...copied.pageRef,
+                itemId: ids.get(copied.pageRef.itemId) ?? copied.pageRef.itemId
+              }
+            }
+          : {})
+      }
+    }
     return copied.kind === 'arrow'
       ? { ...copied, from: relink(copied.from), to: relink(copied.to) }
-      : copied.kind === 'comment' && copied.attachedTo
-        ? { ...copied, attachedTo: ids.get(copied.attachedTo) ?? copied.attachedTo }
-        : copied
+      : copied
   })
   return {
     ...source,
