@@ -131,6 +131,7 @@ function AskBotForm({
       />
       <CommentTextArea
         label={t('canvas.ask.objective', 'What should the bot do?')}
+        placeholder={t('canvas.ask.objective', 'What should the bot do?')}
         text={objective}
         onChange={setObjective}
         onSubmit={() => void send()}
@@ -203,7 +204,7 @@ export function AskBotPopover({ boardId }: { boardId: string }): React.JSX.Eleme
       <PopoverAnchor asChild>
         <span aria-hidden className="fixed size-0" style={{ left: screen.x, top: screen.y }} />
       </PopoverAnchor>
-      <PopoverContent align="start" className="w-72" data-canvas-node-controls>
+      <PopoverContent align="start" className="w-80 p-3" data-canvas-node-controls>
         <AskBotForm boardId={boardId} selection={request.selection} onDone={closeCanvasAsk} />
       </PopoverContent>
     </Popover>

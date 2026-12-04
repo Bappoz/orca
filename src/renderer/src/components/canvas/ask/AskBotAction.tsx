@@ -57,10 +57,11 @@ export function AskBotAction({ boardId }: { boardId: string }): React.JSX.Elemen
   }
   return (
     <>
+      {/* Right: the properties bar owns the top and flips to the bottom. */}
       <NodeToolbar
         nodeId={selected.map((node) => node.id)}
         isVisible={askSelectionOf(boardId, selected, flow) !== null}
-        position={Position.Bottom}
+        position={Position.Right}
       >
         <Button size="xs" variant="outline" onClick={() => openCanvasAsk(boardId, selected, flow)}>
           <MessageCircleQuestion />

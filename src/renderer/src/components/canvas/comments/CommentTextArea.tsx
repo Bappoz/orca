@@ -6,6 +6,7 @@ import { CANVAS_MAX_TEXT_CHARS } from '../../../../../shared/canvas/canvas-model
 
 export function CommentTextArea({
   label,
+  placeholder,
   text,
   onChange,
   onSubmit,
@@ -13,6 +14,7 @@ export function CommentTextArea({
   maxLength = CANVAS_MAX_TEXT_CHARS
 }: {
   label: string
+  placeholder?: string
   text: string
   onChange: (text: string) => void
   onSubmit: () => void
@@ -23,6 +25,7 @@ export function CommentTextArea({
     <Textarea
       autoFocus
       aria-label={label}
+      placeholder={placeholder}
       value={text}
       maxLength={maxLength}
       disabled={disabled}
