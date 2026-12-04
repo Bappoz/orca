@@ -84,6 +84,8 @@ function ownFields(draft: CreateDraft, actor: CanvasActor, deps: Deps): Record<s
         resolved: false,
         thread: [{ id: deps.newItemId(), author: actor, body: draft.body, createdAt: deps.now }]
       }
+    case 'file':
+      return { kind: draft.kind, source: draft.source }
     case 'pane':
       return { kind: draft.kind, pane: draft.pane, endedAt: draft.endedAt }
   }

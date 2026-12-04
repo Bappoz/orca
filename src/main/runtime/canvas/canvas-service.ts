@@ -19,10 +19,13 @@ import { canvasApplyFrame, canvasMetaFrame } from './canvas-change-frame'
 import { CanvasError } from './canvas-error'
 import { canMutateBoard } from './canvas-permission'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import type { CanvasAssetStore } from './canvas-asset-store'
+import { canvasItemAssetId, prepareCanvasAssetWrite } from './canvas-asset-board-budget'
 import { bindRunToBoards, type CanvasBindableRun } from './canvas-run-binding'
 
 type CanvasServiceDeps = {
   store: () => RuntimeStore | null
+  assets?: CanvasAssetStore
   readRun: (runId: string) => CanvasBindableRun | null
   now: () => number
   newId: (prefix: 'cb_' | 'ci_') => string
@@ -38,6 +41,13 @@ export class CanvasService {
   private readonly consideredRuns = new Set<string>()
 
   constructor(private readonly deps: CanvasServiceDeps) {}
+
+  get assets(): CanvasAssetStore {
+    if (!this.deps.assets) {
+      throw new CanvasError('invalid_argument', 'Canvas assets are unavailable on this runtime.')
+    }
+    return this.deps.assets
+  }
 
   listBoards(): CanvasBoardSummary[] {
     return this.boards().map((board) => ({
@@ -127,6 +137,7 @@ export class CanvasService {
       rev: 1,
       items
     }
+    prepareCanvasAssetWrite(this.deps.assets, board, source, items, { duplicate: true })
     this.write(board)
     return board
   }
@@ -154,14 +165,35 @@ export class CanvasService {
     })
   }
 
-  apply(actor: CanvasActor, boardId: string, ops: readonly CanvasOp[]): CanvasApplyReceipt {
+  apply(
+    actor: CanvasActor,
+    boardId: string,
+    ops: readonly CanvasOp[],
+    caller?: string
+  ): CanvasApplyReceipt {
     const board = this.getBoard(boardId)
     const result = applyCanvasOps(board, ops, actor, {
       now: this.deps.now(),
       newItemId: () => this.deps.newId('ci_')
     })
     if (result.board !== board) {
+      const existing = new Map(board.items.map((item) => [item.id, item]))
+      const introduced = result.upserted.filter((item) => {
+        const previous = existing.get(item.id)
+        return !previous || canvasItemAssetId(previous) !== canvasItemAssetId(item)
+      })
+      if (introduced.some((item) => item.kind === 'file')) {
+        requireBoardActor(actor)
+      }
+      const released =
+        result.removed.length > 0 ||
+        introduced.some((item) => item.kind === 'file' || item.kind === 'browser')
+          ? prepareCanvasAssetWrite(this.deps.assets, result.board, board, introduced, { caller })
+          : []
       this.write(result.board)
+      for (const id of released) {
+        this.deps.assets?.rememberRemoved(boardId, id)
+      }
       this.emit(boardId, canvasApplyFrame(board, result))
     }
     return { rev: result.board.rev, upserted: result.upserted, removed: result.removed }

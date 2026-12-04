@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -7,6 +7,12 @@ import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
 import type { CanvasBoard } from '../../../../shared/canvas/canvas-model'
 import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
 import { Store } from '../store'
+import { profileStateDatabaseBackupPath } from '../../profile-state/backup/profile-state-backup-path'
+import { writeProfileStateBackup } from '../../profile-state/backup/profile-state-backup-job'
+import { profileStateJsonExportPath } from '../../profile-state/legacy-json/profile-state-export-path'
+import { CanvasAssetStore } from '../../../runtime/canvas/canvas-asset-store'
+import { collectCanvasAssets } from '../../../runtime/canvas/canvas-asset-store-gc'
+import { readCanvasAssetRecoveryInventory } from './canvas-asset-recovery-inventory'
 
 vi.mock('electron', () => ({
   app: {
@@ -250,4 +256,59 @@ it('deletes every entry that reads as the board id, so a duplicate does not come
 
   expect(saved().canvasBoards).toEqual([other, newer])
   expect(open().getCanvasBoards()).toEqual([other])
+})
+
+it('retains blobs present only in an authoritative SQLite backup or JSON export', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'canvas-gc-recovery-'))
+  directories.push(directory)
+  const dataFile = join(directory, 'orca-data.json')
+  const databaseFile = join(directory, 'profile-state.db')
+  const profileId = 'canvas-gc-recovery'
+  const authority = new ProfileStateSqliteAuthority(databaseFile, profileId)
+  const assets = new CanvasAssetStore(directory)
+  const owner = { caller: 'test', boardId: board.id }
+  const publish = (text: string) => {
+    const blob = Buffer.from(text)
+    const id = assets.start(owner, { name: 'fixture.txt', bytes: blob.length })
+    assets.append(owner, id, 0, blob)
+    return assets.commit(owner, id).assetId
+  }
+  try {
+    const backedUp = publish('sqlite-backup')
+    const exported = publish('json-export')
+    const orphan = publish('true-orphan')
+    const state = getDefaultPersistedState(directory)
+    authority.writeSerializedState(
+      Buffer.from(
+        JSON.stringify({
+          ...state,
+          canvasBoards: [{ schemaVersion: 99, unknown: backedUp }]
+        })
+      )
+    )
+    const backup = profileStateDatabaseBackupPath(
+      databaseFile,
+      '1000-01234567-0123-4123-8123-0123456789ab'
+    )
+    await writeProfileStateBackup({ databasePath: databaseFile, profileId, targetPath: backup })
+    authority.writeSerializedState(Buffer.from(JSON.stringify(state)))
+    writeFileSync(
+      profileStateJsonExportPath(dataFile, 1),
+      JSON.stringify({
+        ...state,
+        canvasBoards: [{ schemaVersion: 99, unknown: exported }]
+      })
+    )
+
+    const inventory = () => readCanvasAssetRecoveryInventory({ dataFile, databaseFile, profileId })
+    collectCanvasAssets(assets, inventory, 1)
+    collectCanvasAssets(assets, inventory, 604_800_002)
+
+    expect(existsSync(join(assets.root, orphan))).toBe(false)
+    expect(existsSync(join(assets.root, backedUp))).toBe(true)
+    expect(existsSync(join(assets.root, exported))).toBe(true)
+  } finally {
+    authority.close()
+    assets.dispose()
+  }
 })

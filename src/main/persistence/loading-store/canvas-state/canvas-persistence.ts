@@ -9,7 +9,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 
-type CanvasRuntime = Pick<StoreRuntimeState, 'state'>
+type CanvasRuntime = Pick<StoreRuntimeState, 'state' | 'readCanvasAssetRecoveryInventory'>
 
 /** The profile domains a canvas write changes. */
 const CANVAS_SAVE_DOMAINS = ['canvasBoards'] as const
@@ -32,6 +32,12 @@ export class CanvasPersistence {
 
   constructor(runtime: CanvasRuntime, scheduling: WriteSchedulingOperations) {
     this[canvasPersistenceContext] = { runtime, scheduling, read: null }
+  }
+
+  getCanvasAssetInventory(): readonly unknown[] | undefined {
+    const { runtime } = this[canvasPersistenceContext]
+    const recovery = runtime.readCanvasAssetRecoveryInventory?.()
+    return recovery && [runtime.state.canvasBoards ?? [], ...recovery]
   }
 
   getCanvasBoards(): readonly CanvasBoard[] {

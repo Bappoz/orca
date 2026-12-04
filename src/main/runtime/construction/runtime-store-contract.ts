@@ -122,6 +122,7 @@ export type RuntimeStore = {
   getBots?: Store['getBots']
   saveBot?: Store['saveBot']
   removeBot?: Store['removeBot']
+  getCanvasAssetInventory?: Store['getCanvasAssetInventory']
   getCanvasBoards?: Store['getCanvasBoards']
   saveCanvasBoard?: Store['saveCanvasBoard']
   removeCanvasBoard?: Store['removeCanvasBoard']

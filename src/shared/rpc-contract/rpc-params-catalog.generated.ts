@@ -359,6 +359,13 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import {
+  CanvasAssetReadParams,
+  CanvasAssetUploadAppendParams,
+  CanvasAssetUploadIdParams,
+  CanvasAssetUploadStartParams,
+  CanvasWorkspaceFileReadParams
+} from './canvas/canvas-asset-params'
+import {
   CanvasApplyParams,
   CanvasBoardCreateParams,
   CanvasBoardDeleteParams,
@@ -1610,6 +1617,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
   'canvas.apply': CanvasApplyParams,
+  'canvas.assetRead': CanvasAssetReadParams,
+  'canvas.assetUploadAbort': CanvasAssetUploadIdParams,
+  'canvas.assetUploadAppend': CanvasAssetUploadAppendParams,
+  'canvas.assetUploadCommit': CanvasAssetUploadIdParams,
+  'canvas.assetUploadStart': CanvasAssetUploadStartParams,
   'canvas.boardCreate': CanvasBoardCreateParams,
   'canvas.boardDelete': CanvasBoardDeleteParams,
   'canvas.boardDuplicate': CanvasBoardDuplicateParams,
@@ -1623,6 +1635,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'canvas.runDetach': CanvasRunDetachParams,
   'canvas.subscribe': CanvasSubscribeParams,
   'canvas.unsubscribe': CanvasUnsubscribeParams,
+  'canvas.workspaceFileRead': CanvasWorkspaceFileReadParams,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
   'clipboard.commitImageUpload': CommitImageUpload,

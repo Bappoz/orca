@@ -195,6 +195,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithRelayHostNotices>) {
     super(...args)
+    this.getCanvasService()
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))

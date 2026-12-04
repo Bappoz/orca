@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { botOfSession } from '../../../bots/bot-session-tabs'
-import { currentRunCoordinatorOrcaSessionId } from '../../orchestration/db/runs/run-coordinator-orca-session'
+import { CanvasAssetStore } from '../../canvas/canvas-asset-store'
+import { collectCanvasAssets } from '../../canvas/canvas-asset-store-gc'
 import { CanvasService } from '../../canvas/canvas-service'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { currentRunCoordinatorOrcaSessionId } from '../../orchestration/db/runs/run-coordinator-orca-session'
 import { OrcaRuntimeWithOrchestrationDatabaseBinding } from './orchestration-database-binding'
 
 export abstract class OrcaRuntimeWithCanvasOperations extends OrcaRuntimeWithOrchestrationDatabaseBinding {
@@ -12,7 +14,20 @@ export abstract class OrcaRuntimeWithCanvasOperations extends OrcaRuntimeWithOrc
 
   /** This runtime's boards (D1: a board lives on the runtime serving the window that made it). */
   getCanvasService(): CanvasService {
-    return (this.canvasServiceSlot ??= new CanvasService({
+    if (this.canvasServiceSlot) {
+      return this.canvasServiceSlot
+    }
+    const directory = this.store?.getProfileStorageDirectory?.()
+    const assets = directory && new CanvasAssetStore(directory)
+    if (assets) {
+      try {
+        collectCanvasAssets(assets, () => this.store?.getCanvasAssetInventory?.(), Date.now())
+      } catch (error) {
+        console.warn('[canvas] Asset collection did not complete', error)
+      }
+    }
+    return (this.canvasServiceSlot = new CanvasService({
+      assets: assets || undefined,
       store: () => this.store,
       readRun: (runId) => {
         const row = this._orchestrationDb?.getRun(runId)

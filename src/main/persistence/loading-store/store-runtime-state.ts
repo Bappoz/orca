@@ -50,6 +50,7 @@ export type DurableProfileStateMutation<T> = {
 
 export type StoreRuntimeOptions = {
   dataFile?: string
+  readCanvasAssetRecoveryInventory?: () => readonly unknown[] | undefined
   storageAuthority?: AutomationStorageAuthority
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string
@@ -58,6 +59,7 @@ export type StoreRuntimeOptions = {
 export class StoreRuntimeState {
   state!: PersistedState
   readonly dataFile: string
+  readonly readCanvasAssetRecoveryInventory: StoreRuntimeOptions['readCanvasAssetRecoveryInventory']
   readonly storageAuthority: AutomationStorageAuthority
   readonly profileStateAuthority: ProfileStatePersistenceAuthority | undefined
   readonly paneShellPath: (defaultShell: string | undefined) => string
@@ -135,6 +137,7 @@ export class StoreRuntimeState {
 
   constructor(options: StoreRuntimeOptions = {}) {
     this.dataFile = options.dataFile ?? getDataFile()
+    this.readCanvasAssetRecoveryInventory = options.readCanvasAssetRecoveryInventory
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath

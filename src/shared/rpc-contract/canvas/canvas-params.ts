@@ -45,6 +45,7 @@ export const CanvasBoardSettingsParams = lazyZodSchema(() =>
 export const CanvasApplyParams = lazyZodSchema(() =>
   z.object({
     boardId,
+    expectedRuntimeId: z.string().min(1).max(256).optional(),
     ops: z.array(CanvasOpSchema).min(1).max(CANVAS_MAX_OPS_PER_APPLY),
     from
   })

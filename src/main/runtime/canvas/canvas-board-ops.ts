@@ -42,7 +42,7 @@ const PATCHABLE_FIELDS: Record<CanvasItemKind, ReadonlySet<string>> = {
   pane: new Set([...GEOMETRY_FIELDS, 'pane', 'endedAt']),
   // Which bot and how it displays are chosen at creation.
   bot: new Set(GEOMETRY_FIELDS),
-  file: new Set(),
+  file: new Set(GEOMETRY_FIELDS),
   browser: new Set()
 }
 

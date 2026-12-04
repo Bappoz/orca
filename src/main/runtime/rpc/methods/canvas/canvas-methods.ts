@@ -1,3 +1,5 @@
+import { CANVAS_ASSET_METHODS, requireCanvasRuntime } from './canvas-asset-methods'
+import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { resolveCanvasActor } from '../../../canvas/canvas-actor'
 import { streamUntilClosed } from '../orchestration/stream-until-closed'
@@ -21,6 +23,7 @@ import {
 
 /** Boards of the runtime serving the call (D1). Writes are stamped with the caller's author (D2). */
 export const CANVAS_METHODS = [
+  ...CANVAS_ASSET_METHODS,
   defineMethod({
     name: 'canvas.boardList',
     permission: 'workspace',
@@ -88,8 +91,17 @@ export const CANVAS_METHODS = [
     name: 'canvas.apply',
     permission: 'workspace',
     params: CanvasApplyParams,
-    handler: ({ boardId, ops, from }, context) =>
-      context.runtime.getCanvasService().apply(resolveCanvasActor(context, from), boardId, ops)
+    handler: ({ boardId, ops, from, expectedRuntimeId }, context) => {
+      requireCanvasRuntime(context, expectedRuntimeId)
+      return context.runtime
+        .getCanvasService()
+        .apply(
+          resolveCanvasActor(context, from),
+          boardId,
+          ops,
+          context.caller && rpcCallerOperationKey(context.caller)
+        )
+    }
   }),
   defineMethod({
     name: 'canvas.runAttach',
