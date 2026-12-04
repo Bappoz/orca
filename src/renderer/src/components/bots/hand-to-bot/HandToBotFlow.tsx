@@ -67,7 +67,7 @@ export function HandToBotFlow({
   const [step, setStep] = useState<'pick' | 'new' | 'made'>('pick')
   const [goal, setGoal] = useState('')
   // Host and id: the same id can name a bot on this computer and one on the workspace's server.
-  const [pickedKey, setPickedKey] = useState<string | null>(null)
+  const [pickedKey, setPickedKey] = useState<string | null>(request.botKey ?? null)
   const [popped, setPopped] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)

@@ -19,6 +19,7 @@ import { createBotNodeLinks } from './BotNodeEdges'
 import { isCompactZoom } from './semantic-zoom'
 import { useBotCanvasPanes, useBotWorkerEdges } from './BotNodes'
 import { dragStopOps } from './live-drag-ops'
+import { openCanvasBotDrop } from '../ask/canvas-bot-drop'
 import {
   claimGeometry,
   registerGeometryRestorer,
@@ -196,8 +197,19 @@ export function useLiveLayer(
   // XYFlow calls onNodeDragStop for every drag, then onSelectionDragStop for a selection-box drag
   // with the same nodes: this one callback owns the write so the batch is sent once.
   const onNodeDragStop = React.useCallback<OnNodeDrag<Node>>(
-    (_event, _node, dragged) => persistDrag(dragged),
-    [persistDrag]
+    (event, _node, dragged) => {
+      if (openCanvasBotDrop(event, dragged, flow, gestureItems.current)) {
+        // The card goes back: handing over moves the workspace, not the card.
+        if (gesture.current !== null) {
+          rollbackGeometry(boardId, gesture.current)
+          gesture.current = null
+        }
+        gestureItems.current = board.items
+        return
+      }
+      persistDrag(dragged)
+    },
+    [persistDrag, flow, boardId, board.items]
   )
   return { nodes, edges, botLinks, onNodesChange, onNodeDragStart, onNodeDragStop }
 }
