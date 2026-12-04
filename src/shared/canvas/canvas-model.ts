@@ -22,6 +22,7 @@ export const CanvasInkPointSchema = lazyZodSchema(() =>
 )
 export type CanvasInkPoint = z.infer<typeof CanvasInkPointSchema>
 const size = lazyZodSchema(() => z.number().finite().nonnegative())
+const positiveSize = lazyZodSchema(() => z.number().finite().positive())
 const timestamp = lazyZodSchema(() => z.number().finite().nonnegative())
 const revision = lazyZodSchema(() => z.number().int().positive())
 const text = lazyZodSchema(() => z.string().max(CANVAS_MAX_TEXT_CHARS))
@@ -72,6 +73,52 @@ export const CanvasPaneRefSchema = lazyZodSchema(() =>
 )
 export type CanvasPaneRef = z.infer<typeof CanvasPaneRefSchema>
 
+const canvasBotRef = () => ({ target: CanvasTargetSchema, botId: z.string().min(1) })
+const canvasAssetId = lazyZodSchema(() => z.string().regex(/^[0-9a-f]{64}$/))
+const canvasFileSource = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('worktree'),
+      target: CanvasTargetSchema,
+      worktreeId: z.string().min(1),
+      path: z.string().min(1)
+    }),
+    z.object({
+      kind: z.literal('asset'),
+      assetId: canvasAssetId,
+      name: z.string(),
+      mime: z.string(),
+      bytes: z.int().nonnegative()
+    })
+  ])
+)
+const canvasBrowserSnapshot = lazyZodSchema(() =>
+  z
+    .object({
+      assetId: canvasAssetId,
+      width: positiveSize,
+      height: positiveSize,
+      scrollX: coordinate,
+      scrollY: coordinate,
+      dpr: positiveSize,
+      capturedAt: timestamp
+    })
+    .nullable()
+)
+const canvasCommentPageRef = lazyZodSchema(() =>
+  z
+    .object({
+      itemId: z.string().min(1),
+      rect: z.object({ x: coordinate, y: coordinate, w: size, h: size }),
+      selector: z.string(),
+      rectPage: z.object({ x: coordinate, y: coordinate, width: coordinate, height: coordinate }),
+      sourceFile: z.string().nullable(),
+      intent: z.enum(['fix', 'change', 'question', 'approve']),
+      priority: z.enum(['blocking', 'important', 'suggestion'])
+    })
+    .optional()
+)
+
 export const CanvasCommentEntrySchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -107,7 +154,7 @@ export const CANVAS_ITEM_KIND_FIELDS = {
   note: { markdown: text, color: CanvasColorSchema },
   text: {
     text,
-    fontSize: lazyZodSchema(() => z.number().finite().positive()),
+    fontSize: positiveSize,
     color: lazyZodSchema(() => CanvasColorSchema.optional())
   },
   shape: {
@@ -133,9 +180,30 @@ export const CANVAS_ITEM_KIND_FIELDS = {
   comment: {
     attachedTo: lazyZodSchema(() => z.string().min(1).nullable().optional()),
     resolved: lazyZodSchema(() => z.boolean()),
-    thread: lazyZodSchema(() => z.array(CanvasCommentEntrySchema))
+    thread: lazyZodSchema(() => z.array(CanvasCommentEntrySchema)),
+    askedBot: lazyZodSchema(() =>
+      z.object({ ...canvasBotRef(), sessionId: z.string().min(1) }).optional()
+    ),
+    pageRef: canvasCommentPageRef
   },
-  pane: { pane: CanvasPaneRefSchema, endedAt: lazyZodSchema(() => timestamp.nullable()) }
+  pane: { pane: CanvasPaneRefSchema, endedAt: lazyZodSchema(() => timestamp.nullable()) },
+  bot: {
+    bot: lazyZodSchema(() => z.object(canvasBotRef())),
+    display: lazyZodSchema(() => z.enum(['avatar', 'card']))
+  },
+  file: { source: canvasFileSource },
+  browser: {
+    page: lazyZodSchema(() =>
+      z.object({
+        target: CanvasTargetSchema,
+        worktreeId: z.string().min(1),
+        browserTabId: z.string().min(1)
+      })
+    ),
+    url: lazyZodSchema(() => z.string()),
+    title: lazyZodSchema(() => z.string()),
+    snapshot: canvasBrowserSnapshot
+  }
 } as const
 
 export type CanvasItemKind = keyof typeof CANVAS_ITEM_KIND_FIELDS
@@ -149,7 +217,10 @@ export const CanvasItemSchema = lazyZodSchema(() =>
     z.object({ ...itemBase(), kind: z.literal('frame'), ...CANVAS_ITEM_KIND_FIELDS.frame }),
     z.object({ ...itemBase(), kind: z.literal('arrow'), ...CANVAS_ITEM_KIND_FIELDS.arrow }),
     z.object({ ...itemBase(), kind: z.literal('comment'), ...CANVAS_ITEM_KIND_FIELDS.comment }),
-    z.object({ ...itemBase(), kind: z.literal('pane'), ...CANVAS_ITEM_KIND_FIELDS.pane })
+    z.object({ ...itemBase(), kind: z.literal('pane'), ...CANVAS_ITEM_KIND_FIELDS.pane }),
+    z.object({ ...itemBase(), kind: z.literal('bot'), ...CANVAS_ITEM_KIND_FIELDS.bot }),
+    z.object({ ...itemBase(), kind: z.literal('file'), ...CANVAS_ITEM_KIND_FIELDS.file }),
+    z.object({ ...itemBase(), kind: z.literal('browser'), ...CANVAS_ITEM_KIND_FIELDS.browser })
   ])
 )
 export type CanvasItem = z.infer<typeof CanvasItemSchema>

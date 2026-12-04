@@ -71,6 +71,19 @@ function profile(saved: Record<string, unknown> = {}) {
   return { open, saved: read }
 }
 
+const itemBase = {
+  x: 0,
+  y: 0,
+  w: 240,
+  h: 160,
+  z: 0,
+  frameId: null,
+  author: { kind: 'user' },
+  createdAt: 1,
+  updatedAt: 1,
+  rev: 1
+} as const
+
 const board: CanvasBoard = {
   schemaVersion: 1,
   id: 'cb_1',
@@ -84,20 +97,11 @@ const board: CanvasBoard = {
   pins: {},
   items: [
     {
+      ...itemBase,
       id: 'ci_1',
       kind: 'note',
       markdown: 'hi',
-      color: 'yellow',
-      x: 0,
-      y: 0,
-      w: 240,
-      h: 160,
-      z: 0,
-      frameId: null,
-      author: { kind: 'user' },
-      createdAt: 1,
-      updatedAt: 1,
-      rev: 1
+      color: 'yellow'
     }
   ]
 }
@@ -109,10 +113,25 @@ it('persists a saved board across a reload and stays absent until the first boar
   store.flushOrThrow()
   expect(saved()).not.toHaveProperty('canvasBoards')
 
-  store.saveCanvasBoard(board)
+  const boardWithBot: CanvasBoard = {
+    ...board,
+    schemaVersion: 2,
+    items: [
+      ...board.items,
+      {
+        ...itemBase,
+        id: 'ci_bot',
+        kind: 'bot',
+        bot: { target: { kind: 'local' }, botId: 'bot_1' },
+        display: 'card'
+      }
+    ]
+  }
+  store.saveCanvasBoard(boardWithBot)
   store.flushOrThrow()
+  expect(saved().canvasBoards).toEqual([boardWithBot])
   const reloaded = open()
-  expect(reloaded.getCanvasBoards()).toEqual([board])
+  expect(reloaded.getCanvasBoards()).toEqual([boardWithBot])
 
   expect(reloaded.removeCanvasBoard(board)).toBe(true)
   expect(reloaded.removeCanvasBoard(board)).toBe(false)
@@ -121,7 +140,39 @@ it('persists a saved board across a reload and stays absent until the first boar
 })
 
 it('writes back boards and items a newer build saved, untouched, when it saves another change', () => {
-  const ink = { id: 'ci_ink', kind: 'ink', points: [[0, 0]], rev: 1 }
+  const assetId = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+  const file = {
+    ...itemBase,
+    id: 'ci_file',
+    kind: 'file',
+    source: { kind: 'asset', assetId, name: 'plan.png', mime: 'image/png', bytes: 2048 }
+  } as const
+  const browser = {
+    ...itemBase,
+    id: 'ci_browser',
+    kind: 'browser',
+    page: { target: { kind: 'local' }, worktreeId: 'wt_1', browserTabId: 'tab_1' },
+    url: 'https://example.test/plan',
+    title: 'Plan',
+    snapshot: { assetId, width: 800, height: 600, scrollX: 0, scrollY: 200, dpr: 1, capturedAt: 5 }
+  } as const
+  const pin = {
+    ...itemBase,
+    id: 'ci_pin',
+    kind: 'comment',
+    resolved: false,
+    thread: [],
+    pageRef: {
+      itemId: 'ci_browser',
+      rect: { x: 2, y: 3, w: 4, h: 5 },
+      selector: '#save',
+      rectPage: { x: 2, y: 203, width: 4, height: 5 },
+      sourceFile: 'src/plan.ts',
+      intent: 'change',
+      priority: 'important'
+    }
+  } satisfies CanvasBoard['items'][number]
+  const futureItem = { id: 'ci_future', kind: 'hologram', opacity: 0.75 }
   const satellite = {
     target: { kind: 'satellite' },
     runId: 'run_s',
@@ -129,30 +180,60 @@ it('writes back boards and items a newer build saved, untouched, when it saves a
     source: 'auto'
   }
   const newer = { ...board, id: 'cb_v3', schemaVersion: 3, layers: ['a'] }
+  const raw = {
+    ...board,
+    items: [
+      { ...board.items[0], glow: true },
+      { ...file, source: { ...file.source, preview: { width: 400 } } },
+      { ...browser, snapshot: { ...browser.snapshot, encoding: { format: 'png' } } },
+      { ...pin, pageRef: { ...pin.pageRef, match: { role: 'button' } } },
+      futureItem
+    ],
+    pins: { ci_browser: { x: 1, y: 2, snap: true } },
+    runs: [satellite],
+    theme: 'x'
+  }
   const { open, saved } = profile({
-    canvasBoards: [
-      newer,
-      { ...board, items: [{ ...board.items[0], glow: true }, ink], runs: [satellite], theme: 'x' }
-    ]
+    canvasBoards: [newer, raw]
   })
   const store = open()
-  expect(store.getCanvasBoards()).toEqual([board])
+  const [loaded] = store.getCanvasBoards()
+  expect(loaded).toEqual({
+    ...board,
+    items: [...board.items, file, browser, pin],
+    pins: { ci_browser: { x: 1, y: 2 } }
+  })
 
-  store.saveCanvasBoard({ ...board, name: 'Renamed', rev: 2 })
+  store.saveCanvasBoard({
+    ...loaded,
+    name: 'Renamed',
+    rev: 2,
+    items: loaded.items.map((entry) =>
+      entry.kind === 'browser' ? { ...entry, title: 'Updated plan' } : entry
+    )
+  })
   store.flushOrThrow()
 
   expect(saved().canvasBoards).toEqual([
     newer,
     {
+      ...raw,
+      name: 'Renamed',
+      rev: 2,
+      items: raw.items.map((entry) =>
+        entry.kind === 'browser' ? { ...entry, title: 'Updated plan' } : entry
+      )
+    }
+  ])
+  expect(open().getCanvasBoards()).toEqual([
+    {
       ...board,
       name: 'Renamed',
       rev: 2,
-      items: [{ ...board.items[0], glow: true }, ink],
-      runs: [satellite],
-      theme: 'x'
+      items: [...board.items, file, { ...browser, title: 'Updated plan' }, pin],
+      pins: { ci_browser: { x: 1, y: 2 } }
     }
   ])
-  expect(open().getCanvasBoards()).toEqual([{ ...board, name: 'Renamed', rev: 2 }])
 })
 
 it('deletes every entry that reads as the board id, so a duplicate does not come back', () => {

@@ -87,6 +87,10 @@ function textPatch(item: CanvasItem, text: string): CanvasItemPatch {
           ? 'A comment changes by reply: orca canvas comment reply --id <id> --text <text>.'
           : 'A terminal on the board has no text to edit.'
       )
+    case 'bot':
+    case 'file':
+    case 'browser':
+      throw new RuntimeClientError('invalid_argument', 'This item has no text to edit.')
   }
 }
 

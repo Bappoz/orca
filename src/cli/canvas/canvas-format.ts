@@ -114,6 +114,10 @@ function itemText(item: CanvasItem): string {
     }
     case 'pane':
       return `${item.pane.paneKey}${item.endedAt === null ? '' : ' (ended)'}`
+    case 'bot':
+    case 'file':
+    case 'browser':
+      return ''
   }
 }
 

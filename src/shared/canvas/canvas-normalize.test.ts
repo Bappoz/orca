@@ -2,11 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CANVAS_MAX_TEXT_CHARS } from './canvas-model'
 import { mergeCanvasBoardForSave, normalizePersistedCanvasBoards } from './canvas-normalize'
 
-const item = {
-  id: 'ci_1',
-  kind: 'note',
-  markdown: 'hi',
-  color: 'yellow',
+const itemBase = {
   x: 0,
   y: 0,
   w: 200,
@@ -18,6 +14,7 @@ const item = {
   updatedAt: 1,
   rev: 1
 }
+const item = { ...itemBase, id: 'ci_1', kind: 'note', markdown: 'hi', color: 'yellow' }
 const board = {
   schemaVersion: 1,
   id: 'cb_1',
@@ -30,6 +27,58 @@ const board = {
   runs: [],
   pins: {},
   items: [item]
+}
+
+const local = { kind: 'local' }
+const remote = { kind: 'environment', environmentId: 'env_1' }
+const assetId = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+const bot = {
+  ...itemBase,
+  id: 'ci_bot',
+  kind: 'bot',
+  bot: { target: local, botId: 'bot_1' },
+  display: 'avatar'
+}
+const worktreeFile = {
+  ...itemBase,
+  id: 'ci_worktree_file',
+  kind: 'file',
+  source: { kind: 'worktree', target: remote, worktreeId: 'wt_1', path: 'docs/plan.md' }
+}
+const assetFile = {
+  ...itemBase,
+  id: 'ci_asset_file',
+  kind: 'file',
+  source: { kind: 'asset', assetId, name: 'plan.png', mime: 'image/png', bytes: 2048 }
+}
+const browser = {
+  ...itemBase,
+  id: 'ci_browser',
+  kind: 'browser',
+  page: { target: remote, worktreeId: 'wt_1', browserTabId: 'tab_1' },
+  url: 'https://example.test/plan',
+  title: 'Plan',
+  snapshot: { assetId, width: 800, height: 600, scrollX: -4, scrollY: 200, dpr: 1.5, capturedAt: 5 }
+}
+const comment = {
+  ...itemBase,
+  id: 'ci_pin',
+  kind: 'comment',
+  resolved: false,
+  thread: [{ id: 'e1', author: { kind: 'user' }, body: 'Align the button', createdAt: 6 }]
+}
+const pin = {
+  ...comment,
+  askedBot: { target: remote, botId: 'bot_1', sessionId: 'session_1' },
+  pageRef: {
+    itemId: 'ci_browser',
+    rect: { x: 5, y: 10, w: 0, h: 20 },
+    selector: '#save',
+    rectPage: { x: 1, y: 210, width: 0, height: 20 },
+    sourceFile: null,
+    intent: 'fix',
+    priority: 'blocking'
+  }
 }
 
 describe('normalizePersistedCanvasBoards', () => {
@@ -225,5 +274,62 @@ describe('mergeCanvasBoardForSave', () => {
     const saved = mergeCanvasBoardForSave(raw, { ...read(raw), name: 'Renamed', rev: 2 })
     // Readable items stay first; what this build rejected follows, whatever the raw order was.
     expect(saved).toEqual({ ...raw, items: [note, ink], name: 'Renamed', rev: 2 })
+  })
+})
+
+describe('persisted media and bot items', () => {
+  it('round-trips the persisted fields and nested extensions through an edit', () => {
+    const unsnapped = { ...browser, id: 'ci_browser_live', snapshot: null }
+    const plainComment = { ...comment, id: 'ci_comment' }
+    const items = [bot, worktreeFile, assetFile, browser, unsnapped, pin, plainComment]
+    const extendedBrowser = { ...browser, snapshot: { ...browser.snapshot, encoding: 'png' } }
+    const extendedPin = {
+      ...pin,
+      pageRef: { ...pin.pageRef, rectPage: { ...pin.pageRef.rectPage, writingMode: 'horizontal' } }
+    }
+    const raw = {
+      ...board,
+      schemaVersion: 2,
+      items: [bot, worktreeFile, assetFile, extendedBrowser, unsnapped, extendedPin, plainComment]
+    }
+    const persisted = JSON.parse(JSON.stringify(raw))
+    const { boards, dropped } = normalizePersistedCanvasBoards([persisted])
+    expect(dropped).toBe(0)
+    expect(boards[0].items).toEqual(items)
+
+    const next = {
+      ...boards[0],
+      items: boards[0].items.map((entry) =>
+        entry.kind === 'bot' ? { ...entry, display: 'card' as const } : entry
+      )
+    }
+    const saved = JSON.parse(JSON.stringify(mergeCanvasBoardForSave(persisted, next)))
+    expect(saved).toEqual({ ...raw, items: [{ ...bot, display: 'card' }, ...raw.items.slice(1)] })
+    expect(normalizePersistedCanvasBoards([saved])).toEqual({
+      dropped: 0,
+      boards: [{ ...raw, items: [{ ...bot, display: 'card' }, ...items.slice(1)] }]
+    })
+  })
+
+  it.each([
+    ['empty bot id', { ...bot, bot: { ...bot.bot, botId: '' } }],
+    ['empty worktree id', { ...worktreeFile, source: { ...worktreeFile.source, worktreeId: '' } }],
+    ['empty path', { ...worktreeFile, source: { ...worktreeFile.source, path: '' } }],
+    [
+      'uppercase asset id',
+      { ...assetFile, source: { ...assetFile.source, assetId: assetId.toUpperCase() } }
+    ],
+    [
+      'short snapshot asset id',
+      { ...browser, snapshot: { ...browser.snapshot, assetId: assetId.slice(1) } }
+    ],
+    ['empty browser tab id', { ...browser, page: { ...browser.page, browserTabId: '' } }],
+    ['empty session id', { ...pin, askedBot: { ...pin.askedBot, sessionId: '' } }],
+    ['empty referenced item id', { ...pin, pageRef: { ...pin.pageRef, itemId: '' } }]
+  ])('drops an item with an invalid persisted reference (%s)', (_label, invalid) => {
+    expect(normalizePersistedCanvasBoards([{ ...board, items: [item, invalid] }])).toEqual({
+      dropped: 1,
+      boards: [board]
+    })
   })
 })

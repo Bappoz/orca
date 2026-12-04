@@ -1,4 +1,4 @@
-import type { CanvasInkPoint, CanvasItem, CanvasItemKind } from './canvas-model'
+import type { CanvasInkPoint, CanvasItem } from './canvas-model'
 import type { CanvasItemDraft } from './canvas-ops'
 import { normalizeInkGeometry } from './canvas-ink-geometry'
 
@@ -6,7 +6,7 @@ export type CanvasPlacementItem = Pick<CanvasItem, 'kind' | 'x' | 'y' | 'w' | 'h
 
 const PLACEMENT_GAP = 40
 
-const DEFAULT_SIZE: Record<CanvasItemKind, { w: number; h: number }> = {
+const DEFAULT_SIZE: Record<CanvasItemDraft['kind'], { w: number; h: number }> = {
   ink: { w: 1, h: 1 },
   note: { w: 240, h: 160 },
   text: { w: 200, h: 40 },

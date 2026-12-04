@@ -100,6 +100,9 @@ function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
     case 'arrow':
     case 'comment':
     case 'pane':
+    case 'bot':
+    case 'file':
+    case 'browser':
       return null
   }
 }

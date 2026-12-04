@@ -39,7 +39,10 @@ const PATCHABLE_FIELDS: Record<CanvasItemKind, ReadonlySet<string>> = {
     'endHead'
   ]),
   comment: new Set([...GEOMETRY_FIELDS, 'attachedTo']),
-  pane: new Set([...GEOMETRY_FIELDS, 'pane', 'endedAt'])
+  pane: new Set([...GEOMETRY_FIELDS, 'pane', 'endedAt']),
+  bot: new Set(),
+  file: new Set(),
+  browser: new Set()
 }
 
 /**

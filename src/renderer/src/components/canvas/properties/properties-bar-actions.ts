@@ -23,6 +23,9 @@ export function isWhiteboardItem(item: CanvasItem): boolean {
       return true
     case 'comment':
     case 'pane':
+    case 'bot':
+    case 'file':
+    case 'browser':
       return false
   }
 }
