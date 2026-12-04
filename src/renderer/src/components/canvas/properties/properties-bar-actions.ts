@@ -21,18 +21,22 @@ export function isWhiteboardItem(item: CanvasItem): boolean {
     case 'ink':
     case 'arrow':
     case 'file':
+    case 'browser':
       return true
     case 'comment':
     case 'pane':
     case 'bot':
-    case 'browser':
       return false
   }
 }
 
 export function hasColor(item: CanvasItem): boolean {
   return (
-    item.kind !== 'ink' && item.kind !== 'arrow' && item.kind !== 'file' && isWhiteboardItem(item)
+    item.kind !== 'ink' &&
+    item.kind !== 'arrow' &&
+    item.kind !== 'file' &&
+    item.kind !== 'browser' &&
+    isWhiteboardItem(item)
   )
 }
 

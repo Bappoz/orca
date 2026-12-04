@@ -5,6 +5,7 @@ import { reportCanvasFailure, useCanvasStore } from '../state/canvas-store'
 import { applyUserOps } from '../undo/apply-user-ops'
 import { deleteWhiteboardOps, deleteCanvasItemOps } from './delete-whiteboard-ops'
 import { deleteUndoFits } from '../undo/canvas-delete-undo-budget'
+import { isBrowserPinDetach } from '../../../../../shared/canvas/canvas-browser-source'
 import { CANVAS_MAX_OPS_PER_APPLY } from '../../../../../shared/canvas/canvas-model'
 
 /** Deletes the selected whiteboard items as one recorded batch; failures are toasted. */
@@ -28,7 +29,8 @@ async function deleteSelection(
   boardId: string,
   selectedIds: readonly string[],
   live: readonly Node[],
-  build: typeof deleteWhiteboardOps
+  build: typeof deleteWhiteboardOps,
+  approvedPins: ReadonlySet<string> = new Set()
 ): Promise<void> {
   const board = useCanvasStore.getState().boardsById[boardId]
   if (!board) {
@@ -44,6 +46,32 @@ async function deleteSelection(
         'canvas.undo.deleteLimit',
         'Too many items or attached comments to delete in one undoable step. Delete fewer items or remove some comment threads first.'
       )
+    )
+    return
+  }
+  const detachedPins = new Set(
+    ops.flatMap((op) => (op.op === 'update' && isBrowserPinDetach(op.patch) ? [op.id] : []))
+  )
+  if ([...detachedPins].some((id) => !approvedPins.has(id))) {
+    toast.warning(
+      translate(
+        'canvas.browser.deleteDetachesPins',
+        'Deleting the browser item will detach {{count}} pins.',
+        {
+          count: detachedPins.size,
+          defaultValue_one: 'Deleting the browser item will detach {{count}} pin.'
+        }
+      ),
+      {
+        action: {
+          label: translate('canvas.browser.deleteWithPins', 'Delete browser item'),
+          onClick: () => {
+            if (useCanvasStore.getState().activeBoardId === boardId) {
+              void deleteSelection(boardId, selectedIds, live, build, detachedPins)
+            }
+          }
+        }
+      }
     )
     return
   }

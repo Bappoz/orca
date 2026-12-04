@@ -1,4 +1,5 @@
 import type { Node } from '@xyflow/react'
+import { isBrowserPinDetach } from '../../../../../shared/canvas/canvas-browser-source'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import { deleteCanvasItemOps } from '../whiteboard/delete-whiteboard-ops'
@@ -25,11 +26,13 @@ export function prepareCanvasDeleteUndo(
     return { step, ops }
   }
   const written = new Set(ops.flatMap((op) => ('id' in op ? [op.id] : [])))
-  const added = deleteCanvasItemOps(board.items, deletes, live).filter(
-    (op) => op.op === 'update' && !written.has(op.id)
+  const releases = deleteCanvasItemOps(board.items, deletes, live).filter(
+    (op): op is Extract<CanvasOp, { op: 'update' }> => op.op === 'update' && !written.has(op.id)
   )
+  const detachedPins = releases.filter((op) => isBrowserPinDetach(op.patch))
+  const added = releases.filter((op) => !isBrowserPinDetach(op.patch))
   if (!added.length) {
-    return { step, ops }
+    return { step, ops: [...ops, ...detachedPins] }
   }
   const inverse = invertCanvasOps(added, board, {
     rev: board.rev + 1,
@@ -58,5 +61,5 @@ export function prepareCanvasDeleteUndo(
     undoGuards: [...(step.undoGuards ?? []), ...(inverse.redoGuards ?? [])],
     redoGuards: [...(step.redoGuards ?? []), ...(inverse.redoGuards ?? [])]
   }
-  return { step: augmented, ops: [...added, ...ops] }
+  return { step: augmented, ops: [...added, ...ops, ...detachedPins] }
 }

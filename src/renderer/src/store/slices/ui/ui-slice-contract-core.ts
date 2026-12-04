@@ -1,3 +1,4 @@
+import type { RunningAgentSendTarget } from '@/lib/agent-session/messaging/running-agent-targets'
 import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
@@ -51,7 +52,7 @@ export type AgentSendPopoverTargetMode = {
   id: string
   instanceId: string
   worktreeId: string
-  source: 'diff-notes' | 'browser-annotations'
+  source: 'diff-notes' | 'browser-annotations' | 'canvas-annotations'
   prompt: string
   label: string
   launchSource: LaunchSource
@@ -62,6 +63,10 @@ export type AgentSendPopoverTargetMode = {
   error?: string
   onPromptDelivered?: () => void
   canSendPrompt?: () => boolean
+  preparePrompt?: (
+    target: RunningAgentSendTarget,
+    isCurrent: () => boolean
+  ) => Promise<string | null>
   /** Told the send's own result the moment the prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }
@@ -75,6 +80,10 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   launchSource: LaunchSource
   onPromptDelivered?: () => void
   canSendPrompt?: () => boolean
+  preparePrompt?: (
+    target: RunningAgentSendTarget,
+    isCurrent: () => boolean
+  ) => Promise<string | null>
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }
 

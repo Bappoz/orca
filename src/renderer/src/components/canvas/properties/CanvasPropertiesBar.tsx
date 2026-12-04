@@ -44,6 +44,7 @@ import {
   type ZOrderAction
 } from './properties-bar-actions'
 
+import { BrowserNodeActions } from '../browser/BrowserNodeActions'
 import { PropertyButton } from './PropertyButton'
 import { StrokeControls } from './StrokeControls'
 
@@ -195,6 +196,9 @@ function PropertiesBarContent({
           returnFocus.onKeyDown(event)
         }}
       >
+        {items.length === 1 && items[0].kind === 'browser' ? (
+          <BrowserNodeActions boardId={boardId} item={items[0]} />
+        ) : null}
         {!allLocked ? (
           <>
             {fillShown

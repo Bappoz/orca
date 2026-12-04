@@ -1,4 +1,5 @@
 import React from 'react'
+import { BrowserCreatePopover } from '../browser/BrowserCreatePopover'
 import {
   ArrowUpRight,
   Bot,
@@ -264,6 +265,7 @@ export function CanvasToolbar({
           />
         )
       )}
+      <BrowserCreatePopover />
       {cancelFiles ? (
         <ToolbarButton id="cancelFiles" icon={X} onClick={cancelFiles} />
       ) : chooseFiles ? (

@@ -219,9 +219,25 @@ export function createUiAgentActions(
             import('@/lib/agent-session/messaging/terminal/active-agent-note-send'),
             import('@/lib/agent-session/messaging/agent-message-send')
           ])
+          let prompt = mode.prompt
+          if (mode.preparePrompt) {
+            const current = () => {
+              const active = get().agentSendPopoverTargetMode
+              return (
+                active?.id === mode.id &&
+                active.instanceId === mode.instanceId &&
+                (!mode.canSendPrompt || mode.canSendPrompt())
+              )
+            }
+            const prepared = await mode.preparePrompt(target, current)
+            if (!prepared || !current()) {
+              return { status: 'not-writable' as const, code: 'session-send-refused' as const }
+            }
+            prompt = prepared
+          }
           return sendMessageToAgent({
             worktreeId: mode.worktreeId,
-            prompt: mode.prompt,
+            prompt,
             target: runningAgentMessageTarget(target)
           })
         })

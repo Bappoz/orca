@@ -122,10 +122,11 @@ function toNode(
       }
     case 'file':
       return fileNode(item, common)
+    case 'browser':
+      return { ...common, type: 'canvasBrowser', data: { kind: 'browser', ...data } }
     case 'arrow':
     case 'comment':
     case 'pane':
-    case 'browser':
       return null
   }
 }

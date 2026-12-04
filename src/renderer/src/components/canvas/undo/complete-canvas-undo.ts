@@ -1,4 +1,5 @@
 import type { CanvasApplyReceipt } from '../../../../../shared/canvas/canvas-ops'
+import { isBrowserPinDetach } from '../../../../../shared/canvas/canvas-browser-source'
 import { CANVAS_INITIAL_ITEM_REV } from '../../../../../shared/canvas/canvas-model'
 import { rememberCanvasCreates, wasCreatedInCanvasWindow } from '../state/canvas-created-items'
 import { canvasUndoHistory } from './canvas-undo-history'
@@ -46,6 +47,9 @@ function complete(pending: Pending, receipt: CanvasApplyReceipt): Completion {
       case 'pin':
         break
       case 'update': {
+        if (isBrowserPinDetach(op.patch)) {
+          break
+        }
         const item = receipt.upserted.find((entry) => entry.id === op.id)
         const original = pending.step[pending.direction][pending.originalIndices?.[index] ?? index]
         const guard =

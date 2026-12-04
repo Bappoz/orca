@@ -1,4 +1,5 @@
 import type { Node, NodeTypes } from '@xyflow/react'
+import { BrowserNode, type CanvasBrowserNode } from '../browser/BrowserNode'
 import type { CanvasFileNode } from '../items/FileNodes'
 import type { BotNodeData, BotNodeType } from '../live/BotNode'
 import type {
@@ -89,9 +90,11 @@ export type WhiteboardNode =
   | ArrowNode
   | BotNodeType
   | CanvasFileNode
+  | CanvasBrowserNode
 
 // Module constant: React Flow re-creates every node when this object changes identity.
 export const WHITEBOARD_NODE_TYPES = {
+  canvasBrowser: BrowserNode,
   canvasComment: CommentPinNode,
   canvasNote: NoteNodeView,
   canvasText: TextNodeView,

@@ -1,17 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
-import { useReactFlow, type XYPosition } from '@xyflow/react'
 import { translate } from '@/i18n/i18n'
+import { useReactFlow, type XYPosition } from '@xyflow/react'
 import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
-import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import { basename } from '@/lib/path'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES
-} from '../../../../../shared/agent-session/agent-session-attachments'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 import type { CanvasFilePreview } from '../../../../../shared/canvas/canvas-file-media'
 import { applyUserOps } from '../undo/apply-user-ops'
@@ -20,54 +15,10 @@ import { canvasCenterPoint } from '../toolbar/use-canvas-shortcuts'
 import { containingFrameId } from '../whiteboard/frame-membership'
 import { canvasFileName, type WorkspaceFileSource } from './FileNodePreview'
 import { workspaceFiles } from './FileNodeWorkspaceDrop'
-import type { CanvasFileSource } from './FileNodes'
+import { uploadCanvasAsset } from './canvas-asset-upload'
 
 const BOARD_TARGET = { kind: 'local' } as const
 type TransferFile = File | WorkspaceFileSource
-type AssetSource = Extract<CanvasFileSource, { kind: 'asset' }>
-
-async function uploadFile(
-  boardId: string,
-  file: File,
-  runtimeId: string,
-  signal: AbortSignal
-): Promise<AssetSource> {
-  if (file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-    throw new Error(translate('canvas.file.tooLarge', 'Files can be up to 50 MiB.'))
-  }
-  const target = { boardId, expectedRuntimeId: runtimeId }
-  const { uploadId } = await callRuntimeRpc<{ uploadId: string }>(
-    BOARD_TARGET,
-    'canvas.assetUploadStart',
-    { ...target, name: file.name || 'image', bytes: file.size },
-    { signal }
-  )
-  const upload = { ...target, uploadId }
-  try {
-    for (let offset = 0; offset < file.size; offset += AGENT_SESSION_ATTACHMENT_CHUNK_BYTES) {
-      signal.throwIfAborted()
-      const slice = file.slice(offset, offset + AGENT_SESSION_ATTACHMENT_CHUNK_BYTES)
-      const contentBase64 = encodeBase64Bytes(new Uint8Array(await slice.arrayBuffer()))
-      await callRuntimeRpc(
-        BOARD_TARGET,
-        'canvas.assetUploadAppend',
-        { ...upload, offset, contentBase64 },
-        { signal }
-      )
-    }
-    const receipt = await callRuntimeRpc<AssetSource>(
-      BOARD_TARGET,
-      'canvas.assetUploadCommit',
-      upload,
-      { signal }
-    )
-    signal.throwIfAborted()
-    return receipt
-  } catch (error) {
-    await callRuntimeRpc(BOARD_TARGET, 'canvas.assetUploadAbort', upload).catch(() => undefined)
-    throw error
-  }
-}
 
 async function validateWorkspaceFile(
   file: WorkspaceFileSource,
@@ -129,7 +80,7 @@ async function ingestCanvasFiles(
     try {
       const source =
         file instanceof File
-          ? await uploadFile(boardId, file, runtimeId, signal)
+          ? await uploadCanvasAsset(boardId, file, runtimeId, signal)
           : await validateWorkspaceFile(file, signal)
       signal.throwIfAborted()
       const store = useCanvasStore.getState()

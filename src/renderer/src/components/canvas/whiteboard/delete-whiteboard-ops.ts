@@ -7,7 +7,7 @@ import { resolveArrow } from '../arrows/arrow-geometry'
 
 /** The Delete key reaches these; bots have no colour or stroke, so they are not whiteboard items. */
 function isDeletableByUser(item: CanvasItem): boolean {
-  return item.kind === 'bot' || isWhiteboardItem(item)
+  return item.kind === 'bot' || item.kind === 'browser' || isWhiteboardItem(item)
 }
 
 function doomedItems(items: readonly CanvasItem[], selectedIds: readonly string[]): CanvasItem[] {
@@ -51,7 +51,12 @@ export function deleteCanvasItemOps(
         op: 'update',
         id: item.id,
         expectedRev: item.rev,
-        patch: { attachedTo: null, x: box ? box.x + box.w : item.x, y: box?.y ?? item.y }
+        patch: {
+          attachedTo: null,
+          ...(item.pageRef ? { pageRef: { ...item.pageRef, orphaned: true } } : {}),
+          x: box ? box.x + box.w : item.x,
+          y: box?.y ?? item.y
+        }
       })
     }
     if (item.kind !== 'arrow' || doomedIds.has(item.id)) {

@@ -30,6 +30,7 @@ import { useBrowserAnnotationImages } from './delivery/use-browser-annotation-im
 import { BrowserAnnotationImageStrip } from './delivery/browser-annotation-image-strip'
 import type { BrowserPageAnnotationTrayProps } from '../describe-page/browser-page-types'
 import { useAnnotationTrayReveal } from './use-annotation-tray-reveal'
+import { BrowserAnnotationCanvasButton } from './BrowserAnnotationCanvasButton'
 
 export function BrowserPageAnnotationTray({
   revealSignal = 0,
@@ -200,6 +201,10 @@ export function BrowserPageAnnotationTray({
               </TooltipContent>
             </Tooltip>
           ) : null}
+          <BrowserAnnotationCanvasButton
+            annotations={browserAnnotations}
+            disabled={sendableAnnotationCount === 0}
+          />
           {clearConfirm.dialog}
         </div>
         {/* Why: stay mounted while collapsed so the list keeps its scroll position. */}

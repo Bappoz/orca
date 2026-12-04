@@ -23,7 +23,8 @@ const WHITEBOARD_KINDS: ReadonlySet<unknown> = new Set([
   'frame',
   'ink',
   'bot',
-  'file'
+  'file',
+  'browser'
 ])
 
 function isWhiteboardData(data: unknown): data is { kind: string; itemId: string; rev: number } {

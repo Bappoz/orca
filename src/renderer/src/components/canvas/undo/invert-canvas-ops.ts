@@ -1,3 +1,4 @@
+import { isBrowserPinDetach } from '../../../../../shared/canvas/canvas-browser-source'
 import { materializeCanvasUndo } from './materialize-canvas-undo'
 import type { Node } from '@xyflow/react'
 import { absentFieldDefault } from './absent-field-defaults'
@@ -100,6 +101,12 @@ export function invertCanvasOps(
         if (!old || !after) {
           return null
         }
+        if (old.kind === 'browser' && op.patch.snapshot !== undefined) {
+          return null
+        }
+        if (old.kind === 'comment' && old.pageRef && isBrowserPinDetach(op.patch)) {
+          continue
+        }
         const fields = Object.fromEntries(Object.entries(old).filter(([key]) => key in op.patch))
         for (const key of Object.keys(op.patch)) {
           if (fields[key] === undefined) {
@@ -142,7 +149,7 @@ export function invertCanvasOps(
         break
     }
   }
-  return ops.length ? { undo, redo, rev: receipt.rev, undoGuards, redoGuards } : null
+  return undo.length ? { undo, redo, rev: receipt.rev, undoGuards, redoGuards } : null
 }
 
 export function aliasKey(id: string, rev: number | null): string {

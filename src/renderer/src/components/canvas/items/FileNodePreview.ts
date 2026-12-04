@@ -18,6 +18,7 @@ import { canvasBoardHost, canvasHostOfTarget, useCanvasBoardHost } from '../stat
 import { useCanvasStore } from '../state/canvas-store'
 
 export type WorkspaceFileSource = Extract<CanvasFileSource, { kind: 'worktree' }>
+type PreviewSource = WorkspaceFileSource | { kind: 'asset'; assetId: string }
 type PreviewState = CanvasFilePreview | { kind: 'loading' | 'unavailable' }
 
 export function canvasFileName(source: CanvasFileSource): string {
@@ -46,12 +47,13 @@ function readWorkspaceFile(
 export function useFileNodePreview(
   boardId: string | null,
   itemId: string,
-  source: CanvasFileSource,
+  source: PreviewSource | null,
   retry: number
 ): PreviewState {
   const boardHost = useCanvasBoardHost()
-  const sourceKey =
-    source.kind === 'asset'
+  const sourceKey = !source
+    ? []
+    : source.kind === 'asset'
       ? [source.assetId]
       : [
           source.target.kind,
@@ -67,6 +69,9 @@ export function useFileNodePreview(
       return
     }
     const current = readSource()
+    if (!current) {
+      return
+    }
     const controller = new AbortController()
     const { signal } = controller
     let version: string | undefined
