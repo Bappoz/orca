@@ -12,6 +12,7 @@ import {
 } from '../bot-types'
 import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
 import { BotTakeOverSchema } from '../bots/bot-take-over'
+import { BotCanvasAskSchema } from '../bots/bot-canvas-ask'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
@@ -126,6 +127,12 @@ export const BotTakeOverParams = lazyZodSchema(() =>
     takeOver: BotTakeOverSchema
   })
 )
+
+/** The owner asks the bot about a selection of a canvas board, in its Home or a new chat. */
+export const BotCanvasAskParams = lazyZodSchema(() =>
+  BotChat.extend({ chat: z.enum(['home', 'new']), ask: BotCanvasAskSchema })
+)
+export type BotCanvasAskParams = z.infer<typeof BotCanvasAskParams>
 
 export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
