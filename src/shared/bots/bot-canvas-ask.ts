@@ -79,7 +79,7 @@ export function canvasAskContent(
       )
     )
   }
-  return formatCanvasBoard({ board: filtered })
+  return formatCanvasBoard({ board: filtered, maxChars: CANVAS_ASK_CONTENT_MAX_CHARS })
 }
 
 /** Instructions, the owner's objective, then the board's own text: only that last part is untrusted,

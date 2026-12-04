@@ -17,11 +17,14 @@ import { applyCanvasOps } from './canvas-board-ops'
 import { canvasApplyFrame, canvasMetaFrame } from './canvas-change-frame'
 import { CanvasError } from './canvas-error'
 import { requireBoardActor } from './canvas-permission'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { CanvasAssetStore } from './canvas-asset-store'
 import { prepareAppliedCanvasAssets, prepareCanvasAssetWrite } from './canvas-asset-board-budget'
 import { assertCanvasBoardRevision, copyCanvasBoard } from './canvas-board-copy'
-import { bindRunToBoards, type CanvasBindableRun } from './canvas-run-binding'
+import {
+  bindRunToBoards,
+  CanvasRunCoordinators,
+  type CanvasBindableRun
+} from './canvas-run-binding'
 
 type CanvasServiceDeps = {
   store: () => RuntimeStore | null
@@ -38,8 +41,7 @@ type BoardChange<T> = (board: CanvasBoard, deps: Parameters<typeof applyCanvasOp
 export class CanvasService {
   private readonly subscribers = new Map<string, Set<BoardEmit>>()
   readonly focus = new CanvasFocusHub()
-  // Each coordinator identity is considered once per Run, even if another identity arrives later.
-  private readonly consideredRuns = new Set<string>()
+  private readonly runCoordinators = new CanvasRunCoordinators()
 
   constructor(private readonly deps: CanvasServiceDeps) {}
 
@@ -178,15 +180,17 @@ export class CanvasService {
     return this.deps.newId('ci_')
   }
 
-  /** A host-made change, written and streamed like applied ops; the caller authorizes it. */
-  change<T extends CanvasApplyResult | null>(boardId: string, make: BoardChange<T>): T {
-    const board = this.getBoard(boardId)
-    const result = make(board, { now: this.deps.now(), newItemId: () => this.newItemId() })
-    if (result) {
-      this.write(result.board)
-      this.emit(boardId, canvasApplyFrame(board, result))
-    }
-    return result
+  /** A host-made change, queued with applied ops and streamed like them; the caller authorizes it. */
+  change<T extends CanvasApplyResult | null>(boardId: string, make: BoardChange<T>): Promise<T> {
+    return this.withAssets(async () => {
+      const board = this.getBoard(boardId)
+      const result = make(board, { now: this.deps.now(), newItemId: () => this.newItemId() })
+      if (result) {
+        this.write(result.board)
+        this.emit(boardId, canvasApplyFrame(board, result))
+      }
+      return result
+    })
   }
 
   attachRun(
@@ -248,27 +252,11 @@ export class CanvasService {
       if (!run) {
         continue
       }
-      const pane = run.coordinatorPaneKey
-      const bot = run.coordinatorBotId
-      const leaf = pane && parsePaneKey(pane)?.leafId
-      const paneKey = pane ? JSON.stringify([runId, leaf ? 'leaf' : 'pane', leaf ?? pane]) : null
-      const botKey = bot ? JSON.stringify([runId, 'bot', bot]) : null
-      const newPane = paneKey !== null && !this.consideredRuns.has(paneKey)
-      const newBot = botKey !== null && !this.consideredRuns.has(botKey)
-      if (!newPane && !newBot) {
+      const unseen = this.runCoordinators.unseen(runId, run)
+      if (!unseen) {
         continue
       }
-      if (newPane) {
-        this.consideredRuns.add(paneKey)
-      }
-      if (newBot) {
-        this.consideredRuns.add(botKey)
-      }
-      for (const board of bindRunToBoards(this.boards(), {
-        id: runId,
-        coordinatorPaneKey: newPane ? pane : null,
-        coordinatorBotId: newBot ? bot : null
-      })) {
+      for (const board of bindRunToBoards(this.boards(), unseen)) {
         this.write(board)
         this.emitMeta(board)
       }

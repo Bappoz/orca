@@ -18,8 +18,15 @@ export function summarizeCanvasBoard({ board }: { board: CanvasBoard }) {
   }
 }
 
-/** A compact read for agents: frames, counts by kind, bound Runs, then one line per item. */
-export function formatCanvasBoard({ board }: { board: CanvasBoard }): string {
+/** A compact read for agents: frames, counts by kind, bound Runs, then one line per item.
+ *  Past `maxChars` it stops early; the result is still longer than that when it was cut. */
+export function formatCanvasBoard({
+  board,
+  maxChars = Infinity
+}: {
+  board: CanvasBoard
+  maxChars?: number
+}): string {
   const counts = new Map<string, number>()
   for (const item of board.items) {
     counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1)
@@ -29,23 +36,33 @@ export function formatCanvasBoard({ board }: { board: CanvasBoard }): string {
   const lines = [
     `${escapeCanvasText(board.name)} (${escapeCanvasText(board.id)}, rev ${board.rev})`,
     `Items: ${board.items.length === 0 ? 'none' : [...counts].map(([kind, n]) => `${n} ${kind}`).join(', ')}`,
-    `Frames: ${frames.length === 0 ? 'none' : frames.map((frame) => `${escapeCanvasText(frame.id)} "${preview(itemText(frame))}"`).join(', ')}`,
+    `Frames: ${frames.length === 0 ? 'none' : frames.map((frame) => `${escapeCanvasText(frame.id)} "${preview(itemText(frame).slice(0, maxChars))}"`).join(', ')}`,
     `Runs: ${runs.length === 0 ? 'none' : runs.map((binding) => escapeCanvasText(binding.runId)).join(', ')}`,
-    `Agents may edit the user's items: ${board.agentsMayEditUserItems ? 'yes' : 'no'}`,
-    ...board.items.flatMap((item) =>
-      item.kind === 'comment'
-        ? [
-            `${escapeCanvasText(item.id)}  comment  rev ${item.rev}  ${item.resolved ? '[resolved]' : '[open]'}${item.attachedTo ? ` on=${escapeCanvasText(item.attachedTo)}` : ''}`,
-            ...item.thread.map(
-              (entry) => `  ${authorLabel(entry.author)}: "${escapeCanvasText(entry.body)}"`
-            )
-          ]
-        : [
-            `${escapeCanvasText(item.id)}  ${item.kind}  rev ${item.rev}  ${authorLabel(item.author)}  ${preview(itemText(item))}`
-          ]
-    )
+    `Agents may edit the user's items: ${board.agentsMayEditUserItems ? 'yes' : 'no'}`
   ]
+  let length = lines.join('\n').length
+  for (const line of itemLines(board.items, maxChars)) {
+    if (length > maxChars) {
+      break
+    }
+    lines.push(line)
+    length += line.length + 1
+  }
   return lines.join('\n')
+}
+
+/** Lazy, so a cut read never escapes the text past its budget. */
+function* itemLines(items: readonly CanvasItem[], maxChars: number): Generator<string> {
+  for (const item of items) {
+    if (item.kind !== 'comment') {
+      yield `${escapeCanvasText(item.id)}  ${item.kind}  rev ${item.rev}  ${authorLabel(item.author)}  ${preview(itemText(item).slice(0, maxChars))}`
+      continue
+    }
+    yield `${escapeCanvasText(item.id)}  comment  rev ${item.rev}  ${item.resolved ? '[resolved]' : '[open]'}${item.attachedTo ? ` on=${escapeCanvasText(item.attachedTo)}` : ''}`
+    for (const entry of item.thread) {
+      yield `  ${authorLabel(entry.author)}: "${escapeCanvasText(entry.body.slice(0, maxChars))}"`
+    }
+  }
 }
 
 function authorLabel(author: CanvasAuthor): string {

@@ -32,6 +32,8 @@ export const BOT_CANVAS_ASK_METHOD = defineMethod({
   handler: async ({ botId, chat, ask }, context): Promise<BotCanvasAskResult> => {
     const { runtime } = context
     runtime.bots.assertEnabled()
+    // The same person gate as approvals. On a paired window it trusts the device credential and the
+    // client's own claim to be a person's: nothing in Orca binds a person beyond that.
     personOnly(context, 'Only a person asks a bot from a board, in Orca.')
     const bot = runtime.bots.list().find((entry) => entry.id === botId)
     if (!bot) {
@@ -56,19 +58,28 @@ export const BOT_CANVAS_ASK_METHOD = defineMethod({
       chat === 'new'
         ? await startBotSession(runtime, bot, { actsFor: { actsFor: [...OWNER_ACTS_FOR] } })
         : null
-    const closeNewChat = async (): Promise<void> => {
-      if (newSessionId) {
-        await closeBotSession(runtime, newSessionId).catch((error: unknown) =>
-          console.warn('[bots] could not close a refused board chat', error)
-        )
+    /** False when the new chat is still running. */
+    const closeNewChat = async (): Promise<boolean> => {
+      if (!newSessionId) {
+        return true
+      }
+      try {
+        const closed = await closeBotSession(runtime, newSessionId)
+        if (!closed.stopped) {
+          console.warn('[bots] a refused board chat is still running', closed.reason)
+        }
+        return closed.stopped
+      } catch (error) {
+        console.warn('[bots] could not close a refused board chat', error)
+        return false
       }
     }
 
     const progress: { written?: { sessionId: string; rev: number }; sending?: true } = {}
     const hooks: BotSendHooks = {
-      beforeSend: (sessionId) => {
+      beforeSend: async (sessionId) => {
         const askedBot = { target: { kind: 'local' as const }, botId, sessionId }
-        const result = canvas.change(ask.boardId, (current, deps) =>
+        const result = await canvas.change(ask.boardId, (current, deps) =>
           boardWithAskComment(current, { commentId, askedBot, ask }, deps)
         )
         progress.written = { sessionId, rev: result.upserted[0].rev }
@@ -77,22 +88,30 @@ export const BOT_CANVAS_ASK_METHOD = defineMethod({
         progress.sending = true
       }
     }
-    /** Takes the comment back, and the new chat with it, unless someone already answered there. */
-    const takeBack = async (): Promise<void> => {
+    /** Takes the comment back, and the new chat with it, unless the comment has to stay. */
+    const takeBack = async (): Promise<boolean> => {
       if (progress.written) {
         try {
           const { rev } = progress.written
-          const removed = canvas.change(ask.boardId, (current, deps) =>
+          const removed = await canvas.change(ask.boardId, (current, deps) =>
             boardWithoutAskComment(current, { id: commentId, rev }, deps)
           )
           if (!removed) {
-            return
+            return true
           }
         } catch (error) {
+          // The comment stays, so the chat it points at must stay too.
           console.warn('[bots] could not take back a board comment', error)
+          return true
         }
       }
-      await closeNewChat()
+      return closeNewChat()
+    }
+    const refuse = async (error: unknown): Promise<never> => {
+      if (!(await takeBack()) && error instanceof Error) {
+        error.message += " The new chat could not be stopped; it is in the bot's history."
+      }
+      throw error
     }
 
     const chats = runtimeBotChats(runtime)
@@ -113,14 +132,12 @@ export const BOT_CANVAS_ASK_METHOD = defineMethod({
       if (progress.sending && progress.written) {
         return { sessionId: progress.written.sessionId, commentId, delivery: 'unknown' }
       }
-      await takeBack()
-      throw error
+      return refuse(error)
     }
     try {
       chatThatTookIt(sent)
     } catch (error) {
-      await takeBack()
-      throw error
+      return refuse(error)
     }
     const { outcome } = sent
     const state = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'

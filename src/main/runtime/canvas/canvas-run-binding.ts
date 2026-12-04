@@ -1,10 +1,41 @@
 import type { CanvasBoard } from '../../../shared/canvas/canvas-model'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { isEquivalentPaneKey } from '../orchestration/db/pane-key-match'
 
 export type CanvasBindableRun = {
   id: string
   coordinatorPaneKey: string | null
   coordinatorBotId?: string | null
+}
+
+/** Each coordinator identity is considered once per Run, even if another identity arrives later. */
+export class CanvasRunCoordinators {
+  private readonly considered = new Set<string>()
+
+  /** The Run with only the identities not considered before; null when it has none. */
+  unseen(runId: string, run: CanvasBindableRun): CanvasBindableRun | null {
+    const pane = run.coordinatorPaneKey
+    const bot = run.coordinatorBotId
+    const leaf = pane && parsePaneKey(pane)?.leafId
+    const paneKey = pane ? JSON.stringify([runId, leaf ? 'leaf' : 'pane', leaf ?? pane]) : null
+    const botKey = bot ? JSON.stringify([runId, 'bot', bot]) : null
+    const newPane = paneKey !== null && !this.considered.has(paneKey)
+    const newBot = botKey !== null && !this.considered.has(botKey)
+    if (!newPane && !newBot) {
+      return null
+    }
+    if (newPane) {
+      this.considered.add(paneKey)
+    }
+    if (newBot) {
+      this.considered.add(botKey)
+    }
+    return {
+      id: runId,
+      coordinatorPaneKey: newPane ? pane : null,
+      coordinatorBotId: newBot ? bot : null
+    }
+  }
 }
 
 /**

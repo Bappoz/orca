@@ -1,26 +1,42 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type * as BotChatSession from '../../../bots/bot-chat-session'
-import type { CanvasService } from '../../canvas/canvas-service'
+import { CanvasAssetStore, type CanvasAsset } from '../../canvas/canvas-asset-store'
+import { CanvasService } from '../../canvas/canvas-service'
 import { memoryCanvasStore } from '../../canvas/canvas.test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { eraseRpcMethods } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import {
   createSessionCallerHarness,
-  SESSION_X
+  SESSION_X,
+  type SessionHostRef
 } from '../orchestration/callers/session.test-fixture'
 import { BOT_CANVAS_ASK_METHOD } from './bots-canvas-ask'
 
-const chat = vi.hoisted(() => ({
-  sends: [] as { sessionId: string; personsMessage?: boolean }[],
-  closed: [] as string[],
-  recordFault: false,
-  whileStarting: (): unknown => undefined,
+type ChatStub = {
+  sends: { sessionId: string; personsMessage?: boolean }[]
+  closed: string[]
+  closeResult: { stopped: boolean; reason?: string }
+  recordFault: boolean
+  whileStarting: () => unknown
   /** What the host does with a turn; set per test. */
-  take: async (): Promise<unknown> => ({}),
-  host: null as unknown,
-  hostRef: { current: null as unknown }
+  take: () => Promise<unknown>
+  hostRef: SessionHostRef
+}
+
+const chat = vi.hoisted((): ChatStub => ({
+  sends: [],
+  closed: [],
+  closeResult: { stopped: true },
+  recordFault: false,
+  whileStarting: () => undefined,
+  take: async () => ({}),
+  hostRef: { current: null }
 }))
 
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
@@ -39,16 +55,13 @@ vi.mock('../../../bots/bot-chat-session', async (actual) => {
     },
     closeBotSession: async (_runtime: unknown, sessionId: string) => {
       chat.closed.push(sessionId)
+      return chat.closeResult
     },
     requireStructuredHost: async () => ({ setUserConversationName: async () => {} }),
-    runtimeBotChats: () =>
+    runtimeBotChats: (runtime: OrcaRuntimeService) =>
       real.botChatSessions({
-        bots: {
-          list: () => [BOT],
-          setChatSession: async () => BOT
-        },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send to an open Chat reads only these.
-        host: async () => chat.host as BotChatSession.BotChatHost,
+        bots: { list: () => runtime.bots.list(), setChatSession: async () => BOT },
+        host: () => real.requireStructuredHost(runtime),
         createChat: async () => {},
         showTab: async () => {},
         closeChat: async () => ({ stopped: true }),
@@ -57,16 +70,14 @@ vi.mock('../../../bots/bot-chat-session', async (actual) => {
   }
 })
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the send path reads only these bot fields.
-const BOT = {
+const BOT = makeTestBot({
   id: 'b1',
-  name: 'Bot',
   agent: 'claude',
   chatSessionId: 'chat-home',
   folderWorkspaceId: 'home-1'
-} as unknown as ReturnType<OrcaRuntimeService['bots']['list']>[number]
+})
 
-chat.host = {
+const FAKE_HOST = {
   deps: {
     store: {
       getConversation: (sessionId: string) => ({ sessionId, provider: 'claude' }),
@@ -95,6 +106,7 @@ chat.take = queued
 afterEach(() => {
   chat.sends.length = 0
   chat.closed.length = 0
+  chat.closeResult = { stopped: true }
   chat.recordFault = false
   chat.whileStarting = () => undefined
   chat.take = queued
@@ -104,6 +116,8 @@ afterEach(() => {
 type DispatchContext = Parameters<RpcDispatcher['dispatch']>[1]
 
 async function setup(runtime = new OrcaRuntimeService(memoryCanvasStore().store)) {
+  chat.hostRef.current ??= FAKE_HOST
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
   vi.spyOn(runtime.bots, 'list').mockReturnValue([BOT])
   const canvas: CanvasService = runtime.getCanvasService()
@@ -165,7 +179,9 @@ describe('bots.canvasAsk authority', () => {
     const refusedCallers: DispatchContext[] = [
       { caller: { kind: 'local-cli' } },
       paired({ caller: { kind: 'paired-device', deviceId: 'd1', agent: true } }),
-      paired({ clientCapabilities: [] })
+      paired({ clientCapabilities: [] }),
+      paired({ callerScope: { kind: 'mobile' } }),
+      paired({ callerScope: { kind: 'runtime-paired', grants: [] }, clientCapabilities: [] })
     ]
     for (const context of refusedCallers) {
       const { ask, comments } = await setup()
@@ -259,5 +275,95 @@ describe('bots.canvasAsk delivery', () => {
     await expect(ask('new')).resolves.toMatchObject({ ok: false })
     expect(chat.sends).toHaveLength(0)
     expect(chat.closed).toEqual(['chat-new'])
+  })
+})
+
+describe('bots.canvasAsk compensation', () => {
+  const answered = (dispatchState: string) => async () => ({
+    ok: true,
+    value: { clientMessageId: 'm1', submission: { dispatchState } }
+  })
+
+  it('takes back a turn the provider rejected and keeps an unconfirmed one', async () => {
+    const rejected = await setup()
+    chat.take = answered('rejected')
+    await expect(rejected.ask('new')).resolves.toMatchObject({ ok: false })
+    expect(rejected.comments()).toHaveLength(0)
+    const pending = await setup()
+    chat.take = answered('pending')
+    await expect(pending.ask('new')).resolves.toMatchObject({
+      ok: true,
+      result: { delivery: 'unknown' }
+    })
+    expect(pending.comments()).toHaveLength(1)
+  })
+
+  it('keeps the new chat when its comment cannot be taken back', async () => {
+    const { ask, canvas, comments } = await setup()
+    chat.take = async () => {
+      vi.spyOn(canvas, 'change').mockRejectedValueOnce(new Error('disk full'))
+      return refused()
+    }
+    await expect(ask('new')).resolves.toMatchObject({ ok: false })
+    expect(comments()).toHaveLength(1)
+    expect(chat.closed).toHaveLength(0)
+  })
+
+  it('says so when the refused new chat would not stop', async () => {
+    const { ask } = await setup()
+    chat.take = refused
+    chat.closeResult = { stopped: false, reason: 'busy' }
+    await expect(ask('new')).resolves.toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('could not be stopped') }
+    })
+  })
+
+  it('waits for a board asset write instead of making it conflict', async () => {
+    const profile = mkdtempSync(join(tmpdir(), 'canvas-ask-'))
+    const assets = new CanvasAssetStore(profile)
+    const source: CanvasAsset = {
+      kind: 'asset',
+      assetId: 'a'.repeat(64),
+      name: 'file',
+      bytes: 1,
+      mime: 'application/octet-stream'
+    }
+    let release = (): void => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    // Holds the asset apply between reading the board and writing it.
+    assets.describe = async () => held.then(() => source)
+    assets.canAttach = () => true
+    assets.claim = async () => {}
+    const runtime = new OrcaRuntimeService(memoryCanvasStore().store)
+    const { store } = memoryCanvasStore()
+    let sequence = 0
+    const service = new CanvasService({
+      store: () => store,
+      assets,
+      readRun: () => null,
+      now: () => 1,
+      newId: (prefix) => `${prefix}${++sequence}`
+    })
+    vi.spyOn(runtime, 'getCanvasService').mockReturnValue(service)
+    try {
+      const { ask, canvas, board, comments } = await setup(runtime)
+      const attach = canvas.apply({ kind: 'user' }, board.id, [
+        { op: 'create', item: { kind: 'file', source } }
+      ])
+      const asked = ask('home')
+      const attached = expect(attach).resolves.toMatchObject({ upserted: [{ source }] })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      release()
+      await attached
+      await expect(asked).resolves.toMatchObject({ ok: true })
+      expect(comments()).toHaveLength(1)
+    } finally {
+      release()
+      await assets.dispose()
+      rmSync(profile, { recursive: true, force: true })
+    }
   })
 })

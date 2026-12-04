@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasBoard } from '../canvas/canvas-model'
+import { formatCanvasBoard } from '../canvas/canvas-board-summary-text'
 import {
   BotCanvasAskSchema,
   botCanvasAskKickoff,
@@ -42,6 +43,8 @@ const board: CanvasBoard = {
     note('ci_out', 'outside')
   ]
 }
+
+type Comment = Extract<CanvasBoard['items'][number], { kind: 'comment' }>
 
 describe('BotCanvasAskSchema', () => {
   it('bounds the selection, objective and position', () => {
@@ -100,4 +103,28 @@ describe('canvas ask turn text', () => {
     expect(() => botCanvasAskKickoff({ ...input, boardId: 'cb_1"; rm -rf /' })).toThrow()
     expect(() => botCanvasAskKickoff({ ...input, commentId: '$(id)' })).toThrow()
   })
+})
+
+it('stops formatting a huge selection at the turn budget, without changing what is sent', () => {
+  const comment: Comment = {
+    ...item,
+    id: 'ci_c',
+    author: { kind: 'user' },
+    kind: 'comment',
+    attachedTo: null,
+    resolved: false,
+    thread: Array.from({ length: 200 }, (_, index) => ({
+      id: `e${index}`,
+      author: { kind: 'user' },
+      body: 'q'.repeat(20_000),
+      createdAt: 0
+    }))
+  }
+  const huge: CanvasBoard = { ...board, runs: [], items: [comment] }
+  const content = canvasAskContent(huge, { itemIds: ['ci_c'], runs: [] })
+  expect(content.length).toBeGreaterThan(CANVAS_ASK_CONTENT_MAX_CHARS)
+  expect(content.length).toBeLessThan(CANVAS_ASK_CONTENT_MAX_CHARS * 3)
+  expect(content.slice(0, CANVAS_ASK_CONTENT_MAX_CHARS)).toBe(
+    formatCanvasBoard({ board: huge }).slice(0, CANVAS_ASK_CONTENT_MAX_CHARS)
+  )
 })
