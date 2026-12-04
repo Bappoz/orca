@@ -1,4 +1,5 @@
 import type { Node, NodeTypes } from '@xyflow/react'
+import type { BotNodeData, BotNodeType } from '../live/BotNode'
 import type {
   CANVAS_SHAPES,
   CanvasColor,
@@ -70,6 +71,7 @@ export type WhiteboardNodeData =
   | FrameNodeData
   | InkNodeData
   | ArrowNodeData
+  | BotNodeData
 
 export type NoteNode = Node<NoteNodeData, 'canvasNote'>
 export type TextNode = Node<TextNodeData, 'canvasText'>
@@ -77,7 +79,14 @@ export type ShapeNode = Node<ShapeNodeData, 'canvasShape'>
 export type FrameNode = Node<FrameNodeData, 'canvasFrame'>
 export type InkNode = Node<InkNodeData, 'canvasInk'>
 export type ArrowNode = Node<ArrowNodeData, 'canvasArrow'>
-export type WhiteboardNode = NoteNode | TextNode | ShapeNode | FrameNode | InkNode | ArrowNode
+export type WhiteboardNode =
+  | NoteNode
+  | TextNode
+  | ShapeNode
+  | FrameNode
+  | InkNode
+  | ArrowNode
+  | BotNodeType
 
 // Module constant: React Flow re-creates every node when this object changes identity.
 export const WHITEBOARD_NODE_TYPES = {

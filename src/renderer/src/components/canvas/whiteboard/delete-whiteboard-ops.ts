@@ -5,12 +5,17 @@ import { isWhiteboardItem } from '../properties/properties-bar-actions'
 import { arrowEndpointNodes } from '../arrows/arrow-nodes'
 import { resolveArrow } from '../arrows/arrow-geometry'
 
+/** The Delete key reaches these; bots have no colour or stroke, so they are not whiteboard items. */
+function isDeletableByUser(item: CanvasItem): boolean {
+  return item.kind === 'bot' || isWhiteboardItem(item)
+}
+
 function doomedItems(items: readonly CanvasItem[], selectedIds: readonly string[]): CanvasItem[] {
   const selected = new Set(selectedIds)
   return items.filter(
     (item) =>
       selected.has(item.id) &&
-      (isWhiteboardItem(item) || item.kind === 'pane') &&
+      (isDeletableByUser(item) || item.kind === 'pane') &&
       item.locked !== true
   )
 }
@@ -24,7 +29,7 @@ export function deleteWhiteboardOps(
   const selected = new Set(selectedIds)
   return deleteCanvasItemOps(
     items,
-    items.filter((item) => selected.has(item.id) && isWhiteboardItem(item)).map((item) => item.id),
+    items.filter((item) => selected.has(item.id) && isDeletableByUser(item)).map((item) => item.id),
     live
   )
 }

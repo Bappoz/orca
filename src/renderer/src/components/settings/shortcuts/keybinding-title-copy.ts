@@ -169,6 +169,7 @@ const STATIC_TITLE_COPY = {
   'canvas.askAi': () => translate('keybindings.title.canvasAskAi', 'Ask AI'),
   'canvas.newAgent': () => translate('keybindings.title.canvasNewAgent', 'New agent'),
   'canvas.newTerminal': () => translate('keybindings.title.canvasNewTerminal', 'New terminal'),
+  'canvas.newBot': () => translate('keybindings.title.canvasNewBot', 'Add bot'),
   'canvas.board.new': () => translate('keybindings.title.canvasBoardNew', 'New board'),
   'canvas.board.next': () => translate('keybindings.title.canvasBoardNext', 'Next board'),
   'canvas.board.previous': () =>

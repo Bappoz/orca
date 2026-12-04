@@ -76,6 +76,12 @@ export const CanvasItemDraftSchema = lazyZodSchema(() =>
       ...placement(),
       pane: CANVAS_ITEM_KIND_FIELDS.pane.pane,
       endedAt: CANVAS_ITEM_KIND_FIELDS.pane.endedAt.default(null)
+    }),
+    z.object({
+      kind: z.literal('bot'),
+      ...placement(),
+      bot: CANVAS_ITEM_KIND_FIELDS.bot.bot,
+      display: CANVAS_ITEM_KIND_FIELDS.bot.display.default('card')
     })
   ])
 )

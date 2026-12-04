@@ -1,6 +1,7 @@
 import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
 import type { WhiteboardNode } from './whiteboard-node-types'
 import type { Node } from '@xyflow/react'
+import type { BotCanvasPane } from '../../../../../shared/bots/bot-canvas-activity'
 import { buildArrowNodes } from '../arrows/arrow-nodes'
 
 type Frame = Extract<CanvasItem, { kind: 'frame' }>
@@ -28,7 +29,11 @@ function parentOf(
   return { frame: first, depth }
 }
 
-function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
+function toNode(
+  item: CanvasItem,
+  parent: Frame | null,
+  panes: readonly BotCanvasPane[]
+): WhiteboardNode | null {
   const common = {
     id: item.id,
     position: parent ? { x: item.x - parent.x, y: item.y - parent.y } : { x: item.x, y: item.y },
@@ -97,10 +102,22 @@ function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
           strokeWidth: item.strokeWidth
         }
       }
+    case 'bot':
+      return {
+        ...common,
+        type: 'canvasBot',
+        data: {
+          kind: 'bot',
+          ...data,
+          target: item.bot.target,
+          botId: item.bot.botId,
+          display: item.display,
+          panes
+        }
+      }
     case 'arrow':
     case 'comment':
     case 'pane':
-    case 'bot':
     case 'file':
     case 'browser':
       return null
@@ -112,7 +129,8 @@ function toNode(item: CanvasItem, parent: Frame | null): WhiteboardNode | null {
  *  Flow requires. Other kinds (panes, arrows, comments) are drawn by other layers. */
 export function buildWhiteboardNodes(
   items: readonly CanvasItem[],
-  live: readonly Node[] = []
+  live: readonly Node[] = [],
+  panes: readonly BotCanvasPane[] = []
 ): WhiteboardNode[] {
   const frames = new Map<string, Frame>()
   for (const item of items) {
@@ -133,7 +151,7 @@ export function buildWhiteboardNodes(
     })
   const nodes: WhiteboardNode[] = []
   for (const { item, parent } of ranked) {
-    const node = toNode(item, parent?.frame ?? null)
+    const node = toNode(item, parent?.frame ?? null, panes)
     if (node) {
       nodes.push(node)
     }

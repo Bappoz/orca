@@ -13,7 +13,7 @@ import { whiteboardCreateOp, type CanvasShapeVariant } from '../whiteboard/place
 
 export type CanvasViewport = { x: number; y: number; zoom: number }
 export type CanvasCreateRequest = {
-  kind: 'agent' | 'terminal'
+  kind: 'agent' | 'terminal' | 'bot'
   point: { x: number; y: number }
 }
 export type CanvasPageStatus = 'loading' | 'ready' | 'unsupported' | 'error'

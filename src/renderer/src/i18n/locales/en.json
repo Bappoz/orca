@@ -27214,7 +27214,8 @@
       "canvasRedo": "Redo canvas change",
       "canvasDelete": "Delete selected items",
       "canvasToolEraser": "Eraser tool",
-      "canvasFocusProperties": "Focus item properties"
+      "canvasFocusProperties": "Focus item properties",
+      "canvasNewBot": "Add bot"
     },
     "group": {
       "global": "Global",
@@ -32023,7 +32024,8 @@
       "askAi": "Ask AI",
       "soon": "{{label}} (coming soon)",
       "eraser": "Eraser",
-      "paletteLabel": "Canvas tools"
+      "paletteLabel": "Canvas tools",
+      "bot": "Add bot"
     },
     "shape": {
       "rectangle": "Rectangle",
@@ -32186,6 +32188,19 @@
       "openDetails": "Open comment thread. Replies: {{count}}. {{state}}.",
       "resolvedState": "Resolved",
       "openState": "Open"
+    },
+    "bot": {
+      "offline": "Bot’s computer is not connected",
+      "pending": "Loading bot…",
+      "disabled": "Bots are turned off",
+      "ended": "This bot was deleted",
+      "workers": "Workers: {{count}}",
+      "items": "Items needing you: {{count}}",
+      "openChat": "Open chat",
+      "none": "No bots to add yet.",
+      "display": "Show as",
+      "card": "Card",
+      "avatar": "Avatar"
     }
   }
 }

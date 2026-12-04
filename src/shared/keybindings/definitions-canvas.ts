@@ -71,6 +71,7 @@ export const KEYBINDING_DEFINITION_CANVAS: readonly KeybindingDefinition[] = [
     allowBareCharacterKeybindings: undefined,
     allowShiftOnlyKeybindings: true
   },
+  canvasTool('canvas.newBot', 'Add bot', 'B', ['bot', 'add']),
   {
     id: 'canvas.board.new',
     title: 'New board',

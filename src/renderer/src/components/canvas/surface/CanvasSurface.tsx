@@ -14,6 +14,7 @@ import '@xyflow/react/style.css'
 import './canvas.css'
 import { focusSurfaceOnPointerDown } from '../create/surface-pointer-focus'
 import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
+import { BotNodePicker } from '../live/BotNodePicker'
 import { CanvasPropertiesBar } from '../properties/CanvasPropertiesBar'
 import { CanvasToolbar } from '../toolbar/CanvasToolbar'
 import { InkDraftLayer } from '../ink/InkDraftLayer'
@@ -193,6 +194,7 @@ function BoardFlow({
       <CanvasZoomControls />
       <CanvasShortcuts root={root} boardId={boardId} />
       <CanvasCreatePopover boardId={boardId} />
+      <BotNodePicker boardId={boardId} />
       <CommentComposer boardId={boardId} />
       {children}
     </ReactFlow>

@@ -168,7 +168,9 @@ export function CanvasCreatePopover({ boardId }: { boardId: string }): React.JSX
   const request = useCanvasStore((s) => s.createRequest)
   const clearCreate = useCanvasStore((s) => s.clearCreate)
   const board = useCanvasStore((s) => s.boardsById[boardId])
-  const { workspaces, activeId } = useCanvasWorkspaces(request !== null)
+  // Bot requests open BotNodePicker instead.
+  const paneRequest = request?.kind === 'bot' ? null : request
+  const { workspaces, activeId } = useCanvasWorkspaces(paneRequest !== null)
   const [picked, setPicked] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
   React.useEffect(() => {
@@ -176,17 +178,17 @@ export function CanvasCreatePopover({ boardId }: { boardId: string }): React.JSX
       setPicked(null)
     }
   }, [request])
-  if (!request) {
+  if (!paneRequest) {
     return null
   }
   const known = (id: string | null | undefined): string | null =>
     id && workspaces.some((workspace) => workspace.id === id) ? id : null
   const worktreeId =
     known(picked) ?? known(board?.defaultWorkspace?.worktreeId) ?? known(activeId) ?? null
-  const screen = flow.flowToScreenPosition(request.point)
+  const screen = flow.flowToScreenPosition(paneRequest.point)
   const run = (what: CanvasCreateWhat): void => {
     if (worktreeId && !busy) {
-      startCreate({ boardId, worktreeId, point: request.point, what }, setBusy, clearCreate)
+      startCreate({ boardId, worktreeId, point: paneRequest.point, what }, setBusy, clearCreate)
     }
   }
   return (
@@ -202,7 +204,7 @@ export function CanvasCreatePopover({ boardId }: { boardId: string }): React.JSX
         ) : (
           <>
             <WorkspaceRow boardId={boardId} worktreeId={worktreeId} onPick={setPicked} />
-            {!worktreeId ? null : request.kind === 'agent' ? (
+            {!worktreeId ? null : paneRequest.kind === 'agent' ? (
               <AgentList worktreeId={worktreeId} onSelect={run} />
             ) : (
               <div className="p-1.5">

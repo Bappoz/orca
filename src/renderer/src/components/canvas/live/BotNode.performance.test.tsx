@@ -79,7 +79,8 @@ function props(botId: string): NodeProps<BotNodeType> {
   const data: BotNodeData = {
     kind: 'bot',
     itemId: `ci_${botId}`,
-    itemRev: 1,
+    rev: 1,
+    locked: false,
     target: LOCAL,
     botId,
     display: 'avatar',

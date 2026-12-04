@@ -14,7 +14,8 @@ const DEFAULT_SIZE: Record<CanvasItemDraft['kind'], { w: number; h: number }> = 
   frame: { w: 640, h: 400 },
   arrow: { w: 0, h: 0 },
   comment: { w: 32, h: 32 },
-  pane: { w: 480, h: 320 }
+  pane: { w: 480, h: 320 },
+  bot: { w: 256, h: 176 }
 }
 
 export function canvasCreateGeometry(

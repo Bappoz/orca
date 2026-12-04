@@ -43,6 +43,7 @@ const COMMANDS = [
   'canvas.toggleMinimap',
   'canvas.newAgent',
   'canvas.newTerminal',
+  'canvas.newBot',
   'canvas.board.new',
   'canvas.board.next',
   'canvas.board.previous',
@@ -113,7 +114,7 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       store.setActiveTool(action.tool)
       return
     }
-    const requestCreateAtPointer = (kind: 'agent' | 'terminal'): void => {
+    const requestCreateAtPointer = (kind: 'agent' | 'terminal' | 'bot'): void => {
       const seen = pointer.current
       const node = root.current
       const point = seen
@@ -131,6 +132,7 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       'canvas.toggleMinimap': store.toggleMinimap,
       'canvas.newAgent': () => requestCreateAtPointer('agent'),
       'canvas.newTerminal': () => requestCreateAtPointer('terminal'),
+      'canvas.newBot': () => requestCreateAtPointer('bot'),
       'canvas.board.new': () =>
         void store.createBoard(t('canvas.board.untitled', 'Untitled board')),
       'canvas.board.next': () => stepBoard(1),

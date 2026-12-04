@@ -9,6 +9,7 @@ import { buildCommentNodes, type CommentPin } from '../comments/comment-nodes'
 import { useCommentViewStore } from '../comments/comment-view-store'
 import { buildWhiteboardNodes } from '../whiteboard/whiteboard-nodes'
 import type { WhiteboardNode } from '../whiteboard/whiteboard-node-types'
+import { useBotCanvasPanes, useBotWorkerEdges } from './BotNodes'
 import { dragStopOps } from './live-drag-ops'
 import {
   claimGeometry,
@@ -63,10 +64,13 @@ export function useLiveLayer(
       ),
     [board.items, board.pins, board.runs, runs, endedPaneKeys, collapsed, now]
   )
+  const botPanes = useBotCanvasPanes(built.nodes)
   const whiteboard = React.useMemo(
-    () => buildWhiteboardNodes(board.items, built.nodes),
-    [board.items, built.nodes]
+    () => buildWhiteboardNodes(board.items, built.nodes, botPanes),
+    [board.items, built.nodes, botPanes]
   )
+  const botEdges = useBotWorkerEdges(board.id, board.items, botPanes)
+  const edges = React.useMemo(() => [...built.edges, ...botEdges], [built.edges, botEdges])
   const merged = React.useMemo<CanvasNode[]>(() => {
     const parents = [...whiteboard, ...built.nodes]
     return [...parents, ...buildCommentNodes(board.items, parents, showResolved)]
@@ -184,5 +188,5 @@ export function useLiveLayer(
     (_event, _node, dragged) => persistDrag(dragged),
     [persistDrag]
   )
-  return { nodes, edges: built.edges, onNodesChange, onNodeDragStart, onNodeDragStop }
+  return { nodes, edges, onNodesChange, onNodeDragStart, onNodeDragStop }
 }

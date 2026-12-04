@@ -2,6 +2,7 @@ import React from 'react'
 import {
   ArrowUpRight,
   Bot,
+  BotMessageSquare,
   Circle,
   Diamond,
   Eraser,
@@ -43,7 +44,12 @@ import { useCommentViewStore } from '../comments/comment-view-store'
 
 type ToolbarItem =
   | { kind: 'tool'; tool: CanvasTool; icon: LucideIcon; actionId: KeybindingActionId }
-  | { kind: 'create'; id: 'agent' | 'terminal'; icon: LucideIcon; actionId: KeybindingActionId }
+  | {
+      kind: 'create'
+      id: 'agent' | 'terminal' | 'bot'
+      icon: LucideIcon
+      actionId: KeybindingActionId
+    }
   | { kind: 'shape' }
   | { kind: 'soon'; id: string; icon: LucideIcon; actionId?: KeybindingActionId }
   | { kind: 'separator'; id: string }
@@ -54,6 +60,7 @@ const ITEMS: readonly ToolbarItem[] = [
   { kind: 'separator', id: 's1' },
   { kind: 'create', id: 'agent', icon: Bot, actionId: 'canvas.newAgent' },
   { kind: 'create', id: 'terminal', icon: SquareTerminal, actionId: 'canvas.newTerminal' },
+  { kind: 'create', id: 'bot', icon: BotMessageSquare, actionId: 'canvas.newBot' },
   { kind: 'separator', id: 's2' },
   { kind: 'tool', tool: 'note', icon: StickyNote, actionId: 'canvas.tool.note' },
   { kind: 'tool', tool: 'text', icon: Type, actionId: 'canvas.tool.text' },
@@ -75,6 +82,7 @@ function useItemLabel(id: string): string {
     hand: t('canvas.tool.hand', 'Hand'),
     agent: t('canvas.tool.agent', 'New agent'),
     terminal: t('canvas.tool.terminal', 'Terminal'),
+    bot: t('canvas.tool.bot', 'Add bot'),
     note: t('canvas.tool.note', 'Note'),
     text: t('canvas.tool.text', 'Text'),
     shape: t('canvas.tool.shape', 'Shape'),

@@ -34,6 +34,8 @@ export function createItem(
 /** The kind and the fields only that kind has; a comment opens its thread with the writer's body. */
 function ownFields(draft: CreateDraft, actor: CanvasActor, deps: Deps): Record<string, unknown> {
   switch (draft.kind) {
+    case 'bot':
+      return { kind: draft.kind, bot: draft.bot, display: draft.display }
     case 'ink':
       return {
         kind: draft.kind,

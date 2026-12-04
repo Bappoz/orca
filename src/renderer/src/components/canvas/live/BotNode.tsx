@@ -64,7 +64,8 @@ const MAX_WORKER_CHIPS = 3
 export type BotNodeData = {
   kind: 'bot'
   itemId: string
-  itemRev: number
+  rev: number
+  locked: boolean
   target: CanvasTarget
   botId: string
   display: 'avatar' | 'card'
