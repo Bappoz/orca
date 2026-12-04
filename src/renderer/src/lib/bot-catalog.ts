@@ -2,9 +2,11 @@
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
+import type { BotCanvasAskResult } from '../../../shared/bots/bot-canvas-ask'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
   applyBotUpdates,
+  type BotCanvasAskParams,
   type BotCreateParams,
   type BotDeleteParams,
   type BotSessionStartParams,
@@ -299,6 +301,20 @@ export async function takeOverWorkspace(
     botId: bot.id
   })
   return sessionId
+}
+
+/** Asks the bot about a board selection; its host leaves the comment and sends the turn. */
+export function askCanvasBot(
+  bot: BotRef,
+  params: Omit<BotCanvasAskParams, 'botId'>
+): Promise<BotCanvasAskResult> {
+  // A new chat starts an agent before the turn goes, which outlasts the default wait.
+  return callBotRpc<BotCanvasAskResult>(
+    bot,
+    'bots.canvasAsk',
+    { ...params, botId: bot.id },
+    { timeoutMs: 90_000 }
+  )
 }
 
 export { readBotAvatarPng, readBotGenerationRevision, uploadBotAvatar } from './bot-avatar-rpc'

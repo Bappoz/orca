@@ -9,20 +9,22 @@ export function CommentTextArea({
   text,
   onChange,
   onSubmit,
-  disabled = false
+  disabled = false,
+  maxLength = CANVAS_MAX_TEXT_CHARS
 }: {
   label: string
   text: string
   onChange: (text: string) => void
   onSubmit: () => void
   disabled?: boolean
+  maxLength?: number
 }): React.JSX.Element {
   return (
     <Textarea
       autoFocus
       aria-label={label}
       value={text}
-      maxLength={CANVAS_MAX_TEXT_CHARS}
+      maxLength={maxLength}
       disabled={disabled}
       className="min-h-20 resize-none"
       onChange={(event) => onChange(event.target.value)}

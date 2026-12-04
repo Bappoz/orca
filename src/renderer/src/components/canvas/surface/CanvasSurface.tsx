@@ -12,6 +12,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/style.css'
 import './canvas.css'
+import { AskBotAction } from '../ask/AskBotAction'
+import { canvasAskContextMenu } from '../ask/canvas-ask-context-menu'
 import { focusSurfaceOnPointerDown } from '../create/surface-pointer-focus'
 import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
 import { BotNodeLinksContext } from '../live/BotNodeEdges'
@@ -165,6 +167,7 @@ function BoardFlow({
       }
       onNodeDoubleClick={tool === 'comment' ? undefined : (_event, node) => openLive(node.id)}
       zoomOnDoubleClick={tool !== 'comment'}
+      {...canvasAskContextMenu(boardId, flow)}
       onNodeDragStart={live.onNodeDragStart}
       onNodeDragStop={live.onNodeDragStop}
       // Delete is the canvas.delete shortcut, which removes whiteboard items through the undo stack;
@@ -218,6 +221,7 @@ function BoardFlow({
       <CanvasShortcuts root={root} boardId={boardId} />
       <CanvasCreatePopover boardId={boardId} />
       <BotNodePicker boardId={boardId} />
+      <AskBotAction boardId={boardId} />
       <CommentComposer boardId={boardId} />
       {children}
     </ReactFlow>

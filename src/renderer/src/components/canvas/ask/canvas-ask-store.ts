@@ -1,0 +1,52 @@
+import type { Node, ReactFlowInstance } from '@xyflow/react'
+import { create } from 'zustand'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { useAppStore } from '@/store'
+import { useCanvasStore } from '../state/canvas-store'
+import { canvasAskSelection, type CanvasAskSelection } from './canvas-ask-selection'
+
+type Point = { x: number; y: number }
+
+type CanvasAskState = {
+  request: { boardId: string; selection: CanvasAskSelection; key: number } | null
+  /** The context menu, at window coordinates, over the nodes it would ask about. */
+  menu: { boardId: string; at: Point; nodes: Node[] } | null
+}
+
+export const useCanvasAskStore = create<CanvasAskState>(() => ({ request: null, menu: null }))
+
+let opened = 0
+
+export function askSelectionOf(
+  boardId: string,
+  nodes: readonly Node[],
+  flow: Pick<ReactFlowInstance, 'getInternalNode'>
+): CanvasAskSelection | null {
+  const board = useCanvasStore.getState().boardsById[boardId]
+  return board && selectBotsEnabled(useAppStore.getState())
+    ? canvasAskSelection(
+        nodes,
+        board,
+        (node) => flow.getInternalNode(node.id)?.internals.positionAbsolute ?? node.position
+      )
+    : null
+}
+
+/** Every trigger (button, shortcut, menu) opens the same popover; false when nothing can be asked. */
+export function openCanvasAsk(
+  boardId: string,
+  nodes: readonly Node[],
+  flow: Pick<ReactFlowInstance, 'getInternalNode'>
+): boolean {
+  const selection = askSelectionOf(boardId, nodes, flow)
+  if (!selection) {
+    return false
+  }
+  opened += 1
+  useCanvasAskStore.setState({ request: { boardId, selection, key: opened }, menu: null })
+  return true
+}
+
+export function closeCanvasAsk(): void {
+  useCanvasAskStore.setState({ request: null, menu: null })
+}

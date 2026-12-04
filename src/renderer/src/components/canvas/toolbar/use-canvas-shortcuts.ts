@@ -19,6 +19,7 @@ import { redoBoard, undoBoard } from '../undo/canvas-undo-actions'
 import { useCanvasLivePane } from '../focus/canvas-live-pane'
 import { canvasLiveKeyAction } from '../focus/canvas-live-keys'
 import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
+import { openCanvasAsk } from '../ask/canvas-ask-store'
 import { useCommentViewStore } from '../comments/comment-view-store'
 
 const TOOL_ACTIONS: readonly (readonly [KeybindingActionId, CanvasTool])[] = [
@@ -44,6 +45,7 @@ const COMMANDS = [
   'canvas.newAgent',
   'canvas.newTerminal',
   'canvas.newBot',
+  'canvas.askBot',
   'canvas.board.new',
   'canvas.board.next',
   'canvas.board.previous',
@@ -133,6 +135,12 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       'canvas.newAgent': () => requestCreateAtPointer('agent'),
       'canvas.newTerminal': () => requestCreateAtPointer('terminal'),
       'canvas.newBot': () => requestCreateAtPointer('bot'),
+      'canvas.askBot': () =>
+        openCanvasAsk(
+          boardId,
+          flow.getNodes().filter((node) => node.selected),
+          flow
+        ),
       'canvas.board.new': () =>
         void store.createBoard(t('canvas.board.untitled', 'Untitled board')),
       'canvas.board.next': () => stepBoard(1),

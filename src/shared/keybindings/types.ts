@@ -155,6 +155,7 @@ export type KeybindingActionId =
   | 'canvas.newAgent'
   | 'canvas.newTerminal'
   | 'canvas.newBot'
+  | 'canvas.askBot'
   | 'canvas.board.new'
   | 'canvas.board.next'
   | 'canvas.board.previous'

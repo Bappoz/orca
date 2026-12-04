@@ -73,6 +73,11 @@ export const KEYBINDING_DEFINITION_CANVAS: readonly KeybindingDefinition[] = [
   },
   canvasTool('canvas.newBot', 'Add bot', 'B', ['bot', 'add']),
   {
+    ...canvasTool('canvas.askBot', 'Ask bot', 'Shift+B', ['bot', 'ask']),
+    allowBareCharacterKeybindings: undefined,
+    allowShiftOnlyKeybindings: true
+  },
+  {
     id: 'canvas.board.new',
     title: 'New board',
     group: 'Canvas',
