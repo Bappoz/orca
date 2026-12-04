@@ -38,7 +38,7 @@ function matchCreates(
   if (!creates.length) {
     return []
   }
-  const kinds = new Set(creates.map((op) => op.item.kind))
+  const kinds = new Set<CanvasItem['kind']>(creates.map((op) => op.item.kind))
   const possible = board.items.filter(
     (item) =>
       item.author.kind === 'user' &&
