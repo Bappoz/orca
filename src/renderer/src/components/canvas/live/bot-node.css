@@ -1,0 +1,45 @@
+/* Bot node motion. Reduced motion, a hidden window and offscreen nodes all stay still. */
+.canvas-bot-paused .canvas-bot-picture {
+  filter: saturate(0.15);
+}
+
+.canvas-bot-paused .canvas-bot-surface {
+  background: color-mix(in srgb, var(--card) 60%, var(--muted));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-bot-working .canvas-bot-picture {
+    animation: canvas-bot-bob 1.6s ease-in-out infinite;
+  }
+  .canvas-bot-cue-nudge .canvas-bot-picture {
+    animation: canvas-bot-nudge 400ms ease-in-out 1;
+  }
+  .canvas-bot-cue-settle .canvas-bot-picture {
+    animation: canvas-bot-settle 480ms ease-out 1;
+  }
+}
+
+.canvas-bot-hidden .canvas-bot-picture {
+  animation-play-state: paused;
+}
+
+@keyframes canvas-bot-bob {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes canvas-bot-nudge {
+  35% {
+    transform: translateX(-2px);
+  }
+  70% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes canvas-bot-settle {
+  50% {
+    transform: scale(1.04);
+  }
+}
