@@ -85,8 +85,14 @@ function useHomeWorkspaceBots(workspaceId: string | null): readonly Bot[] {
   return useBots(botsEnabled && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder')
 }
 
+/** The workspace on screen names only its own host's bot: two hosts can share a home's id. */
 export function useBotForWorkspace(workspaceId: string | null): Bot | null {
-  return findBotByWorkspace(useHomeWorkspaceBots(workspaceId), workspaceId)
+  const hostId = useAppStore((state) =>
+    state.activeWorktreeId === workspaceId
+      ? (state.activeWorkspaceExecutionHostId ?? undefined)
+      : undefined
+  )
+  return findBotByWorkspace(useHomeWorkspaceBots(workspaceId), workspaceId, hostId)
 }
 
 const NO_BOTS: readonly Bot[] = []
