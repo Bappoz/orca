@@ -16,7 +16,7 @@ const chat = vi.hoisted(() => ({
   sends: [] as { sessionId: string; personsMessage?: boolean }[],
   closed: [] as string[],
   recordFault: false,
-  whileStarting: () => {},
+  whileStarting: (): unknown => undefined,
   /** What the host does with a turn; set per test. */
   take: async (): Promise<unknown> => ({}),
   host: null as unknown,
@@ -34,7 +34,7 @@ vi.mock('../../../bots/bot-chat-session', async (actual) => {
   return {
     ...real,
     startBotSession: async () => {
-      chat.whileStarting()
+      await chat.whileStarting()
       return 'chat-new'
     },
     closeBotSession: async (_runtime: unknown, sessionId: string) => {
@@ -96,19 +96,19 @@ afterEach(() => {
   chat.sends.length = 0
   chat.closed.length = 0
   chat.recordFault = false
-  chat.whileStarting = () => {}
+  chat.whileStarting = () => undefined
   chat.take = queued
   chat.hostRef.current = null
 })
 
 type DispatchContext = Parameters<RpcDispatcher['dispatch']>[1]
 
-function setup(runtime = new OrcaRuntimeService(memoryCanvasStore().store)) {
+async function setup(runtime = new OrcaRuntimeService(memoryCanvasStore().store)) {
   vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
   vi.spyOn(runtime.bots, 'list').mockReturnValue([BOT])
   const canvas: CanvasService = runtime.getCanvasService()
   const board = canvas.createBoard({ kind: 'user' }, { name: 'B' })
-  const { upserted } = canvas.apply({ kind: 'user' }, board.id, [
+  const { upserted } = await canvas.apply({ kind: 'user' }, board.id, [
     { op: 'create', item: { kind: 'note', markdown: 'hi', color: 'default' } }
   ])
   const noteId = upserted[0].id
@@ -138,7 +138,7 @@ function setup(runtime = new OrcaRuntimeService(memoryCanvasStore().store)) {
   const comments = () => canvas.getBoard(board.id).items.filter((item) => item.kind === 'comment')
   const replyFirst = (then: () => Promise<unknown>) => async () => {
     const [comment] = comments()
-    canvas.apply({ kind: 'cli' }, board.id, [
+    await canvas.apply({ kind: 'cli' }, board.id, [
       { op: 'comment-reply', id: comment.id, body: 'on it' }
     ])
     return then()
@@ -155,7 +155,7 @@ const paired = (over: object = {}): DispatchContext => ({
 describe('bots.canvasAsk authority', () => {
   it('takes a person at the desktop or a paired window that says it is one', async () => {
     for (const context of [{ caller: { kind: 'desktop' as const } }, paired()]) {
-      const { ask, comments } = setup()
+      const { ask, comments } = await setup()
       await expect(ask('home', context)).resolves.toMatchObject({ ok: true })
       expect(comments()).toHaveLength(1)
     }
@@ -168,7 +168,7 @@ describe('bots.canvasAsk authority', () => {
       paired({ clientCapabilities: [] })
     ]
     for (const context of refusedCallers) {
-      const { ask, comments } = setup()
+      const { ask, comments } = await setup()
       await expect(ask('new', context)).resolves.toMatchObject({ ok: false })
       expect(comments()).toHaveLength(0)
     }
@@ -181,7 +181,7 @@ describe('bots.canvasAsk authority', () => {
     try {
       const boards = new OrcaRuntimeService(memoryCanvasStore().store)
       vi.spyOn(harness.runtime, 'getCanvasService').mockReturnValue(boards.getCanvasService())
-      const { ask, comments } = setup(harness.runtime)
+      const { ask, comments } = await setup(harness.runtime)
       await expect(
         ask('home', undefined, {
           orchestrationCompatibilityEvidence: { agentSessionId: SESSION_X }
@@ -200,7 +200,7 @@ describe('bots.canvasAsk delivery', () => {
     const sessionId = where === 'home' ? 'chat-home' : 'chat-new'
 
     it(`writes the comment before the ${where} chat is told, so the bot can answer at once`, async () => {
-      const { ask, comments, replyFirst } = setup()
+      const { ask, comments, replyFirst } = await setup()
       chat.take = replyFirst(queued)
       await expect(ask(where)).resolves.toMatchObject({
         ok: true,
@@ -213,7 +213,7 @@ describe('bots.canvasAsk delivery', () => {
     })
 
     it(`takes the comment back when the ${where} chat refuses the turn`, async () => {
-      const { ask, comments } = setup()
+      const { ask, comments } = await setup()
       chat.take = refused
       await expect(ask(where)).resolves.toMatchObject({ ok: false })
       expect(comments()).toHaveLength(0)
@@ -221,7 +221,7 @@ describe('bots.canvasAsk delivery', () => {
     })
 
     it(`keeps an answered comment and its ${where} chat even when the turn is refused`, async () => {
-      const { ask, comments, replyFirst } = setup()
+      const { ask, comments, replyFirst } = await setup()
       chat.take = replyFirst(refused)
       await expect(ask(where)).resolves.toMatchObject({ ok: false })
       expect(comments()).toHaveLength(1)
@@ -229,7 +229,7 @@ describe('bots.canvasAsk delivery', () => {
     })
 
     it(`keeps both and says unknown when the ${where} send fails after it started`, async () => {
-      const { ask, comments } = setup()
+      const { ask, comments } = await setup()
       chat.take = async () => {
         throw new Error('host socket closed')
       }
@@ -244,7 +244,7 @@ describe('bots.canvasAsk delivery', () => {
   }
 
   it('takes the comment back when the chat fails before the send starts', async () => {
-    const { ask, comments } = setup()
+    const { ask, comments } = await setup()
     chat.recordFault = true
     await expect(ask('new')).resolves.toMatchObject({ ok: false })
     expect(comments()).toHaveLength(0)
@@ -253,7 +253,7 @@ describe('bots.canvasAsk delivery', () => {
   })
 
   it('sends nothing when the selected item is deleted while the new chat is made', async () => {
-    const { ask, canvas, board, noteId } = setup()
+    const { ask, canvas, board, noteId } = await setup()
     chat.whileStarting = () =>
       canvas.apply({ kind: 'user' }, board.id, [{ op: 'delete', id: noteId, expectedRev: 1 }])
     await expect(ask('new')).resolves.toMatchObject({ ok: false })
