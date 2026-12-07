@@ -39,6 +39,7 @@ async function relinkNewTab({
 }: RelinkInput): Promise<void> {
   let mayBeLinked = false
   try {
+    signal.throwIfAborted()
     for (let attempt = 0; attempt < 2; attempt++) {
       const fresh = await readBrowserBoard(boardId, signal)
       const current = fresh.board.items.find((entry) => entry.id === item.id)
@@ -136,7 +137,8 @@ export async function openCanvasBrowser(
       target,
       'browser.tabCreate',
       { worktree, url: url.href, activate: false, waitForRegistration: true },
-      options
+      // Keep the receipt after admission so cancellation can close an unlinked tab.
+      { admissionSignal: signal, wake: true, expectedEnvironmentPairingRevision }
     )
     pageId = result.browserPageId
     await relinkNewTab({

@@ -8,7 +8,8 @@ import { PropertyButton } from '../properties/PropertyButton'
 import { reportCanvasFailure } from '../state/canvas-store'
 import { canvasBrowserRpcTarget, linkedCanvasPage } from './canvas-browser-route'
 import { refreshCanvasSnapshot } from './canvas-browser-writes'
-import { openCanvasBrowser } from './open-canvas-browser'
+import { focusCanvasBrowser } from '../focus/focus-canvas-browser'
+import { useCanvasLivePane } from '../focus/canvas-live-pane'
 import { useBrowserSnapshotPermission } from './use-browser-snapshot-permission'
 import { BrowserSendPinsButton } from './BrowserSendPinsButton'
 
@@ -27,25 +28,23 @@ export function BrowserNodeActions({
   const operation = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => () => operation.current?.abort(), [boardId, item.id])
-  const run = (action: 'open' | 'refresh'): void => {
+  const opening = useCanvasLivePane(
+    ({ pendingBrowser }) => pendingBrowser?.boardId === boardId && pendingBrowser.nodeId === item.id
+  )
+  const refresh = (): void => {
     if (operation.current) {
       return
     }
     const controller = new AbortController()
     operation.current = controller
     setBusy(true)
-    const failure =
-      action === 'open'
-        ? t('canvas.browser.openFailed', 'Could not open the tab.')
-        : t(
-            'canvas.browser.refreshFailed',
-            'Could not save the new snapshot. The previous snapshot and pins are still on the board.'
-          )
+    const failure = t(
+      'canvas.browser.refreshFailed',
+      'Could not save the new snapshot. The previous snapshot and pins are still on the board.'
+    )
     void Promise.resolve()
       .then(async () => {
-        if (action === 'open') {
-          await openCanvasBrowser(boardId, item, controller.signal)
-        } else if (await permitCapture()) {
+        if (await permitCapture()) {
           await refreshCanvasSnapshot(boardId, item, controller.signal)
         }
       })
@@ -66,14 +65,14 @@ export function BrowserNodeActions({
       <PropertyButton
         icon={RefreshCw}
         label={t('canvas.browser.refreshSnapshot', 'Refresh snapshot')}
-        disabled={busy || !targetAvailable || !pageKnown || item.locked}
-        onClick={() => run('refresh')}
+        disabled={busy || opening || !targetAvailable || !pageKnown || item.locked}
+        onClick={refresh}
       />
       <PropertyButton
         icon={ExternalLink}
         label={t('canvas.browser.openAsTab', 'Open as tab')}
         disabled={busy || !targetAvailable}
-        onClick={() => run('open')}
+        onClick={() => void focusCanvasBrowser(boardId, item.id)}
       />
       <BrowserSendPinsButton boardId={boardId} item={item} destination="agent" />
       {botsEnabled ? (

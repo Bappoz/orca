@@ -19,7 +19,7 @@ import { redoBoard, undoBoard } from '../undo/canvas-undo-actions'
 import { useCanvasLivePane } from '../focus/canvas-live-pane'
 import { canvasLiveKeyAction } from '../focus/canvas-live-keys'
 import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
-import type { CanvasBrowserFocus } from '../focus/use-canvas-browser-focus'
+import { focusCanvasBrowser } from '../focus/focus-canvas-browser'
 import { openCanvasAsk, openCanvasPrompt } from '../ask/canvas-ask-store'
 import { useCommentViewStore } from '../comments/comment-view-store'
 
@@ -106,11 +106,7 @@ function stepBoard(direction: 1 | -1): void {
 }
 
 /** Canvas keys from the app keyboard router; `root` bounds where they count. */
-export function useCanvasShortcuts(
-  root: RefObject<HTMLElement | null>,
-  boardId: string,
-  browserFocus: CanvasBrowserFocus
-): void {
+export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId: string): void {
   const flow = useReactFlow()
   const openLive = useCanvasLiveFocus(boardId)
   const t = useTranslate()
@@ -193,29 +189,22 @@ export function useCanvasShortcuts(
       if (!node || !canvasShortcutAllowed(event, node)) {
         return
       }
-      // Escape in the properties bar only returns focus; capture would otherwise act on it first.
+      const slot = useCanvasLivePane.getState()
+      // Let the properties bar return keyboard focus after canceling a pending tab open.
       if (
         event.key === 'Escape' &&
         event.target instanceof Element &&
         event.target.closest('[data-canvas-properties-bar]')
       ) {
-        return
-      }
-      if (
-        event.key === 'Escape' &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !event.shiftKey &&
-        browserFocus.cancel()
-      ) {
-        event.preventDefault()
-        event.stopPropagation()
+        if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+          slot.cancelBrowser(boardId)
+        }
         return
       }
       if (
         event.key === 'Escape' &&
         !event.repeat &&
+        slot.pendingBrowser?.boardId !== boardId &&
         useCanvasStore.getState().activeTool === 'comment'
       ) {
         event.preventDefault()
@@ -243,25 +232,26 @@ export function useCanvasShortcuts(
       }
       // Enter and Esc are fixed Focus keys, not catalog actions: the canvas scope has no
       // Enter/Esc entries, and rebinding Esc would collide with the terminal's interrupt.
+      const focused = slot.live ?? slot.pendingBrowser
       const live = canvasLiveKeyAction(
         event,
-        flow.getNodes().filter((node) => node.selected),
-        useCanvasLivePane.getState().live
+        selected,
+        focused?.boardId === boardId ? focused : null
       )
       if (live) {
         event.preventDefault()
         event.stopPropagation()
         if (live.kind === 'close') {
-          useCanvasLivePane.getState().close()
+          slot.close(boardId)
         } else if (!event.repeat && live.kind === 'edit') {
           const target = flow.getNodes().find((candidate) => candidate.id === live.nodeId)
           if (target) {
+            slot.cancelBrowser(boardId)
             openNodeDraft(boardId, target)
           }
         } else if (!event.repeat && live.kind === 'browser') {
-          browserFocus.open(live.nodeId)
+          void focusCanvasBrowser(boardId, live.nodeId)
         } else if (!event.repeat) {
-          browserFocus.cancel()
           openLive(live.nodeId)
         }
         return
@@ -292,5 +282,5 @@ export function useCanvasShortcuts(
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [boardId, browserFocus, flow, openLive, root, run])
+  }, [boardId, flow, openLive, root, run])
 }

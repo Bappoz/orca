@@ -18,6 +18,8 @@ vi.mock('@xyflow/react', async (importOriginal) => {
 vi.mock('../toolbar/CanvasToolbar', () => ({ CanvasToolbar: () => null }))
 vi.mock('./CanvasZoomControls', () => ({ CanvasZoomControls: () => null }))
 vi.mock('../toolbar/use-canvas-shortcuts', () => ({ useCanvasShortcuts: () => {} }))
+const focusCanvasBrowser = vi.hoisted(() => vi.fn())
+vi.mock('../focus/focus-canvas-browser', () => ({ focusCanvasBrowser }))
 
 const applyOps = vi.hoisted(() => vi.fn())
 vi.mock('../state/canvas-board-client', () => ({ applyOps }))
@@ -26,10 +28,37 @@ const { CanvasSurface } = await import('./CanvasSurface')
 
 const { forgetCanvasHistory } = await import('../undo/canvas-undo-history')
 
-beforeEach(() => forgetCanvasHistory('b1'))
+beforeEach(() => {
+  forgetCanvasHistory('b1')
+  focusCanvasBrowser.mockClear()
+})
 afterEach(cleanup)
 
 describe('CanvasSurface flow wiring', () => {
+  it('does not open the browser when a resize handle or control takes the double click', () => {
+    render(<CanvasSurface boardId="b1" />)
+    const node: Node = {
+      id: 'browser',
+      position: { x: 0, y: 0 },
+      data: { kind: 'browser', itemId: 'browser' }
+    }
+    const onDoubleClick = flowProps.last?.onNodeDoubleClick
+    if (typeof onDoubleClick !== 'function') {
+      throw new Error('Missing node double-click handler')
+    }
+    const handle = document.createElement('div')
+    handle.className = 'react-flow__resize-control'
+    for (const target of [
+      handle,
+      document.createElement('input'),
+      document.createElement('button')
+    ]) {
+      onDoubleClick({ target }, node)
+    }
+    expect(focusCanvasBrowser).not.toHaveBeenCalled()
+    onDoubleClick({ target: document.createElement('div') }, node)
+    expect(focusCanvasBrowser).toHaveBeenCalledWith('b1', 'browser')
+  })
   // Deleting from the board is a PR 5 tool; React Flow's default Backspace would drop live cards
   // from the local view only, until the next rebuild brings them back.
   it('turns off the delete key', () => {

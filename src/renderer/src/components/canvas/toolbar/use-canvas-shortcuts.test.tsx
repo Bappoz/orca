@@ -18,6 +18,8 @@ vi.mock('@/i18n/use-translate', () => ({
 }))
 vi.mock('@/lib/keyboard/shortcut-platform', () => ({ getShortcutPlatform: () => 'linux' }))
 vi.mock('../focus/use-canvas-live-focus', () => ({ useCanvasLiveFocus: () => vi.fn() }))
+const focusCanvasBrowser = vi.hoisted(() => vi.fn())
+vi.mock('../focus/focus-canvas-browser', () => ({ focusCanvasBrowser }))
 
 const history = vi.hoisted(() => ({
   undoBoard: vi.fn(),
@@ -40,10 +42,12 @@ vi.mock('@/lib/keyboard/app-keyboard-router', () => ({
 
 const { useCanvasShortcuts } = await import('./use-canvas-shortcuts')
 const { useCanvasStore } = await import('../state/canvas-store')
+const { useCanvasLivePane } = await import('../focus/canvas-live-pane')
+const { useNoteDraftStore } = await import('../whiteboard/note-draft-store')
 
 function Harness(): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
-  useCanvasShortcuts(ref, 'b1', { open: () => {}, cancel: () => false })
+  useCanvasShortcuts(ref, 'b1')
   return (
     <div ref={ref} data-testid="root" tabIndex={-1}>
       <input data-testid="field" />
@@ -53,10 +57,11 @@ function Harness(): React.JSX.Element {
   )
 }
 
-function press(target: Element, init: KeyboardEventInit): void {
+function press(target: Element, init: KeyboardEventInit): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
   Object.defineProperty(event, 'target', { value: target })
   act(() => listeners.forEach((fn) => fn(event)))
+  return event
 }
 
 beforeEach(() => {
@@ -65,10 +70,40 @@ beforeEach(() => {
   history.deleteWhiteboardSelection.mockReset()
   flow.getNodes.mockReturnValue([])
   useCanvasStore.setState(useCanvasStore.getInitialState(), true)
+  focusCanvasBrowser.mockClear()
 })
 afterEach(() => {
   cleanup()
   listeners.clear()
+  useCanvasLivePane.getState().close()
+  useNoteDraftStore.setState(useNoteDraftStore.getInitialState(), true)
+})
+
+it('routes Enter for a selected browser while inputs retain their keys', () => {
+  flow.getNodes.mockReturnValue([{ id: 'browser', selected: true, data: { kind: 'browser' } }])
+  const { getByTestId } = render(<Harness />)
+  expect(press(getByTestId('field'), { key: 'Enter' }).defaultPrevented).toBe(false)
+  expect(press(getByTestId('note'), { key: 'Enter' }).defaultPrevented).toBe(false)
+  expect(focusCanvasBrowser).not.toHaveBeenCalled()
+  expect(press(getByTestId('root'), { key: 'Enter' }).defaultPrevented).toBe(true)
+  expect(focusCanvasBrowser).toHaveBeenCalledWith('b1', 'browser')
+})
+
+it('Escape releases a pending browser on this board and leaves the next Escape alone', () => {
+  const { getByTestId } = render(<Harness />)
+  const target = getByTestId('root')
+  const request = useCanvasLivePane.getState().startBrowser('b1', 'browser')
+  expect(press(target, { key: 'Escape' }).defaultPrevented).toBe(true)
+  expect(request?.controller.signal.aborted).toBe(true)
+  expect(press(target, { key: 'Escape' }).defaultPrevented).toBe(false)
+})
+
+it('starting a draft cancels pending browser focus', () => {
+  const { getByTestId } = render(<Harness />)
+  flow.getNodes.mockReturnValue([{ id: 'draft', selected: true, data: { kind: 'note' } }])
+  const request = useCanvasLivePane.getState().startBrowser('b1', 'browser')
+  press(getByTestId('root'), { key: 'Enter' })
+  expect(request?.controller.signal.aborted).toBe(true)
 })
 
 it('leaves Enter on a focused toolbar button alone when a comment is selected', () => {

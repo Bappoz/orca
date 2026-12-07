@@ -23,7 +23,7 @@ function Capture({
   root: React.RefObject<HTMLElement | null>
 }) {
   const flow = useReactFlow<CommentPin>()
-  useCanvasShortcuts(root, 'b1', { open: () => {}, cancel: () => false })
+  useCanvasShortcuts(root, 'b1')
   React.useEffect(() => ready(flow), [flow, ready])
   return null
 }

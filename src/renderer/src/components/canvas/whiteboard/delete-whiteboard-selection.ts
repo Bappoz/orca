@@ -7,6 +7,7 @@ import { deleteWhiteboardOps, deleteCanvasItemOps } from './delete-whiteboard-op
 import { deleteUndoFits } from '../undo/canvas-delete-undo-budget'
 import { isBrowserPinDetach } from '../../../../../shared/canvas/canvas-browser-source'
 import { CANVAS_MAX_OPS_PER_APPLY } from '../../../../../shared/canvas/canvas-model'
+import { useCanvasLivePane } from '../focus/canvas-live-pane'
 
 /** Deletes the selected whiteboard items as one recorded batch; failures are toasted. */
 export async function deleteWhiteboardSelection(
@@ -74,6 +75,14 @@ async function deleteSelection(
       }
     )
     return
+  }
+  const slot = useCanvasLivePane.getState()
+  const pending = slot.pendingBrowser
+  if (
+    pending?.boardId === boardId &&
+    ops.some((op) => op.op === 'delete' && op.id === pending.nodeId)
+  ) {
+    slot.cancelBrowser(boardId)
   }
   await applyUserOps(boardId, ops).catch((error: unknown) =>
     reportCanvasFailure(error, translate('canvas.whiteboard.deleteFailed', 'Could not delete'))
