@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { newAgentPromptOutcome } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
@@ -38,7 +39,13 @@ export type CanvasCreateWorkspace = { id: string; name: string }
 export type CanvasCreateWhat =
   | { kind: 'agent'; option: TabAgentLaunchOption }
   /** The workspace's default agent, started with the first prompt Ask AI built for it. */
-  | { kind: 'default-agent'; agent: TuiAgent; prompt: string }
+  | {
+      kind: 'default-agent'
+      agent: TuiAgent
+      prompt: string
+      /** Receives whether the prompt reached the agent, apart from the pane being placed. */
+      onDelivery?: (delivered: Promise<boolean>) => void
+    }
   | { kind: 'terminal' }
 
 /** The board's identity for the agent: the CLI reads it to target `canvas.*` calls. */
@@ -206,6 +213,16 @@ export async function createCanvasPane(args: {
       return failed(translate('canvas.create.notTerminal', 'This agent did not open a terminal.'))
     }
     tabId = outcome.surface.tabId
+    if (what.kind === 'default-agent') {
+      // No delivery promise means the prompt's fate is unknown, never delivered.
+      what.onDelivery?.(
+        outcome.promptDeliveryResult
+          ? newAgentPromptOutcome({ delivery: outcome.promptDeliveryResult }).then(
+              (result) => result.delivered
+            )
+          : Promise.resolve(false)
+      )
+    }
   } else {
     try {
       tabId = useAppStore.getState().createTab(worktreeId, undefined, undefined, {

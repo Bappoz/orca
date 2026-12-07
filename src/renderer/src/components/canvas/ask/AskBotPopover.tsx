@@ -71,11 +71,14 @@ export function AskChips({
 export function AskBotForm({
   boardId,
   selection,
-  onDone
+  onDone,
+  draft
 }: {
   boardId: string
   selection: CanvasAskSelection
   onDone: () => void
+  /** The caller keeps the text, so it survives this form unmounting. */
+  draft?: { text: string; onChange: (text: string) => void }
 }): React.JSX.Element {
   const t = useTranslate()
   const enabled = useBotsEnabled()
@@ -84,7 +87,9 @@ export function AskBotForm({
   const bots = React.useMemo(() => sortBotsBySidebarOrder(listed), [listed])
   const [pickedKey, setPickedKey] = React.useState<string | null>(null)
   const [chat, setChat] = React.useState<'home' | 'new'>('home')
-  const [objective, setObjective] = React.useState('')
+  const [ownObjective, setOwnObjective] = React.useState('')
+  const objective = draft?.text ?? ownObjective
+  const setObjective = draft?.onChange ?? setOwnObjective
   const [busy, setBusy] = React.useState(false)
   const [outcome, setOutcome] = React.useState<Outcome | null>(null)
   const sending = React.useRef(false)

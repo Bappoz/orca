@@ -6,31 +6,37 @@ import { CommentTextArea } from '@/components/canvas/comments/CommentTextArea'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { resolveDefaultAgentForWorktreeNewTab } from '@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'
-import { useAppStore } from '@/store'
 import { BOT_CANVAS_ASK_OBJECTIVE_MAX } from '../../../../../shared/bots/bot-canvas-ask'
 import { WorkspaceRow } from '../create/CanvasCreatePopover'
-import {
-  createCanvasPane,
-  resolveCanvasWorkspaceId,
-  useCanvasWorkspaces
-} from '../create/use-canvas-create'
+import { resolveCanvasWorkspaceId, useCanvasWorkspaces } from '../create/use-canvas-create'
+import { useCanvasBoardHost } from '../state/canvas-board-host'
 import { useCanvasStore } from '../state/canvas-store'
 import { AskBotForm, AskChips } from './AskBotPopover'
-import { canvasAgentPrompt } from './canvas-agent-prompt'
+import { canAskAgentOnBoard } from './canvas-ask-agent-availability'
 import { closeCanvasPrompt, useCanvasAskStore } from './canvas-ask-store'
+import { startCanvasAgentAsk, type AgentAskStart } from './start-canvas-agent-ask'
 
 type Destination = 'agent' | 'bot'
 type Prompt = NonNullable<ReturnType<typeof useCanvasAskStore.getState>['prompt']>
 
+type AgentPhase =
+  | { kind: 'editing' }
+  | { kind: 'busy' }
+  /** The agent is open; the objective stays until its prompt is confirmed. */
+  | { kind: 'sending' }
+  | { kind: 'unsent'; prompt: string; copied: boolean }
+
 function AgentAskForm({
   prompt,
+  objective,
+  onObjectiveChange,
   onDone
 }: {
   prompt: Prompt
+  objective: string
+  onObjectiveChange: (objective: string) => void
   onDone: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -38,8 +44,7 @@ function AgentAskForm({
   const board = useCanvasStore((s) => s.boardsById[boardId])
   const { workspaces, activeId } = useCanvasWorkspaces(true)
   const [picked, setPicked] = React.useState<string | null>(null)
-  const [objective, setObjective] = React.useState('')
-  const [busy, setBusy] = React.useState(false)
+  const [phase, setPhase] = React.useState<AgentPhase>({ kind: 'editing' })
   const sending = React.useRef(false)
   const worktreeId = resolveCanvasWorkspaceId({
     workspaces,
@@ -47,36 +52,36 @@ function AgentAskForm({
     boardDefaultId: board?.defaultWorkspace?.worktreeId,
     picked
   })
-  const ready = Boolean(board && worktreeId) && objective.trim() !== '' && !busy
+  const locked = phase.kind !== 'editing'
+  const ready = Boolean(board && worktreeId) && objective.trim() !== '' && !locked
 
   const send = async (): Promise<void> => {
     if (!board || !worktreeId || !ready || sending.current) {
       return
     }
     sending.current = true
-    setBusy(true)
-    try {
-      const agent = await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, worktreeId)
-      if (!agent) {
-        toast.error(translate('canvas.ask.noAgent', 'No agent is available in this workspace.'))
-        return
-      }
-      const done = await createCanvasPane({
-        boardId,
-        worktreeId,
-        point,
-        what: {
-          kind: 'default-agent',
-          agent,
-          prompt: canvasAgentPrompt({ agent, board, selection, objective: objective.trim() })
-        }
-      })
-      if (done) {
-        onDone()
-      }
-    } finally {
-      sending.current = false
-      setBusy(false)
+    setPhase({ kind: 'busy' })
+    const started = await startCanvasAgentAsk({
+      board,
+      worktreeId,
+      point,
+      selection,
+      objective: objective.trim()
+    }).catch((): AgentAskStart => ({ kind: 'not-started' }))
+    sending.current = false
+    if (started.kind === 'no-agent') {
+      toast.error(t('canvas.ask.noAgent', 'No agent is available in this workspace.'))
+    }
+    if (started.kind !== 'started') {
+      setPhase({ kind: 'editing' })
+      return
+    }
+    setPhase({ kind: 'sending' })
+    const delivered = await started.delivered.catch(() => false)
+    if (delivered) {
+      onDone()
+    } else {
+      setPhase({ kind: 'unsent', prompt: started.prompt, copied: false })
     }
   }
 
@@ -103,14 +108,41 @@ function AgentAskForm({
         label={t('canvas.ask.agentObjective', 'What should the agent do?')}
         placeholder={t('canvas.ask.agentObjective', 'What should the agent do?')}
         text={objective}
-        onChange={setObjective}
+        onChange={onObjectiveChange}
         onSubmit={() => void send()}
-        disabled={busy}
+        disabled={locked}
         maxLength={BOT_CANVAS_ASK_OBJECTIVE_MAX}
       />
-      <Button size="sm" disabled={!ready} onClick={() => void send()}>
-        {busy ? t('canvas.ask.starting', 'Starting…') : t('canvas.ask.agentSend', 'Ask agent')}
-      </Button>
+      {phase.kind === 'unsent' ? (
+        <div role="alert" className="flex flex-col gap-2">
+          <p className="text-xs text-destructive">
+            {t(
+              'canvas.ask.agentUnsent',
+              'The agent opened, but the prompt may not have reached it. Copy it to paste yourself.'
+            )}
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              void window.api.ui.writeClipboardText(phase.prompt)
+              setPhase({ ...phase, copied: true })
+            }}
+          >
+            {phase.copied
+              ? t('canvas.ask.agentCopied', 'Copied')
+              : t('canvas.ask.agentCopy', 'Copy prompt')}
+          </Button>
+        </div>
+      ) : (
+        <Button size="sm" disabled={!ready} onClick={() => void send()}>
+          {phase.kind === 'busy'
+            ? t('canvas.ask.starting', 'Starting…')
+            : phase.kind === 'sending'
+              ? t('canvas.ask.agentSending', 'Sending to the agent…')
+              : t('canvas.ask.agentSend', 'Ask agent')}
+        </Button>
+      )}
     </div>
   )
 }
@@ -121,15 +153,24 @@ export function CanvasPromptBar({ boardId }: { boardId: string }): React.JSX.Ele
   const prompt = useCanvasAskStore((s) => s.prompt)
   const botsEnabled = useBotsEnabled()
   const promptKey = prompt?.key
+  const boardHost = useCanvasBoardHost()
   const [destination, setDestination] = React.useState<Destination>('agent')
+  const [agentObjective, setAgentObjective] = React.useState('')
+  const [botObjective, setBotObjective] = React.useState('')
   // A prompt left by another board, or by a board that closed, is not this surface's.
   React.useEffect(() => () => closeCanvasPrompt(), [boardId])
-  React.useEffect(() => setDestination('agent'), [promptKey])
+  React.useEffect(() => {
+    setDestination('agent')
+    setAgentObjective('')
+    setBotObjective('')
+  }, [promptKey])
   if (prompt?.boardId !== boardId) {
     return null
   }
   const close = (): void => closeCanvasPrompt(prompt.key)
   const botSelection = botsEnabled ? prompt.selection : null
+  const agentAvailable = canAskAgentOnBoard(boardHost)
+  const shown: Destination = agentAvailable ? destination : 'bot'
   return (
     <Panel
       position="bottom-center"
@@ -145,16 +186,18 @@ export function CanvasPromptBar({ boardId }: { boardId: string }): React.JSX.Ele
         <ToggleGroup
           type="single"
           variant="segmented-card"
-          value={destination}
+          value={shown}
           onValueChange={(value) => {
-            if (value === 'agent' || (value === 'bot' && botSelection)) {
+            if ((value === 'agent' && agentAvailable) || (value === 'bot' && botSelection)) {
               setDestination(value)
             }
           }}
           aria-label={t('canvas.ask.destination', 'Ask')}
           className="flex-1"
         >
-          <ToggleGroupItem value="agent">{t('canvas.ask.agent', 'Default agent')}</ToggleGroupItem>
+          <ToggleGroupItem value="agent" disabled={!agentAvailable}>
+            {t('canvas.ask.agent', 'Default agent')}
+          </ToggleGroupItem>
           <ToggleGroupItem value="bot" disabled={!botSelection}>
             {t('canvas.ask.bot', 'Bot')}
           </ToggleGroupItem>
@@ -168,11 +211,31 @@ export function CanvasPromptBar({ boardId }: { boardId: string }): React.JSX.Ele
           <X className="size-4" />
         </Button>
       </div>
-      {destination === 'bot' && botSelection ? (
-        <AskBotForm boardId={boardId} selection={botSelection} onDone={close} />
-      ) : (
-        <AgentAskForm key={prompt.key} prompt={prompt} onDone={close} />
+      {agentAvailable ? null : (
+        <p className="mb-2 text-xs text-muted-foreground">
+          {t('canvas.ask.agentPaired', 'Agents cannot start from a board on a paired server yet.')}
+        </p>
       )}
+      {/* Hidden, not unmounted: a send in progress and the picked workspace survive a switch. */}
+      {agentAvailable ? (
+        <div hidden={shown !== 'agent'}>
+          <AgentAskForm
+            key={prompt.key}
+            prompt={prompt}
+            objective={agentObjective}
+            onObjectiveChange={setAgentObjective}
+            onDone={close}
+          />
+        </div>
+      ) : null}
+      {shown === 'bot' && botSelection ? (
+        <AskBotForm
+          boardId={boardId}
+          selection={botSelection}
+          onDone={close}
+          draft={{ text: botObjective, onChange: setBotObjective }}
+        />
+      ) : null}
     </Panel>
   )
 }

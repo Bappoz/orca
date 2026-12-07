@@ -32249,7 +32249,12 @@
       "agent": "Default agent",
       "bot": "Bot",
       "close": "Close",
-      "agentPromptUnconfirmed": "The agent opened, but the prompt may not have reached it. Check its terminal."
+      "agentPromptUnconfirmed": "The agent opened, but the prompt may not have reached it. Check its terminal.",
+      "agentSending": "Sending to the agent…",
+      "agentUnsent": "The agent opened, but the prompt may not have reached it. Copy it to paste yourself.",
+      "agentCopy": "Copy prompt",
+      "agentCopied": "Copied",
+      "agentPaired": "Agents cannot start from a board on a paired server yet."
     },
     "browser": {
       "putOnCanvas": "Put on canvas",
