@@ -2,21 +2,36 @@ import { useMemo, useRef } from 'react'
 import { useReactFlow, type XYPosition } from '@xyflow/react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { CANVAS_MAX_OPS_PER_APPLY } from '../../../../../shared/canvas/canvas-model'
+import {
+  CANVAS_MAX_OPS_PER_APPLY,
+  type CanvasInkPoint
+} from '../../../../../shared/canvas/canvas-model'
 import { reportCanvasFailure, useCanvasStore } from '../state/canvas-store'
 import { applyUserOps } from '../undo/apply-user-ops'
 import { deleteUndoFits, InkEraseUndoBudget } from '../undo/canvas-delete-undo-budget'
-import { deleteWhiteboardOps } from '../whiteboard/delete-whiteboard-ops'
-import { inkStrokeHit } from './ink-erase-hit-test'
+import { bboxOverlapsSegment, inkEraseReach } from './ink-erase-hit-test'
+import { cutInkFragments, inkStrokeAbsolutePoints, type InkItem } from './ink-partial-erase'
 import {
-  markErasedStrokes,
-  unmarkErasedStrokes,
-  useInkErasePreview
+  buildPartialEraseOps,
+  inkDraftsToLocalPreview,
+  inkFragmentsToDrafts
+} from './ink-partial-erase-ops'
+import {
+  clearInkErasePreviews,
+  setInkErasePreviews,
+  useInkErasePreview,
+  type InkErasePreviewFragments
 } from './ink-erase-preview-store'
+
+type StrokeEdit = {
+  stroke: InkItem
+  fragments: CanvasInkPoint[][]
+}
 
 type Drag = {
   last: XYPosition
-  hitRevs: Map<string, number>
+  edits: Map<string, StrokeEdit>
+  staleIds: Set<string>
   full: boolean
   undoBudget: InkEraseUndoBudget
 }
@@ -30,7 +45,7 @@ export type InkEraser = {
 
 const boardItems = (boardId: string) => useCanvasStore.getState().boardsById[boardId]?.items ?? []
 
-/** Whole-stroke eraser driven by the canvas draw gesture: marks while dragging, deletes on release. */
+/** Partial-stroke eraser driven by the canvas draw gesture: previews cuts live, commits on release. */
 export function useInkEraser(boardId: string): InkEraser {
   const t = useTranslate()
   const flow = useReactFlow()
@@ -39,29 +54,59 @@ export function useInkEraser(boardId: string): InkEraser {
     const sweep = (current: Drag, events: readonly PointerEvent[]): void => {
       const zoom = flow.getZoom()
       const items = boardItems(boardId)
-      const { marked } = useInkErasePreview.getState()
-      const found: string[] = []
+      const byId = new Map(items.map((item) => [item.id, item]))
+      const goneStale: string[] = []
+      for (const [id, edit] of current.edits) {
+        const live = byId.get(id)
+        if (!live || live.kind !== 'ink' || live.locked === true || live.rev !== edit.stroke.rev) {
+          current.edits.delete(id)
+          current.staleIds.add(id)
+          current.undoBudget.remove(id)
+          goneStale.push(id)
+        }
+      }
+      if (goneStale.length > 0) {
+        clearInkErasePreviews(goneStale)
+      }
+      const { previews } = useInkErasePreview.getState()
+      const previewUpdates: Record<string, InkErasePreviewFragments> = {}
       for (const event of events) {
         const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
         for (const item of items) {
-          // Already marked covers this drag and an earlier delete still in flight.
           if (
             item.kind !== 'ink' ||
             current.full ||
             item.locked === true ||
-            current.hitRevs.has(item.id) ||
-            marked[item.id] ||
-            !inkStrokeHit(item, current.last, point, zoom)
+            current.staleIds.has(item.id)
           ) {
             continue
           }
-          if (current.hitRevs.size < CANVAS_MAX_OPS_PER_APPLY && current.undoBudget.admit(item)) {
-            current.hitRevs.set(item.id, item.rev)
-            found.push(item.id)
+          const existing = current.edits.get(item.id)
+          // Skip strokes from an earlier erase batch still in flight.
+          if (!existing && previews[item.id] !== undefined) {
+            continue
+          }
+          const reach = inkEraseReach(item, zoom)
+          if (!bboxOverlapsSegment(item.x, item.y, item.w, item.h, current.last, point, reach)) {
+            continue
+          }
+          const source = existing ? existing.fragments : [inkStrokeAbsolutePoints(item)]
+          if (source.length === 0) {
+            continue
+          }
+          const cut = cutInkFragments(source, current.last, point, reach)
+          if (!cut.changed) {
+            continue
+          }
+          const drafts = inkFragmentsToDrafts(item, cut.fragments)
+          const status = current.undoBudget.admit(item, drafts)
+          if (status === 'ok') {
+            current.edits.set(item.id, { stroke: item, fragments: cut.fragments })
+            previewUpdates[item.id] = inkDraftsToLocalPreview(drafts, item.x, item.y)
           } else if (!current.full) {
             current.full = true
             toast.info(
-              current.hitRevs.size >= CANVAS_MAX_OPS_PER_APPLY
+              status === 'ops'
                 ? t(
                     'canvas.eraser.limit',
                     'One drag erases at most {{count}} strokes. Drag again to erase more.',
@@ -76,9 +121,7 @@ export function useInkEraser(boardId: string): InkEraser {
         }
         current.last = point
       }
-      if (found.length > 0) {
-        markErasedStrokes(found)
-      }
+      setInkErasePreviews(previewUpdates)
       useInkErasePreview.setState({ ring: { ...current.last, zoom } })
     }
     const take = (): Drag | null => {
@@ -90,22 +133,28 @@ export function useInkEraser(boardId: string): InkEraser {
     const cancel = (): void => {
       const current = take()
       if (current) {
-        unmarkErasedStrokes([...current.hitRevs.keys()])
+        clearInkErasePreviews([...current.edits.keys()])
       }
     }
     return {
       start: (event) => {
         cancel()
-        const present = new Set(boardItems(boardId).map((item) => item.id))
-        unmarkErasedStrokes(
-          Object.keys(useInkErasePreview.getState().marked).filter((id) => !present.has(id))
+        const items = boardItems(boardId)
+        const present = new Set(items.map((item) => item.id))
+        clearInkErasePreviews(
+          Object.keys(useInkErasePreview.getState().previews).filter((id) => !present.has(id))
+        )
+        const boardInkPoints = items.reduce(
+          (sum, item) => sum + (item.kind === 'ink' ? item.points.length : 0),
+          0
         )
         const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
         drag.current = {
           last: point,
-          hitRevs: new Map(),
+          edits: new Map(),
+          staleIds: new Set(),
           full: false,
-          undoBudget: new InkEraseUndoBudget(boardId)
+          undoBudget: new InkEraseUndoBudget(boardId, items.length, boardInkPoints)
         }
         sweep(drag.current, [event])
       },
@@ -124,21 +173,16 @@ export function useInkEraser(boardId: string): InkEraser {
           return
         }
         const items = boardItems(boardId)
-        // Topmost first: undo re-creates in reverse, which keeps the strokes' relative order.
-        const ops = deleteWhiteboardOps(
-          items.toSorted((a, b) => b.z - a.z),
-          items.filter((item) => current.hitRevs.get(item.id) === item.rev).map((item) => item.id),
-          flow.getNodes()
-        )
-        const sent = new Set(ops.map((op) => (op.op === 'delete' ? op.id : null)))
-        const hits = [...current.hitRevs.keys()]
-        unmarkErasedStrokes(hits.filter((id) => !sent.has(id)))
+        const ops = buildPartialEraseOps(items, [...current.edits.values()], flow.getNodes())
+        const sent = new Set(ops.flatMap((op) => (op.op === 'delete' ? [op.id] : [])))
+        const hits = [...current.edits.keys()]
+        clearInkErasePreviews(hits.filter((id) => !sent.has(id)))
         if (ops.length === 0) {
           return
         }
         const board = useCanvasStore.getState().boardsById[boardId]
         if (!board || ops.length > CANVAS_MAX_OPS_PER_APPLY || !deleteUndoFits(board, ops)) {
-          unmarkErasedStrokes(hits)
+          clearInkErasePreviews(hits)
           toast.info(
             t(
               'canvas.undo.requestLimit',
@@ -147,10 +191,17 @@ export function useInkEraser(boardId: string): InkEraser {
           )
           return
         }
-        void applyUserOps(boardId, ops).catch((error: unknown) => {
-          unmarkErasedStrokes(hits)
-          reportCanvasFailure(error, t('canvas.whiteboard.deleteFailed', 'Could not delete'))
-        })
+        const committed = [...sent]
+        void applyUserOps(boardId, ops)
+          .then((receipt) => {
+            if ((useCanvasStore.getState().boardsById[boardId]?.rev ?? 0) >= receipt.rev) {
+              clearInkErasePreviews(committed)
+            }
+          })
+          .catch((error: unknown) => {
+            clearInkErasePreviews(committed)
+            reportCanvasFailure(error, t('canvas.whiteboard.deleteFailed', 'Could not delete'))
+          })
       },
       cancel
     }

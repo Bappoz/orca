@@ -87,4 +87,141 @@ describe('ink undo defaults', () => {
       ]
     })
   })
+
+  it('undoes and redoes a partial-erase split batch in one step, restoring the identical original stroke', async () => {
+    const board = makeBoard({
+      items: [
+        makeFrame('frame'),
+        {
+          id: 'arrow-1',
+          kind: 'arrow',
+          x: 0,
+          y: 0,
+          w: 0,
+          h: 0,
+          z: 2,
+          frameId: null,
+          from: { itemId: 'stroke-1' },
+          to: { x: 300, y: 50 },
+          label: '',
+          author: { kind: 'user' },
+          createdAt: 1,
+          updatedAt: 1,
+          rev: 1
+        },
+        {
+          id: 'stroke-1',
+          kind: 'ink',
+          x: 10,
+          y: 50,
+          w: 100,
+          h: 1,
+          z: 1,
+          frameId: 'frame',
+          stroke: 'blue',
+          strokeWidth: 8,
+          points: [
+            [0, 0, 0.2],
+            [100, 0, 0.8]
+          ],
+          author: { kind: 'user' },
+          createdAt: 1,
+          updatedAt: 1,
+          rev: 1
+        }
+      ]
+    })
+    useCanvasStore.getState().applyFrame('b1', { type: 'snapshot', board })
+    const host = createFakeCanvasHost(board, (frame) =>
+      useCanvasStore.getState().applyFrame('b1', frame)
+    )
+    client.applyOps.mockImplementation(host.applyOps)
+    client.getBoard.mockImplementation(async () => host.snapshot())
+
+    await applyUserOps('b1', [
+      { op: 'update', id: 'arrow-1', expectedRev: 1, patch: { from: { x: 110, y: 50 } } },
+      { op: 'delete', id: 'stroke-1', expectedRev: 1 },
+      {
+        op: 'create',
+        item: {
+          kind: 'ink',
+          x: 10,
+          y: 50,
+          w: 30,
+          h: 1,
+          frameId: 'frame',
+          stroke: 'blue',
+          strokeWidth: 8,
+          points: [
+            [0, 0, 0.2],
+            [30, 0, 0.38]
+          ]
+        }
+      },
+      {
+        op: 'create',
+        item: {
+          kind: 'ink',
+          x: 80,
+          y: 50,
+          w: 30,
+          h: 1,
+          frameId: 'frame',
+          stroke: 'blue',
+          strokeWidth: 8,
+          points: [
+            [0, 0, 0.62],
+            [30, 0, 0.8]
+          ]
+        }
+      }
+    ])
+    expect(host.current().items.filter((item) => item.kind === 'ink')).toHaveLength(2)
+
+    await undoBoard('b1')
+    const restored = host.current().items.filter((item) => item.kind === 'ink')
+    expect(restored).toHaveLength(1)
+    expect(restored[0]).toMatchObject({
+      x: 10,
+      y: 50,
+      w: 100,
+      h: 1,
+      frameId: 'frame',
+      stroke: 'blue',
+      strokeWidth: 8,
+      points: [
+        [0, 0, 0.2],
+        [100, 0, 0.8]
+      ]
+    })
+    expect(host.current().items.find((item) => item.id === 'arrow-1')).toMatchObject({
+      from: { itemId: restored[0].id }
+    })
+
+    await redoBoard('b1')
+    expect(host.current().items.filter((item) => item.kind === 'ink')).toHaveLength(2)
+    expect(host.current().items.find((item) => item.id === 'arrow-1')).toMatchObject({
+      from: { x: 110, y: 50 }
+    })
+
+    await undoBoard('b1')
+    const restoredAgain = host.current().items.filter((item) => item.kind === 'ink')
+    expect(restoredAgain).toHaveLength(1)
+    expect(restoredAgain[0]).toMatchObject({
+      x: 10,
+      y: 50,
+      w: 100,
+      h: 1,
+      frameId: 'frame',
+      stroke: 'blue',
+      strokeWidth: 8,
+      points: [
+        [0, 0, 0.2],
+        [100, 0, 0.8]
+      ]
+    })
+    expect(host.current().items.find((item) => item.id === 'arrow-1')).toMatchObject({
+      from: { itemId: restoredAgain[0].id }
+    })
+  })
 })

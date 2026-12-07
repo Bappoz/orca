@@ -39,20 +39,36 @@ export const InkNode = React.memo(function InkNode({
   )
   const centreLine = React.useMemo(() => inkCentreLinePath(data.points), [data.points])
   const color = explicitColor(data.stroke)
-  const erasing = useInkErasePreview((state) => state.marked[id] === true)
+  const preview = useInkErasePreview((state) => state.previews[id])
+  const previewOutlines = React.useMemo(
+    () => (preview ? preview.map((points) => inkOutlinePath(points, strokeWidth)) : null),
+    [preview, strokeWidth]
+  )
+  const showSelection = selected && (!preview || preview.length > 0)
   return (
-    <div
-      className={`${color ? `canvas-stroke-${color}` : ''} ${erasing ? 'opacity-30' : ''} relative h-full w-full`}
-    >
+    <div className={`${color ? `canvas-stroke-${color}` : ''} relative h-full w-full`}>
       <svg className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
-        <path
-          d={outline}
-          className="fill-[var(--canvas-item-shape-stroke,var(--foreground))]"
-          pointerEvents="visiblePainted"
-        />
-        <InkHitLine path={centreLine} strokeWidth={strokeWidth} />
+        {previewOutlines ? (
+          previewOutlines.map((path, index) => (
+            <path
+              key={index}
+              d={path}
+              className="fill-[var(--canvas-item-shape-stroke,var(--foreground))]"
+              pointerEvents="none"
+            />
+          ))
+        ) : (
+          <>
+            <path
+              d={outline}
+              className="fill-[var(--canvas-item-shape-stroke,var(--foreground))]"
+              pointerEvents="visiblePainted"
+            />
+            <InkHitLine path={centreLine} strokeWidth={strokeWidth} />
+          </>
+        )}
       </svg>
-      {selected ? (
+      {showSelection ? (
         <div className="absolute -inset-1 rounded-sm border border-[var(--ring)]" />
       ) : null}
     </div>
