@@ -232,6 +232,7 @@ function openAgentInNewTab(
       ...(sessionOptions ? { sessionOptions } : {}),
       ...(initialCwd?.trim() ? { cwd: initialCwd } : {}),
       ...(trustWorktreeId ? { trustWorktreeId } : {}),
+      ...(args.startupEnv ? { startupEnv: args.startupEnv } : {}),
       launchSource: launchSource ?? 'tab_bar_quick_launch',
       quickCommandLabel,
       ...(activate === false ? { activate: false } : {}),

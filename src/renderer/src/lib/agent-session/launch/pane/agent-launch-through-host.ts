@@ -22,6 +22,8 @@ export type HostAgentLaunchArgs = {
   agentArgs?: string | null
   cwd?: string
   trustWorktreeId?: string
+  /** Extra pane environment, such as the canvas board the agent was asked to work on. */
+  startupEnv?: Record<string, string>
   /** The launch's session options; the host decodes booleans sent as strings by catalog kind. */
   sessionOptions?: Record<string, SessionOptionValue>
   launchSource?: LaunchSource
@@ -75,6 +77,7 @@ export function launchAgentThroughHost(args: HostAgentLaunchArgs): {
     pendingStartup: {
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       command: '',
+      ...(args.startupEnv ? { env: args.startupEnv } : {}),
       launchAgent: args.agent,
       agentLaunch: {
         launch: launchParams(args),

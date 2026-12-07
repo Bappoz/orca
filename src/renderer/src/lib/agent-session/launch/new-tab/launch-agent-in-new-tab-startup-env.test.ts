@@ -15,6 +15,9 @@ function funnelStore(): LaunchFunnelStore {
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => mocks.store } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), message: vi.fn() } }))
 vi.mock('@/diagnostics/telemetry/telemetry', () => ({ track: vi.fn() }))
+vi.mock('@/lib/agent-session/launch/prompt/launch-agent-tab-prompt-paste', () => ({
+  pasteAgentLaunchPromptOnceReady: vi.fn(() => new Promise(() => {}))
+}))
 
 const { launchAgentInNewTabWithOutcome } = await import('./launch-agent-in-new-tab')
 
@@ -50,5 +53,23 @@ describe('launchAgentInNewTabWithOutcome startupEnv', () => {
     )
     expect(funnelStore().createTab).toHaveBeenCalled()
     expect(launchedStartupEnv()?.ORCA_CANVAS_BOARD_ID).toBeUndefined()
+  })
+
+  it('carries startupEnv into the pane of a prompt launched through the host', () => {
+    launchAgentInNewTabWithOutcome(
+      {
+        requestId: 'req-3',
+        agent: 'claude',
+        worktreeId: 'wt-1',
+        prompt: 'Tidy the board',
+        promptDelivery: 'submit-after-ready',
+        startupEnv: { ORCA_CANVAS_BOARD_ID: 'b1' }
+      },
+      false
+    )
+    const options: { pendingStartup?: { agentLaunch?: unknown; env?: Record<string, string> } } =
+      funnelStore().createTab.mock.calls[0]?.[3] ?? {}
+    expect(options.pendingStartup?.agentLaunch).toBeDefined()
+    expect(options.pendingStartup?.env).toEqual({ ORCA_CANVAS_BOARD_ID: 'b1' })
   })
 })
