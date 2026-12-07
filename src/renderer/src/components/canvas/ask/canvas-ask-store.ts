@@ -11,25 +11,67 @@ type CanvasAskState = {
   request: { boardId: string; selection: CanvasAskSelection; key: number } | null
   /** The context menu, at window coordinates, over the nodes it would ask about. */
   menu: { boardId: string; at: Point; nodes: Node[] } | null
+  /** The Ask AI prompt bar; no selection means the whole board. */
+  prompt: {
+    boardId: string
+    selection: CanvasAskSelection | null
+    point: Point
+    key: number
+  } | null
 }
 
-export const useCanvasAskStore = create<CanvasAskState>(() => ({ request: null, menu: null }))
+export const useCanvasAskStore = create<CanvasAskState>(() => ({
+  request: null,
+  menu: null,
+  prompt: null
+}))
 
 let opened = 0
 
-export function askSelectionOf(
+function boardSelectionOf(
   boardId: string,
   nodes: readonly Node[],
   flow: Pick<ReactFlowInstance, 'getInternalNode'>
 ): CanvasAskSelection | null {
   const board = useCanvasStore.getState().boardsById[boardId]
-  return board && selectBotsEnabled(useAppStore.getState())
+  return board
     ? canvasAskSelection(
         nodes,
         board,
         (node) => flow.getInternalNode(node.id)?.internals.positionAbsolute ?? node.position
       )
     : null
+}
+
+export function askSelectionOf(
+  boardId: string,
+  nodes: readonly Node[],
+  flow: Pick<ReactFlowInstance, 'getInternalNode'>
+): CanvasAskSelection | null {
+  return selectBotsEnabled(useAppStore.getState()) ? boardSelectionOf(boardId, nodes, flow) : null
+}
+
+/** Ask AI works without bots: an agent can take any selection, or the whole board. */
+export function openCanvasPrompt(
+  boardId: string,
+  nodes: readonly Node[],
+  flow: Pick<ReactFlowInstance, 'getInternalNode'>,
+  fallbackPoint: Point
+): void {
+  const selection = boardSelectionOf(boardId, nodes, flow)
+  opened += 1
+  useCanvasAskStore.setState({
+    prompt: { boardId, selection, point: selection?.at ?? fallbackPoint, key: opened },
+    request: null,
+    menu: null
+  })
+}
+
+export function closeCanvasPrompt(key?: number): void {
+  if (key !== undefined && useCanvasAskStore.getState().prompt?.key !== key) {
+    return
+  }
+  useCanvasAskStore.setState({ prompt: null })
 }
 
 /** Every trigger (button, shortcut, menu) opens the same popover; false when nothing can be asked. */

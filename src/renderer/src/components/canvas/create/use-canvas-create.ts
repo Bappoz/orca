@@ -29,6 +29,7 @@ import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CanvasPaneRef } from '../../../../../shared/canvas/canvas-model'
 import { reportCanvasFailure } from '../state/canvas-store'
 import { placeCanvasPane } from './place-canvas-pane'
@@ -36,6 +37,8 @@ import { placeCanvasPane } from './place-canvas-pane'
 export type CanvasCreateWorkspace = { id: string; name: string }
 export type CanvasCreateWhat =
   | { kind: 'agent'; option: TabAgentLaunchOption }
+  /** The workspace's default agent, started with the first prompt Ask AI built for it. */
+  | { kind: 'default-agent'; agent: TuiAgent; prompt: string }
   | { kind: 'terminal' }
 
 /** The board's identity for the agent: the CLI reads it to target `canvas.*` calls. */
@@ -73,6 +76,18 @@ export function localCanvasWorkspaces(state: WorkspaceOwnerState): CanvasCreateW
     }
   }
   return workspaces
+}
+
+/** Picked, else the board's default, else the active workspace; null when none is a known local one. */
+export function resolveCanvasWorkspaceId(args: {
+  workspaces: readonly CanvasCreateWorkspace[]
+  activeId: string | null
+  boardDefaultId: string | null | undefined
+  picked: string | null
+}): string | null {
+  const known = (id: string | null | undefined): string | null =>
+    id && args.workspaces.some((workspace) => workspace.id === id) ? id : null
+  return known(args.picked) ?? known(args.boardDefaultId) ?? known(args.activeId) ?? null
 }
 
 export function useCanvasWorkspaces(open: boolean): {
@@ -149,22 +164,36 @@ export async function createCanvasPane(args: {
   const { boardId, worktreeId, point, what } = args
   const startupEnv = boardEnv(boardId)
   let tabId: string
-  if (what.kind === 'agent') {
-    const { option } = what
+  if (what.kind !== 'terminal') {
+    const option = what.kind === 'agent' ? what.option : null
+    const agent = what.kind === 'agent' ? what.option.agent : what.agent
     const outcome = launchAgentInNewTabWithOutcome({
       requestId: createNonSecureContextUuid(),
-      agent: option.agent,
+      agent,
       worktreeId,
       requestedSurface: 'terminal',
-      ...(option.row?.executionHostId
+      ...(option?.row?.executionHostId
         ? { selectedExecutionHostId: option.row.executionHostId }
         : {}),
-      ...(option.setup
+      ...(option?.setup
         ? agentPickerFreshLaunchInputs(
             option.setup,
             { surface: 'terminal', executionHostId: option.row?.executionHostId },
             option.pickerEntry
           )
+        : {}),
+      ...(what.kind === 'default-agent'
+        ? {
+            prompt: what.prompt,
+            promptDelivery: 'submit-after-ready' as const,
+            onPromptDeliveryUnconfirmed: () =>
+              toast.warning(
+                translate(
+                  'canvas.ask.agentPromptUnconfirmed',
+                  'The agent opened, but the prompt may not have reached it. Check its terminal.'
+                )
+              )
+          }
         : {}),
       startupEnv,
       activate: false

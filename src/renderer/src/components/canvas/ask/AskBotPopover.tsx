@@ -25,7 +25,7 @@ type Outcome =
   | { kind: 'refused'; message: string }
   | { kind: 'unknown'; bot: Bot & BotOnHost; sessionId: string | null }
 
-function AskChips({
+export function AskChips({
   boardId,
   selection
 }: {
@@ -68,7 +68,7 @@ function AskChips({
   )
 }
 
-function AskBotForm({
+export function AskBotForm({
   boardId,
   selection,
   onDone

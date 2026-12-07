@@ -43,6 +43,8 @@ import { useRovingToolbarFocus } from './use-roving-toolbar-focus'
 import type { CanvasTool } from '../state/canvas-tools'
 import type { CanvasShapeVariant } from '../whiteboard/place-whiteboard-item'
 import { canvasCenterPoint } from './use-canvas-shortcuts'
+import { openCanvasPrompt } from '../ask/canvas-ask-store'
+import { CanvasViewOptionsMenu } from './CanvasViewOptionsMenu'
 import { useCommentViewStore } from '../comments/comment-view-store'
 
 type ToolbarItem =
@@ -54,7 +56,7 @@ type ToolbarItem =
       actionId: KeybindingActionId
     }
   | { kind: 'shape' }
-  | { kind: 'soon'; id: string; icon: LucideIcon; actionId?: KeybindingActionId }
+  | { kind: 'ask'; id: string; icon: LucideIcon; actionId: KeybindingActionId }
   | { kind: 'separator'; id: string }
 
 const ITEMS: readonly ToolbarItem[] = [
@@ -75,7 +77,7 @@ const ITEMS: readonly ToolbarItem[] = [
   { kind: 'separator', id: 's3' },
   { kind: 'tool', tool: 'comment', icon: MessageSquare, actionId: 'canvas.tool.comment' },
   { kind: 'separator', id: 's4' },
-  { kind: 'soon', id: 'askAi', icon: WandSparkles, actionId: 'canvas.askAi' }
+  { kind: 'ask', id: 'askAi', icon: WandSparkles, actionId: 'canvas.askAi' }
 ]
 
 function useItemLabel(id: string): string {
@@ -106,7 +108,6 @@ function ToolbarButton({
   icon: Icon,
   actionId,
   active,
-  disabled,
   onClick,
   menu
 }: {
@@ -114,11 +115,9 @@ function ToolbarButton({
   icon: LucideIcon
   actionId?: KeybindingActionId
   active?: boolean
-  disabled?: boolean
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
   menu?: React.ReactNode
 }): React.JSX.Element {
-  const t = useTranslate()
   const label = useItemLabel(id)
   const shortcut = useShortcutKeyDetails(actionId ?? 'canvas.tool.select')
   const button = (
@@ -127,7 +126,6 @@ function ToolbarButton({
       variant={active ? 'secondary' : 'ghost'}
       aria-label={label}
       aria-pressed={menu ? undefined : active}
-      disabled={disabled}
       onClick={onClick}
     >
       <Icon className="size-4" />
@@ -136,16 +134,13 @@ function ToolbarButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {/* A disabled button gets no pointer events, so the tooltip hangs on a wrapper. */}
         <span className="inline-flex">
           {menu ? <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger> : button}
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom">
         <span className="flex items-center gap-2">
-          <span>
-            {disabled ? t('canvas.tool.soon', '{{label}} (coming soon)', { label }) : label}
-          </span>
+          <span>{label}</span>
           {actionId && shortcut.keys.length > 0 ? (
             <ShortcutKeyCombo keys={shortcut.keys} size="compact" />
           ) : null}
@@ -203,12 +198,14 @@ function ShapeToolButton({ active }: { active: boolean }): React.JSX.Element {
 }
 
 export function CanvasToolbar({
+  boardId,
   chooseFiles,
   cancelFiles
 }: {
+  boardId: string
   chooseFiles?: () => void
   cancelFiles?: () => void
-} = {}): React.JSX.Element {
+}): React.JSX.Element {
   const t = useTranslate()
   const showResolved = useCommentViewStore((s) => s.showResolved)
   const activeTool = useCanvasStore((s) => s.activeTool)
@@ -261,7 +258,18 @@ export function CanvasToolbar({
             id={item.id}
             icon={item.icon}
             actionId={item.actionId}
-            disabled
+            onClick={(event) => {
+              const canvas = event.currentTarget.closest('.react-flow')
+              const point = canvas
+                ? canvasCenterPoint(canvas, flow)
+                : flow.screenToFlowPosition({ x: 0, y: 0 })
+              openCanvasPrompt(
+                boardId,
+                flow.getNodes().filter((n) => n.selected),
+                flow,
+                point
+              )
+            }}
           />
         )
       )}
@@ -279,6 +287,7 @@ export function CanvasToolbar({
       >
         {t('canvas.comment.showResolved', 'Show resolved')}
       </Button>
+      <CanvasViewOptionsMenu />
     </Panel>
   )
 }

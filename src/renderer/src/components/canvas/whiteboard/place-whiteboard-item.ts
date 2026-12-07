@@ -1,5 +1,9 @@
 import type { XYPosition } from '@xyflow/react'
-import type { CANVAS_SHAPES, CanvasItem } from '../../../../../shared/canvas/canvas-model'
+import type {
+  CANVAS_SHAPES,
+  CanvasColor,
+  CanvasItem
+} from '../../../../../shared/canvas/canvas-model'
 import type { CanvasItemDraft, CanvasOp } from '../../../../../shared/canvas/canvas-ops'
 import type { CanvasTool } from '../state/canvas-tools'
 import { containingFrameId } from './frame-membership'
@@ -10,12 +14,17 @@ export function whiteboardCreateOp(
   tool: CanvasTool,
   point: XYPosition,
   shapeVariant: CanvasShapeVariant,
-  items: readonly CanvasItem[]
+  items: readonly CanvasItem[],
+  noteColor?: CanvasColor
 ): Extract<CanvasOp, { op: 'create' }> | null {
   let item: CanvasItemDraft
   switch (tool) {
     case 'note':
-      item = { kind: 'note', markdown: '' }
+      item = {
+        kind: 'note',
+        markdown: '',
+        ...(noteColor && noteColor !== 'default' ? { color: noteColor } : {})
+      }
       break
     case 'text':
       item = { kind: 'text', text: '' }

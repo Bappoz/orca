@@ -18,12 +18,13 @@ import { useCanvasStore, reportCanvasFailure } from '../state/canvas-store'
 import { setBoardSettings } from '../state/canvas-board-client'
 import {
   createCanvasPane,
+  resolveCanvasWorkspaceId,
   useCanvasAgentOptions,
   useCanvasWorkspaces,
   type CanvasCreateWhat
 } from './use-canvas-create'
 
-function WorkspaceRow({
+export function WorkspaceRow({
   boardId,
   worktreeId,
   onPick
@@ -181,10 +182,12 @@ export function CanvasCreatePopover({ boardId }: { boardId: string }): React.JSX
   if (!paneRequest) {
     return null
   }
-  const known = (id: string | null | undefined): string | null =>
-    id && workspaces.some((workspace) => workspace.id === id) ? id : null
-  const worktreeId =
-    known(picked) ?? known(board?.defaultWorkspace?.worktreeId) ?? known(activeId) ?? null
+  const worktreeId = resolveCanvasWorkspaceId({
+    workspaces,
+    activeId,
+    boardDefaultId: board?.defaultWorkspace?.worktreeId,
+    picked
+  })
   const screen = flow.flowToScreenPosition(paneRequest.point)
   const run = (what: CanvasCreateWhat): void => {
     if (worktreeId && !busy) {

@@ -19,7 +19,7 @@ import { redoBoard, undoBoard } from '../undo/canvas-undo-actions'
 import { useCanvasLivePane } from '../focus/canvas-live-pane'
 import { canvasLiveKeyAction } from '../focus/canvas-live-keys'
 import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
-import { openCanvasAsk } from '../ask/canvas-ask-store'
+import { openCanvasAsk, openCanvasPrompt } from '../ask/canvas-ask-store'
 import { useCommentViewStore } from '../comments/comment-view-store'
 
 const TOOL_ACTIONS: readonly (readonly [KeybindingActionId, CanvasTool])[] = [
@@ -35,7 +35,6 @@ const TOOL_ACTIONS: readonly (readonly [KeybindingActionId, CanvasTool])[] = [
   ['canvas.tool.comment', 'comment']
 ]
 
-// Ask AI stays out until its prompt bar exists, so `/` still reaches whatever has focus.
 const COMMANDS = [
   'canvas.zoomIn',
   'canvas.zoomOut',
@@ -45,6 +44,7 @@ const COMMANDS = [
   'canvas.newAgent',
   'canvas.newTerminal',
   'canvas.newBot',
+  'canvas.askAi',
   'canvas.askBot',
   'canvas.board.new',
   'canvas.board.next',
@@ -135,6 +135,15 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       'canvas.newAgent': () => requestCreateAtPointer('agent'),
       'canvas.newTerminal': () => requestCreateAtPointer('terminal'),
       'canvas.newBot': () => requestCreateAtPointer('bot'),
+      'canvas.askAi': () => {
+        const node = root.current
+        openCanvasPrompt(
+          boardId,
+          flow.getNodes().filter((n) => n.selected),
+          flow,
+          node ? canvasCenterPoint(node, flow) : { x: 0, y: 0 }
+        )
+      },
       'canvas.askBot': () =>
         openCanvasAsk(
           boardId,

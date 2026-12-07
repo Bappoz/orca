@@ -32037,7 +32037,6 @@
       "frame": "Frame",
       "comment": "Comment",
       "askAi": "Ask AI",
-      "soon": "{{label}} (coming soon)",
       "eraser": "Eraser",
       "paletteLabel": "Canvas tools",
       "bot": "Add bot"
@@ -32240,7 +32239,17 @@
       "openHistory": "Open the bot's history",
       "items": "Items: {{count}}",
       "frames": "Frames: {{count}}",
-      "runs": "Runs: {{count}}"
+      "runs": "Runs: {{count}}",
+      "noAgent": "No agent is available in this workspace.",
+      "wholeBoard": "Whole board",
+      "agentObjective": "What should the agent do?",
+      "starting": "Starting…",
+      "agentSend": "Ask agent",
+      "destination": "Ask",
+      "agent": "Default agent",
+      "bot": "Bot",
+      "close": "Close",
+      "agentPromptUnconfirmed": "The agent opened, but the prompt may not have reached it. Check its terminal."
     },
     "browser": {
       "putOnCanvas": "Put on canvas",
@@ -32297,6 +32306,26 @@
       "deleteWithPins": "Delete browser item",
       "askBotPins": "Ask bot about pins",
       "askBotPinLimit": "Ask about up to {{count}} pins at a time."
+    },
+    "view": {
+      "background": {
+        "dots": "Dots",
+        "lines": "Lines",
+        "none": "None",
+        "label": "Background"
+      },
+      "edges": {
+        "default": "By message type",
+        "curved": "Curved",
+        "step": "Stepped",
+        "straight": "Straight",
+        "label": "Connections"
+      },
+      "title": "View options",
+      "messageAnimations": "Animate messages",
+      "snapToGrid": "Snap to grid",
+      "minimapDefault": "Show minimap",
+      "noteColor": "New note color"
     }
   }
 }

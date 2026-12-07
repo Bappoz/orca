@@ -13,6 +13,7 @@ import {
 import '@xyflow/react/style.css'
 import './canvas.css'
 import { AskBotAction } from '../ask/AskBotAction'
+import { CanvasPromptBar } from '../ask/CanvasPromptBar'
 import { canvasAskContextMenu } from '../ask/canvas-ask-context-menu'
 import { focusSurfaceOnPointerDown } from '../create/surface-pointer-focus'
 import { CanvasCreatePopover } from '../create/CanvasCreatePopover'
@@ -38,6 +39,7 @@ import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
 import { LIVE_EDGE_TYPES, LIVE_NODE_TYPES } from '../live/live-flow-types'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 
+const CANVAS_GRID = 20
 const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 1 }
 const EMPTY_BOARD_ITEMS: CanvasBoard['items'] = []
 
@@ -82,6 +84,7 @@ function BoardFlow({
   const files = useFileNodeIntake(boardId, root, filePicker)
   const tool = useCanvasStore((s) => s.activeTool)
   const minimapOpen = useCanvasStore((s) => s.minimapOpen)
+  const { background, snapToGrid } = useCanvasStore((s) => s.viewOptions)
   const setViewport = useCanvasStore((s) => s.setViewport)
   const board = useCanvasStore((s) => s.boardsById[boardId])
   const pendingSelectId = useCanvasStore((s) =>
@@ -177,6 +180,8 @@ function BoardFlow({
       elementsSelectable={tool !== 'pen' && tool !== 'eraser' && tool !== 'arrow'}
       nodesConnectable={false}
       onlyRenderVisibleElements
+      snapToGrid={snapToGrid}
+      snapGrid={[CANVAS_GRID, CANVAS_GRID]}
       defaultViewport={defaultViewport}
       minZoom={CANVAS_ZOOM.min}
       maxZoom={CANVAS_ZOOM.max}
@@ -186,7 +191,13 @@ function BoardFlow({
       zoomOnPinch
       onMoveEnd={(_event, viewport) => setViewport(boardId, viewport)}
     >
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+      {background === 'none' ? null : (
+        <Background
+          variant={background === 'lines' ? BackgroundVariant.Lines : BackgroundVariant.Dots}
+          gap={CANVAS_GRID}
+          size={1}
+        />
+      )}
       <InkDraftLayer
         root={root}
         boardId={boardId}
@@ -213,6 +224,7 @@ function BoardFlow({
         />
       ) : null}
       <CanvasToolbar
+        boardId={boardId}
         chooseFiles={files.choose}
         cancelFiles={files.busy ? files.cancel : undefined}
       />
@@ -222,6 +234,7 @@ function BoardFlow({
       <CanvasCreatePopover boardId={boardId} />
       <BotNodePicker boardId={boardId} />
       <AskBotAction boardId={boardId} />
+      <CanvasPromptBar boardId={boardId} />
       <CommentComposer boardId={boardId} />
       {children}
     </ReactFlow>

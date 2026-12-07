@@ -9,6 +9,11 @@ import { foldCanvasBoardFrame } from './canvas-board-frames'
 import { errorCode, reportCanvasFailure } from './canvas-failure'
 import { createSnapshotRefresh } from './canvas-snapshot-refresh'
 import type { CanvasTool } from './canvas-tools'
+import {
+  readCanvasViewOptions,
+  writeCanvasViewOptions,
+  type CanvasViewOptions
+} from './canvas-view-options'
 import { whiteboardCreateOp, type CanvasShapeVariant } from '../whiteboard/place-whiteboard-item'
 
 export type CanvasViewport = { x: number; y: number; zoom: number }
@@ -31,6 +36,8 @@ type CanvasState = {
   shapeVariant: CanvasShapeVariant
   pendingSelectId: string | null
   minimapOpen: boolean
+  /** Per profile, read once from renderer storage. */
+  viewOptions: CanvasViewOptions
   /** Flow-space point where the New agent / Terminal popover opens; null when closed. */
   createRequest: CanvasCreateRequest | null
 }
@@ -57,9 +64,12 @@ type CanvasActions = {
   placeWhiteboardItem: (boardId: string, point: CanvasCreateRequest['point']) => Promise<void>
   takePendingSelection: (id: string) => boolean
   toggleMinimap: () => void
+  setViewOption: <K extends keyof CanvasViewOptions>(key: K, value: CanvasViewOptions[K]) => void
   requestCreate: (kind: CanvasCreateRequest['kind'], point: CanvasCreateRequest['point']) => void
   clearCreate: () => void
 }
+
+const storedViewOptions = readCanvasViewOptions()
 
 const initialState: CanvasState = {
   status: 'loading',
@@ -72,7 +82,8 @@ const initialState: CanvasState = {
   activeTool: 'select',
   shapeVariant: 'rectangle',
   pendingSelectId: null,
-  minimapOpen: false,
+  minimapOpen: storedViewOptions.minimapDefault,
+  viewOptions: storedViewOptions,
   createRequest: null
 }
 
@@ -246,12 +257,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
     setActiveTool: (tool) => set({ activeTool: tool }),
     chooseShape: (shapeVariant) => set({ activeTool: 'shape', shapeVariant }),
     placeWhiteboardItem: async (boardId, point) => {
-      const { activeTool, activeBoardId, boardsById, shapeVariant } = get()
+      const { activeTool, activeBoardId, boardsById, shapeVariant, viewOptions } = get()
       const board = boardsById[boardId]
       if (boardId !== activeBoardId || !board || placingBoards.has(boardId)) {
         return
       }
-      const op = whiteboardCreateOp(activeTool, point, shapeVariant, board.items)
+      const noteColor = viewOptions.defaultNoteColor
+      const op = whiteboardCreateOp(activeTool, point, shapeVariant, board.items, noteColor)
       if (!op) {
         return
       }
@@ -293,6 +305,11 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()((set, get) =
       return true
     },
     toggleMinimap: () => set((state) => ({ minimapOpen: !state.minimapOpen })),
+    setViewOption: (key, value) => {
+      const viewOptions = { ...get().viewOptions, [key]: value }
+      writeCanvasViewOptions(viewOptions)
+      set(key === 'minimapDefault' ? { viewOptions, minimapOpen: Boolean(value) } : { viewOptions })
+    },
     requestCreate: (kind, point) => set({ createRequest: { kind, point } }),
     clearCreate: () => set({ createRequest: null })
   }

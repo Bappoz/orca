@@ -3,11 +3,14 @@ import {
   BaseEdge,
   getBezierPath,
   getSmoothStepPath,
+  getStraightPath,
   type EdgeProps,
   type EdgeTypes
 } from '@xyflow/react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RunGraphMessageType } from '../../../../../../shared/orchestration/orchestration-run-graph'
+import { useCanvasStore } from '../../state/canvas-store'
+import type { CanvasViewOptions } from '../../state/canvas-view-options'
 import type { LiveEdge } from '../live-node-types'
 
 type Variant = 'dependency' | 'dispatch' | 'assign' | 'message'
@@ -43,11 +46,30 @@ function usePulseLabel(): (type: RunGraphMessageType) => string {
   }
 }
 
+type EdgeGeometry = Parameters<typeof getBezierPath>[0]
+
+function edgePath(
+  variant: Variant,
+  style: CanvasViewOptions['edgeStyle'],
+  geometry: EdgeGeometry
+): [string, number, number] {
+  const shape = style === 'default' ? (variant === 'dispatch' ? 'step' : 'curved') : style
+  const [path, labelX, labelY] =
+    shape === 'step'
+      ? getSmoothStepPath(geometry)
+      : shape === 'straight'
+        ? getStraightPath(geometry)
+        : getBezierPath(geometry)
+  return [path, labelX, labelY]
+}
+
 function LiveEdgeView({
   variant,
   ...props
 }: EdgeProps<LiveEdge> & { variant: Variant }): React.JSX.Element {
   const pulseLabel = usePulseLabel()
+  const edgeStyle = useCanvasStore((s) => s.viewOptions.edgeStyle)
+  const animated = useCanvasStore((s) => s.viewOptions.messageAnimations)
   const geometry = {
     sourceX: props.sourceX,
     sourceY: props.sourceY,
@@ -56,9 +78,8 @@ function LiveEdgeView({
     targetY: props.targetY,
     targetPosition: props.targetPosition
   }
-  const [path, labelX, labelY] =
-    variant === 'dispatch' ? getSmoothStepPath(geometry) : getBezierPath(geometry)
-  const pulse = props.data?.pulse ?? null
+  const [path, labelX, labelY] = edgePath(variant, edgeStyle, geometry)
+  const pulse = animated ? (props.data?.pulse ?? null) : null
   return (
     <>
       <BaseEdge id={props.id} path={path} style={STROKE[variant]} />
