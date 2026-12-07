@@ -27,6 +27,18 @@ describe('canvasLiveKeyAction', () => {
     })
   })
 
+  it('Enter hands off only to the selected browser node that owns focus', () => {
+    const browser = { id: 'b2', data: { kind: 'browser' } }
+    const wrapper = document.createElement('div')
+    wrapper.className = 'react-flow__node'
+    wrapper.dataset.id = agent.id
+    expect(canvasLiveKeyAction(key({ key: 'Enter' }), [browser], live)).toEqual({
+      kind: 'browser',
+      nodeId: browser.id
+    })
+    expect(canvasLiveKeyAction(key({ key: 'Enter' }, wrapper), [browser], live)).toBeNull()
+  })
+
   it('Enter does nothing for zero, several or non-agent selections', () => {
     expect(canvasLiveKeyAction(key({ key: 'Enter' }), [], null)).toBeNull()
     expect(canvasLiveKeyAction(key({ key: 'Enter' }), [agent, agent], null)).toBeNull()

@@ -2,6 +2,7 @@ type SelectedNode = { id: string; data: unknown }
 
 export type CanvasLiveKeyAction =
   | { kind: 'open'; nodeId: string }
+  | { kind: 'browser'; nodeId: string }
   | { kind: 'edit'; nodeId: string }
   | { kind: 'close' }
 
@@ -18,7 +19,7 @@ function isEditableItemData(data: unknown): boolean {
   return kind === 'note' || kind === 'text' || kind === 'arrow'
 }
 
-/** Enter opens the one selected agent card, or edits the focused selected note/text (or the only
+/** Enter opens the one selected agent or browser card, or edits the focused selected note/text (or the only
  *  selected one); Esc returns a live card to its preview. The caller has
  *  already refused events from the terminal or any editable field (canvasShortcutAllowed). */
 export function canvasLiveKeyAction(
@@ -52,6 +53,9 @@ export function canvasLiveKeyAction(
       : undefined
   if (editable && isEditableItemData(editable.data)) {
     return { kind: 'edit', nodeId: editable.id }
+  }
+  if (selected.length === 1 && editable && dataKind(editable.data) === 'browser') {
+    return { kind: 'browser', nodeId: editable.id }
   }
   return selected.length === 1 && only && isAgentData(only.data)
     ? { kind: 'open', nodeId: only.id }

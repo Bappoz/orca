@@ -151,6 +151,7 @@ export async function openCanvasBrowser(
     })
     await show()
   }
+  signal.throwIfAborted()
   const state = useAppStore.getState()
   const host = canvasHostOfTarget(current.page.target, canvasBoardHost(state))
   if (!host) {

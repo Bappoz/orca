@@ -21,7 +21,7 @@ function Capture({
   root: React.RefObject<HTMLElement | null>
 }) {
   const flow = useReactFlow<WhiteboardNode>()
-  useCanvasShortcuts(root, 'b1')
+  useCanvasShortcuts(root, 'b1', { open: () => {}, cancel: () => false })
   React.useEffect(() => ready(flow), [flow, ready])
   return null
 }

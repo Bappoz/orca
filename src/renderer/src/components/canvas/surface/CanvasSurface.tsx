@@ -36,6 +36,7 @@ import { useApplyCanvasFocus } from '../focus/use-apply-canvas-focus'
 import { CanvasBoardIdContext } from '../focus/canvas-board-id'
 import { useCloseLivePaneOnLeave } from '../focus/use-close-live-pane-on-leave'
 import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
+import { useCanvasBrowserFocus, type CanvasBrowserFocus } from '../focus/use-canvas-browser-focus'
 import { LIVE_EDGE_TYPES, LIVE_NODE_TYPES } from '../live/live-flow-types'
 import type { CanvasBoard } from '../../../../../shared/canvas/canvas-model'
 
@@ -61,12 +62,14 @@ function emptyBoard(boardId: string): CanvasBoard {
 
 function CanvasShortcuts({
   root,
-  boardId
+  boardId,
+  browserFocus
 }: {
   root: React.RefObject<HTMLElement | null>
   boardId: string
+  browserFocus: CanvasBrowserFocus
 }): null {
-  useCanvasShortcuts(root, boardId)
+  useCanvasShortcuts(root, boardId, browserFocus)
   return null
 }
 
@@ -126,6 +129,7 @@ function BoardFlow({
   }, [live.nodes])
   useApplyCanvasFocus(boardId, nodeIdFor)
   const openLive = useCanvasLiveFocus(boardId)
+  const browserFocus = useCanvasBrowserFocus(boardId)
   useCloseLivePaneOnLeave(boardId)
   const placing = tool === 'note' || tool === 'text' || tool === 'shape' || tool === 'frame'
   const placeOnBoard = (event: React.MouseEvent): void => {
@@ -168,7 +172,18 @@ function BoardFlow({
               }
             : undefined
       }
-      onNodeDoubleClick={tool === 'comment' ? undefined : (_event, node) => openLive(node.id)}
+      onNodeDoubleClick={
+        tool === 'comment'
+          ? undefined
+          : (_event, node) => {
+              if (node.data.kind === 'browser') {
+                browserFocus.open(node.data.itemId)
+              } else if (node.data.kind === 'agent') {
+                browserFocus.cancel()
+                openLive(node.id)
+              }
+            }
+      }
       zoomOnDoubleClick={tool !== 'comment'}
       {...canvasAskContextMenu(boardId, flow)}
       onNodeDragStart={live.onNodeDragStart}
@@ -230,7 +245,7 @@ function BoardFlow({
       />
       <CanvasPropertiesBar boardId={boardId} root={root} />
       <CanvasZoomControls />
-      <CanvasShortcuts root={root} boardId={boardId} />
+      <CanvasShortcuts root={root} boardId={boardId} browserFocus={browserFocus} />
       <CanvasCreatePopover boardId={boardId} />
       <BotNodePicker boardId={boardId} />
       <AskBotAction boardId={boardId} />

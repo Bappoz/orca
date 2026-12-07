@@ -19,6 +19,7 @@ import { redoBoard, undoBoard } from '../undo/canvas-undo-actions'
 import { useCanvasLivePane } from '../focus/canvas-live-pane'
 import { canvasLiveKeyAction } from '../focus/canvas-live-keys'
 import { useCanvasLiveFocus } from '../focus/use-canvas-live-focus'
+import type { CanvasBrowserFocus } from '../focus/use-canvas-browser-focus'
 import { openCanvasAsk, openCanvasPrompt } from '../ask/canvas-ask-store'
 import { useCommentViewStore } from '../comments/comment-view-store'
 
@@ -105,7 +106,11 @@ function stepBoard(direction: 1 | -1): void {
 }
 
 /** Canvas keys from the app keyboard router; `root` bounds where they count. */
-export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId: string): void {
+export function useCanvasShortcuts(
+  root: RefObject<HTMLElement | null>,
+  boardId: string,
+  browserFocus: CanvasBrowserFocus
+): void {
   const flow = useReactFlow()
   const openLive = useCanvasLiveFocus(boardId)
   const t = useTranslate()
@@ -198,6 +203,18 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
       }
       if (
         event.key === 'Escape' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        browserFocus.cancel()
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      if (
+        event.key === 'Escape' &&
         !event.repeat &&
         useCanvasStore.getState().activeTool === 'comment'
       ) {
@@ -241,7 +258,10 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
           if (target) {
             openNodeDraft(boardId, target)
           }
+        } else if (!event.repeat && live.kind === 'browser') {
+          browserFocus.open(live.nodeId)
         } else if (!event.repeat) {
+          browserFocus.cancel()
           openLive(live.nodeId)
         }
         return
@@ -272,5 +292,5 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>, boardId:
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [boardId, flow, openLive, root, run])
+  }, [boardId, browserFocus, flow, openLive, root, run])
 }

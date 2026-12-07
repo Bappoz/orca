@@ -43,7 +43,7 @@ const { useCanvasStore } = await import('../state/canvas-store')
 
 function Harness(): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
-  useCanvasShortcuts(ref, 'b1')
+  useCanvasShortcuts(ref, 'b1', { open: () => {}, cancel: () => false })
   return (
     <div ref={ref} data-testid="root" tabIndex={-1}>
       <input data-testid="field" />
