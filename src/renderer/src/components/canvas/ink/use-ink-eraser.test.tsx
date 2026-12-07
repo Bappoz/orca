@@ -2,8 +2,12 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
+import { toast } from 'sonner'
 import type { applyOps, getBoard } from '../state/canvas-board-client'
-import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
+import {
+  CANVAS_MAX_ITEMS_PER_BOARD,
+  type CanvasItem
+} from '../../../../../shared/canvas/canvas-model'
 import { makeBoard, makeFrame, makeNote } from '../state/canvas-board.test-fixture'
 import { createFakeCanvasHost } from '../undo/fake-canvas-host.test-fixture'
 import { serializeRemoteRuntimeRpcRequest } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
@@ -15,6 +19,7 @@ const client = vi.hoisted(() => ({
 }))
 const viewport = vi.hoisted(() => ({ zoom: 1 }))
 vi.mock('../state/canvas-board-client', () => client)
+vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 vi.mock('@xyflow/react', () => ({
   useReactFlow: () => ({
     screenToFlowPosition: ({ x, y }: { x: number; y: number }) => ({ x, y }),
@@ -61,6 +66,8 @@ beforeEach(() => {
   useCanvasStore.setState(useCanvasStore.getInitialState(), true)
   client.applyOps.mockReset()
   client.getBoard.mockReset()
+  vi.mocked(toast.info).mockClear()
+  vi.mocked(toast.error).mockClear()
 })
 afterEach(cleanup)
 
@@ -184,6 +191,8 @@ describe('ink eraser', () => {
     expect(client.applyOps).not.toHaveBeenCalled()
     expect(host.current().items).toHaveLength(199)
     expect(useInkErasePreview.getState().previews).toEqual({})
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('erase limit'))
+    expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining('selection'))
   })
 
   it('splits crossed unlocked strokes in one batch, skips locked and notes, and restores identically on one undo', async () => {
@@ -441,38 +450,86 @@ describe('ink eraser', () => {
     expect(useInkErasePreview.getState().previews).toEqual({})
     await send('pointerup', 100)
     await send('pointerdown', 100)
+    expect(useInkErasePreview.getState().previews.a).toBeDefined()
     view.rerender(<Drawing eraser={false} enabled={false} />)
+    expect(useInkErasePreview.getState().previews).toEqual({})
     await send('pointerup', 100)
     view.rerender(<Drawing eraser enabled />)
     await send('pointerdown', 100)
+    expect(useInkErasePreview.getState().previews.a).toBeDefined()
     view.rerender(<Drawing eraser={false} enabled />)
+    expect(useInkErasePreview.getState().previews).toEqual({})
     await send('pointerup', 100)
     view.rerender(<Drawing eraser enabled />)
     await send('pointerdown', 100)
+    expect(useInkErasePreview.getState().previews.a).toBeDefined()
     view.rerender(<Drawing eraser enabled boardId="b2" />)
+    expect(useInkErasePreview.getState().previews).toEqual({})
     await send('pointerup', 100)
     view.rerender(<Drawing eraser enabled boardId="b1" />)
     await send('pointerdown', 100)
+    expect(useInkErasePreview.getState().previews.a).toBeDefined()
     await send('pointercancel', 100)
+    expect(useInkErasePreview.getState().previews).toEqual({})
     await send('pointerup', 100)
     await send('pointerdown', 100, { pointerType: 'touch' })
+    expect(useInkErasePreview.getState().previews.a).toBeDefined()
     await send('pointerdown', 100, { pointerType: 'touch', pointerId: 2, isPrimary: false })
+    expect(useInkErasePreview.getState().previews).toEqual({})
     await send('pointerup', 100, { pointerType: 'touch' })
     await send('pointerup', 100, { pointerType: 'touch', pointerId: 2 })
     expect(client.applyOps).not.toHaveBeenCalled()
     expect(useInkErasePreview.getState().previews).toEqual({})
   })
 
-  it('leaves a stroke that changed after it was hit', async () => {
+  it('leaves a stroke that changed after it was hit without emitting creates for it', async () => {
     const { send, host } = setup([strokeAt('a', 100), strokeAt('b', 200)])
     await send('pointerdown', 100)
     await act(async () => host.agentPatch('a', { x: 1 }))
     await send('pointermove', 200)
     await send('pointerup', 200)
-    expect(client.applyOps.mock.calls[0]?.[1].filter((op) => op.op === 'delete')).toEqual([
-      { op: 'delete', id: 'b', expectedRev: 1 }
+    expect(client.applyOps.mock.calls[0]).toEqual([
+      'b1',
+      [
+        { op: 'delete', id: 'b', expectedRev: 1 },
+        {
+          op: 'create',
+          item: {
+            kind: 'ink',
+            x: 0,
+            y: 200,
+            w: 40,
+            h: 1,
+            frameId: null,
+            points: [
+              [0, 0],
+              [40, 0]
+            ]
+          }
+        },
+        {
+          op: 'create',
+          item: {
+            kind: 'ink',
+            x: 60,
+            y: 200,
+            w: 40,
+            h: 1,
+            frameId: null,
+            points: [
+              [0, 0],
+              [40, 0]
+            ]
+          }
+        }
+      ]
     ])
-    expect(host.current().items.find((item) => item.id === 'a')?.rev).toBe(2)
+    expect(
+      host
+        .current()
+        .items.filter((item) => item.kind === 'ink' && item.y === 100)
+        .map((item) => ({ id: item.id, rev: item.rev }))
+    ).toEqual([{ id: 'a', rev: 2 }])
     await send('pointerdown', 100)
     await send('pointerup', 100)
     expect(client.applyOps.mock.calls[1]?.[1].filter((op) => op.op === 'delete')).toEqual([
@@ -529,7 +586,7 @@ describe('ink eraser', () => {
     expect(host.current().items.map((item) => item.id)).toEqual(['s200'])
   })
 
-  it('stops marking at 200 ops in one drag for split strokes', async () => {
+  it('stops marking at 200 ops in one drag for split strokes and reports an accurate limit message', async () => {
     const { drag, host } = setup(
       Array.from({ length: 70 }, (_unused, index) => strokeAt(`k${index}`, 100, { z: index }))
     )
@@ -537,5 +594,38 @@ describe('ink eraser', () => {
     // Each split stroke costs 3 ops (1 delete + 2 creates): floor(200 / 3) = 66 strokes = 198 ops.
     expect(client.applyOps.mock.calls[0]?.[1]).toHaveLength(198)
     expect(host.current().items.filter((item) => item.id.startsWith('k'))).toHaveLength(4)
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('erase limit'))
+    expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining('200 strokes'))
+  })
+
+  it('explains that the board is full when splitting would exceed the 2000-item cap', async () => {
+    const fillers = Array.from({ length: CANVAS_MAX_ITEMS_PER_BOARD - 1 }, (_, i) =>
+      makeNote(`n${i}`)
+    )
+    const { drag, host } = setup([strokeAt('full', 100), ...fillers])
+    await drag(80, 120)
+    expect(client.applyOps).not.toHaveBeenCalled()
+    expect(host.current().items).toHaveLength(CANVAS_MAX_ITEMS_PER_BOARD)
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('board is full'))
+    expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining('Drag again'))
+  })
+
+  it('keeps trimming an already-admitted stroke after the drag hits the 200-op cap', async () => {
+    const strokes = Array.from({ length: 70 }, (_unused, index) =>
+      strokeAt(`k${index}`, 100, { z: index })
+    )
+    const { send, host } = setup(strokes)
+    // Split k0..k65 at x=50 (198 ops), hitting the cap on k66.
+    await send('pointerdown', 80, { clientX: 50 })
+    await send('pointermove', 120, { clientX: 50 })
+    // Now trim the left tip of k0..k65 at x=5 (still 2 fragments per stroke -> 198 ops, fits!).
+    await send('pointermove', 120, { clientX: 5 })
+    await send('pointermove', 80, { clientX: 5 })
+    await send('pointerup', 80, { clientX: 5 })
+    expect(client.applyOps.mock.calls[0]?.[1]).toHaveLength(198)
+    const leftFragments = host
+      .current()
+      .items.filter((item) => item.kind === 'ink' && !item.id.startsWith('k') && item.x === 15)
+    expect(leftFragments).toHaveLength(66)
   })
 })

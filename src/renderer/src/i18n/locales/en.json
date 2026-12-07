@@ -32071,7 +32071,6 @@
       "undoFailed": "Could not undo that change.",
       "redoSkipped": "Not redone: those items changed since. Nothing was changed.",
       "redoFailed": "Could not redo that change.",
-      "requestLimit": "This selection is too large to undo in one step. Select fewer items and try again.",
       "partial": "Items were restored, but some connections could not be restored.",
       "deleteLimit": "Too many items or attached comments to delete in one undoable step. Delete fewer items or remove some comment threads first."
     },
@@ -32171,7 +32170,8 @@
       "menu": "Add to Canvas"
     },
     "eraser": {
-      "limit": "One drag erases at most {{count}} strokes. Drag again to erase more.",
+      "limit": "This drag reached the erase limit. Release and drag again.",
+      "boardLimit": "This board is full. Erase whole strokes or tips instead of splitting.",
       "undoLimit": "This drag reached the undo size limit. Release and drag again."
     },
     "arrow": {

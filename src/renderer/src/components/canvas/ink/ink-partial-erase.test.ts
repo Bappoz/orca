@@ -377,4 +377,60 @@ describe('buildPartialEraseOps', () => {
       }
     ])
   })
+
+  it('skips edits whose rev changed or whose stroke is no longer on the board', () => {
+    const current = makeInk('changed', { rev: 2, y: 10 })
+    const intact = makeInk('ok', { rev: 1, y: 50 })
+    const missing = makeInk('gone', { rev: 1, y: 90 })
+    const ops = buildPartialEraseOps(
+      [current, intact],
+      [
+        {
+          stroke: { ...current, rev: 1 },
+          fragments: [
+            [
+              [0, 10],
+              [40, 10]
+            ]
+          ]
+        },
+        {
+          stroke: missing,
+          fragments: [
+            [
+              [0, 90],
+              [40, 90]
+            ]
+          ]
+        },
+        {
+          stroke: intact,
+          fragments: [
+            [
+              [0, 50],
+              [40, 50]
+            ]
+          ]
+        }
+      ]
+    )
+    expect(ops).toEqual([
+      { op: 'delete', id: 'ok', expectedRev: 1 },
+      {
+        op: 'create',
+        item: {
+          kind: 'ink',
+          x: 0,
+          y: 50,
+          w: 40,
+          h: 1,
+          frameId: null,
+          points: [
+            [0, 0],
+            [40, 0]
+          ]
+        }
+      }
+    ])
+  })
 })

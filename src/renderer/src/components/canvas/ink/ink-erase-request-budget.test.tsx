@@ -113,22 +113,19 @@ describe('undo-safe ink deletion', () => {
     expect(host.current().items.map((item) => item.id)).toContain('ink-49')
     expect(host.current().items.map((item) => item.id)).not.toContain('ink-0')
     expect(host.current().items.length).toBeGreaterThan(50)
-    expect(toast.info).toHaveBeenCalledWith(expect.any(String))
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('undo size limit'))
     await act(async () => undoBoard('b1'))
-    expect(host.current().items).toHaveLength(50)
-    const restored = host
-      .current()
-      .items.find((item) => item.kind === 'ink' && !item.id.startsWith('ink-'))
-    expect(restored).toMatchObject({
-      points: expect.arrayContaining([
-        [0, 0, 0.75],
-        [199.9, 0, 0.75]
-      ])
-    })
-    if (restored?.kind !== 'ink') {
-      throw new Error('Expected a restored stroke')
+    const restoredItems = host.current().items
+    expect(restoredItems).toHaveLength(50)
+    for (const item of restoredItems) {
+      if (item.kind !== 'ink') {
+        throw new Error('Expected only ink strokes after undo')
+      }
+      expect(item.points).toHaveLength(2000)
+      expect(item.points[0]).toEqual([0, 0, 0.75])
+      expect(item.points[1999]).toEqual([199.9, 0, 0.75])
     }
-    expect(restored.points).toHaveLength(2000)
+    expect(bytes.length).toBeGreaterThanOrEqual(2)
     expect(bytes.every((size) => size <= 786304)).toBe(true)
     console.info('Paired erase/undo encoded request bytes:', bytes)
   })

@@ -28,11 +28,14 @@ type StrokeEdit = {
   fragments: CanvasInkPoint[][]
 }
 
+type LimitReason = 'ops' | 'board' | 'bytes'
+
 type Drag = {
   last: XYPosition
   edits: Map<string, StrokeEdit>
   staleIds: Set<string>
-  full: boolean
+  capped: boolean
+  notified: Set<LimitReason>
   undoBudget: InkEraseUndoBudget
 }
 
@@ -51,6 +54,25 @@ export function useInkEraser(boardId: string): InkEraser {
   const flow = useReactFlow()
   const drag = useRef<Drag | null>(null)
   return useMemo(() => {
+    const limitMessage = (reason: LimitReason): string => {
+      switch (reason) {
+        case 'ops':
+          return t(
+            'canvas.eraser.limit',
+            'This drag reached the erase limit. Release and drag again.'
+          )
+        case 'board':
+          return t(
+            'canvas.eraser.boardLimit',
+            'This board is full. Erase whole strokes or tips instead of splitting.'
+          )
+        case 'bytes':
+          return t(
+            'canvas.eraser.undoLimit',
+            'This drag reached the undo size limit. Release and drag again.'
+          )
+      }
+    }
     const sweep = (current: Drag, events: readonly PointerEvent[]): void => {
       const zoom = flow.getZoom()
       const items = boardItems(boardId)
@@ -69,57 +91,52 @@ export function useInkEraser(boardId: string): InkEraser {
         clearInkErasePreviews(goneStale)
       }
       const { previews } = useInkErasePreview.getState()
-      const previewUpdates: Record<string, InkErasePreviewFragments> = {}
+      const pending = new Map<string, StrokeEdit>()
       for (const event of events) {
         const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
         for (const item of items) {
-          if (
-            item.kind !== 'ink' ||
-            current.full ||
-            item.locked === true ||
-            current.staleIds.has(item.id)
-          ) {
+          if (item.kind !== 'ink' || item.locked === true || current.staleIds.has(item.id)) {
             continue
           }
           const existing = current.edits.get(item.id)
-          // Skip strokes from an earlier erase batch still in flight.
-          if (!existing && previews[item.id] !== undefined) {
+          if (!existing && (current.capped || previews[item.id] !== undefined)) {
             continue
           }
           const reach = inkEraseReach(item, zoom)
           if (!bboxOverlapsSegment(item.x, item.y, item.w, item.h, current.last, point, reach)) {
             continue
           }
-          const source = existing ? existing.fragments : [inkStrokeAbsolutePoints(item)]
+          const source = pending.get(item.id)?.fragments ??
+            existing?.fragments ?? [inkStrokeAbsolutePoints(item)]
           if (source.length === 0) {
             continue
           }
           const cut = cutInkFragments(source, current.last, point, reach)
-          if (!cut.changed) {
-            continue
-          }
-          const drafts = inkFragmentsToDrafts(item, cut.fragments)
-          const status = current.undoBudget.admit(item, drafts)
-          if (status === 'ok') {
-            current.edits.set(item.id, { stroke: item, fragments: cut.fragments })
-            previewUpdates[item.id] = inkDraftsToLocalPreview(drafts, item.x, item.y)
-          } else if (!current.full) {
-            current.full = true
-            toast.info(
-              status === 'ops'
-                ? t(
-                    'canvas.eraser.limit',
-                    'One drag erases at most {{count}} strokes. Drag again to erase more.',
-                    { count: CANVAS_MAX_OPS_PER_APPLY }
-                  )
-                : t(
-                    'canvas.eraser.undoLimit',
-                    'This drag reached the undo size limit. Release and drag again.'
-                  )
-            )
+          if (cut.changed) {
+            pending.set(item.id, { stroke: item, fragments: cut.fragments })
           }
         }
         current.last = point
+      }
+      const previewUpdates: Record<string, InkErasePreviewFragments> = {}
+      for (const [id, edit] of pending) {
+        if (!current.edits.has(id) && current.capped) {
+          continue
+        }
+        const drafts = inkFragmentsToDrafts(edit.stroke, edit.fragments)
+        const status = current.undoBudget.admit(edit.stroke, drafts)
+        if (status === 'ok') {
+          current.edits.set(id, edit)
+          previewUpdates[id] = inkDraftsToLocalPreview(drafts, edit.stroke.x, edit.stroke.y)
+        } else {
+          if (status === 'ops' || status === 'bytes') {
+            current.capped = true
+          }
+          if (!current.notified.has(status)) {
+            current.notified.add(status)
+            toast.info(limitMessage(status))
+          }
+        }
       }
       setInkErasePreviews(previewUpdates)
       useInkErasePreview.setState({ ring: { ...current.last, zoom } })
@@ -153,7 +170,8 @@ export function useInkEraser(boardId: string): InkEraser {
           last: point,
           edits: new Map(),
           staleIds: new Set(),
-          full: false,
+          capped: false,
+          notified: new Set(),
           undoBudget: new InkEraseUndoBudget(boardId, items.length, boardInkPoints)
         }
         sweep(drag.current, [event])
@@ -183,12 +201,7 @@ export function useInkEraser(boardId: string): InkEraser {
         const board = useCanvasStore.getState().boardsById[boardId]
         if (!board || ops.length > CANVAS_MAX_OPS_PER_APPLY || !deleteUndoFits(board, ops)) {
           clearInkErasePreviews(hits)
-          toast.info(
-            t(
-              'canvas.undo.requestLimit',
-              'This selection is too large to undo in one step. Select fewer items and try again.'
-            )
-          )
+          toast.info(limitMessage(ops.length > CANVAS_MAX_OPS_PER_APPLY ? 'ops' : 'bytes'))
           return
         }
         const committed = [...sent]

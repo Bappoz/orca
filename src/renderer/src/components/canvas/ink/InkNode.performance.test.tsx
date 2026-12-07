@@ -15,6 +15,11 @@ import { WHITEBOARD_NODE_TYPES, type WhiteboardNode } from '../whiteboard/whiteb
 import { reuseStableNodes } from '../live/reuse-stable-nodes'
 import { makeInk } from './ink-item.test-fixture'
 import * as strokePath from './ink-stroke-path'
+import {
+  clearInkErasePreviews,
+  setInkErasePreviews,
+  useInkErasePreview
+} from './ink-erase-preview-store'
 
 type Flow = ReactFlowInstance<WhiteboardNode>
 type ViewportStore = ReturnType<typeof useReactFlowStoreApi>['viewportStore']
@@ -54,6 +59,7 @@ beforeAll(() => {
   )
 })
 afterEach(() => {
+  useInkErasePreview.setState(useInkErasePreview.getInitialState(), true)
   cleanup()
   vi.restoreAllMocks()
 })
@@ -89,5 +95,23 @@ describe('ink node render contract', () => {
       )
     )
     expect(outline).toHaveBeenCalledTimes(64)
+    act(() =>
+      setInkErasePreviews({
+        'ink-0': [
+          [
+            [0, 0],
+            [40, 0]
+          ],
+          [
+            [60, 0],
+            [100, 0]
+          ]
+        ]
+      })
+    )
+    // Only ink-0 rebuilds its 2 preview fragment outlines; the other 63 strokes never re-render.
+    expect(outline).toHaveBeenCalledTimes(66)
+    act(() => clearInkErasePreviews(['ink-0']))
+    expect(outline).toHaveBeenCalledTimes(66)
   })
 })

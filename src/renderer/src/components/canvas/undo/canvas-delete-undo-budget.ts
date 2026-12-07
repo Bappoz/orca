@@ -53,7 +53,7 @@ export class InkEraseUndoBudget {
   admit(
     stroke: Extract<CanvasItem, { kind: 'ink' }>,
     drafts: readonly Extract<CanvasItemDraft, { kind: 'ink' }>[]
-  ): 'ok' | 'ops' | 'bytes' {
+  ): 'ok' | 'ops' | 'board' | 'bytes' {
     const previous = this.entries.get(stroke.id)
     const originalDraftBytes =
       previous?.originalDraftBytes ??
@@ -74,10 +74,12 @@ export class InkEraseUndoBudget {
     const nextInkPointsDelta =
       this.inkPointsDelta - (previous?.inkPointsDelta ?? 0) + entry.inkPointsDelta
     if (
-      nextOps > CANVAS_MAX_OPS_PER_APPLY ||
       this.boardItemCount + nextItemDelta > CANVAS_MAX_ITEMS_PER_BOARD ||
       this.boardInkPoints + nextInkPointsDelta > CANVAS_MAX_BOARD_INK_POINTS
     ) {
+      return 'board'
+    }
+    if (nextOps > CANVAS_MAX_OPS_PER_APPLY) {
       return 'ops'
     }
     const nextForward = this.forwardBytes - (previous?.forwardBytes ?? 0) + entry.forwardBytes
