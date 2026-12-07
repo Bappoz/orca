@@ -9,7 +9,6 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { newAgentPromptOutcome } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
@@ -33,6 +32,7 @@ import {
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CanvasPaneRef } from '../../../../../shared/canvas/canvas-model'
 import { reportCanvasFailure } from '../state/canvas-store'
+import { agentPromptDeliveryTracker } from '../ask/canvas-agent-prompt-delivery'
 import { placeCanvasPane } from './place-canvas-pane'
 
 export type CanvasCreateWorkspace = { id: string; name: string }
@@ -170,6 +170,7 @@ export async function createCanvasPane(args: {
 }): Promise<boolean> {
   const { boardId, worktreeId, point, what } = args
   const startupEnv = boardEnv(boardId)
+  const delivery = agentPromptDeliveryTracker()
   let tabId: string
   if (what.kind !== 'terminal') {
     const option = what.kind === 'agent' ? what.option : null
@@ -193,13 +194,15 @@ export async function createCanvasPane(args: {
         ? {
             prompt: what.prompt,
             promptDelivery: 'submit-after-ready' as const,
-            onPromptDeliveryUnconfirmed: () =>
+            onPromptDeliveryUnconfirmed: () => {
+              delivery.markUnconfirmed()
               toast.warning(
                 translate(
                   'canvas.ask.agentPromptUnconfirmed',
                   'The agent opened, but the prompt may not have reached it. Check its terminal.'
                 )
               )
+            }
           }
         : {}),
       startupEnv,
@@ -215,13 +218,7 @@ export async function createCanvasPane(args: {
     tabId = outcome.surface.tabId
     if (what.kind === 'default-agent') {
       // No delivery promise means the prompt's fate is unknown, never delivered.
-      what.onDelivery?.(
-        outcome.promptDeliveryResult
-          ? newAgentPromptOutcome({ delivery: outcome.promptDeliveryResult }).then(
-              (result) => result.delivered
-            )
-          : Promise.resolve(false)
-      )
+      what.onDelivery?.(delivery.confirmed(outcome.promptDeliveryResult))
     }
   } else {
     try {

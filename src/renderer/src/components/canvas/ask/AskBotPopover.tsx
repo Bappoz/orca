@@ -72,11 +72,14 @@ export function AskBotForm({
   boardId,
   selection,
   onDone,
+  onPendingChange,
   draft
 }: {
   boardId: string
   selection: CanvasAskSelection
   onDone: () => void
+  /** Whether a send or an uncertain delivery is open, so the caller keeps this form on screen. */
+  onPendingChange?: (pending: boolean) => void
   /** The caller keeps the text, so it survives this form unmounting. */
   draft?: { text: string; onChange: (text: string) => void }
 }): React.JSX.Element {
@@ -96,6 +99,11 @@ export function AskBotForm({
   const picked = bots.find((bot) => botRefKey(bot) === pickedKey && bot.hostId === boardHost)
   const uncertain = outcome?.kind === 'unknown'
   const ready = Boolean(picked) && objective.trim() !== '' && !busy && !uncertain
+  const pending = busy || uncertain
+  React.useEffect(() => {
+    onPendingChange?.(pending)
+    return () => onPendingChange?.(false)
+  }, [pending, onPendingChange])
 
   const send = async (): Promise<void> => {
     if (!picked || !ready || sending.current) {

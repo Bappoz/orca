@@ -15,10 +15,11 @@ import { useCanvasBoardHost } from '../state/canvas-board-host'
 import { useCanvasStore } from '../state/canvas-store'
 import { AskBotForm, AskChips } from './AskBotPopover'
 import { canAskAgentOnBoard } from './canvas-ask-agent-availability'
+import { destinationSwitchBlocked, mayCloseFrom, type AskDestination } from './canvas-ask-pending'
 import { closeCanvasPrompt, useCanvasAskStore } from './canvas-ask-store'
 import { startCanvasAgentAsk, type AgentAskStart } from './start-canvas-agent-ask'
 
-type Destination = 'agent' | 'bot'
+type Destination = AskDestination
 type Prompt = NonNullable<ReturnType<typeof useCanvasAskStore.getState>['prompt']>
 
 type AgentPhase =
@@ -32,12 +33,14 @@ function AgentAskForm({
   prompt,
   objective,
   onObjectiveChange,
-  onDone
+  onDone,
+  onPendingChange
 }: {
   prompt: Prompt
   objective: string
   onObjectiveChange: (objective: string) => void
   onDone: () => void
+  onPendingChange: (pending: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { boardId, selection, point } = prompt
@@ -53,6 +56,8 @@ function AgentAskForm({
     picked
   })
   const locked = phase.kind !== 'editing'
+  const pending = phase.kind === 'busy' || phase.kind === 'sending'
+  React.useEffect(() => onPendingChange(pending), [pending, onPendingChange])
   const ready = Boolean(board && worktreeId) && objective.trim() !== '' && !locked
 
   const send = async (): Promise<void> => {
@@ -157,12 +162,22 @@ export function CanvasPromptBar({ boardId }: { boardId: string }): React.JSX.Ele
   const [destination, setDestination] = React.useState<Destination>('agent')
   const [agentObjective, setAgentObjective] = React.useState('')
   const [botObjective, setBotObjective] = React.useState('')
+  const [pending, setPending] = React.useState({ agent: false, bot: false })
+  const setAgentPending = React.useCallback(
+    (agent: boolean) => setPending((p) => (p.agent === agent ? p : { ...p, agent })),
+    []
+  )
+  const setBotPending = React.useCallback(
+    (bot: boolean) => setPending((p) => (p.bot === bot ? p : { ...p, bot })),
+    []
+  )
   // A prompt left by another board, or by a board that closed, is not this surface's.
   React.useEffect(() => () => closeCanvasPrompt(), [boardId])
   React.useEffect(() => {
     setDestination('agent')
     setAgentObjective('')
     setBotObjective('')
+    setPending({ agent: false, bot: false })
   }, [promptKey])
   if (prompt?.boardId !== boardId) {
     return null
@@ -171,6 +186,12 @@ export function CanvasPromptBar({ boardId }: { boardId: string }): React.JSX.Ele
   const botSelection = botsEnabled ? prompt.selection : null
   const agentAvailable = canAskAgentOnBoard(boardHost)
   const shown: Destination = agentAvailable ? destination : 'bot'
+  const switchBlocked = destinationSwitchBlocked(pending)
+  const closeFrom = (finished: Destination): void => {
+    if (mayCloseFrom({ shown, finished })) {
+      close()
+    }
+  }
   return (
     <Panel
       position="bottom-center"
@@ -187,7 +208,11 @@ export function CanvasPromptBar({ boardId }: { boardId: string }): React.JSX.Ele
           type="single"
           variant="segmented-card"
           value={shown}
+          disabled={switchBlocked}
           onValueChange={(value) => {
+            if (switchBlocked) {
+              return
+            }
             if ((value === 'agent' && agentAvailable) || (value === 'bot' && botSelection)) {
               setDestination(value)
             }
@@ -224,7 +249,8 @@ export function CanvasPromptBar({ boardId }: { boardId: string }): React.JSX.Ele
             prompt={prompt}
             objective={agentObjective}
             onObjectiveChange={setAgentObjective}
-            onDone={close}
+            onDone={() => closeFrom('agent')}
+            onPendingChange={setAgentPending}
           />
         </div>
       ) : null}
@@ -232,7 +258,8 @@ export function CanvasPromptBar({ boardId }: { boardId: string }): React.JSX.Ele
         <AskBotForm
           boardId={boardId}
           selection={botSelection}
-          onDone={close}
+          onDone={() => closeFrom('bot')}
+          onPendingChange={setBotPending}
           draft={{ text: botObjective, onChange: setBotObjective }}
         />
       ) : null}
