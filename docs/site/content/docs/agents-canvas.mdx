@@ -1,0 +1,121 @@
+---
+title: Agents Canvas
+description: Organize live orchestration Runs, agent terminals, bots, browser snapshots, files, and whiteboard notes on one infinite surface.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+Agents Canvas is an infinite board inside Orca where live agents, orchestration Runs, bots, browser snapshots, workspace files, and whiteboard items live side by side. You can sketch architecture, drop screenshots or files, inspect running agents at a glance, focus a live terminal in place, and ask agents or bots about anything on the board.
+
+<Callout title="Experimental feature">
+  Agents Canvas is currently behind an experimental toggle. Turn it on in **Settings → Experimental
+  → Agents Canvas** to add **Canvas** to the left sidebar.
+</Callout>
+
+## Open Agents Canvas
+
+1. Open **Settings → Experimental** and enable **Agents Canvas**.
+2. Click **Canvas** in the left sidebar.
+3. Create a new board from the empty state or the **+** tab button (`Cmd+Alt+N` on macOS, `Ctrl+Alt+N` on Windows/Linux).
+
+You can also bind a global shortcut to **Open Canvas** under **Settings → Shortcuts** (it is unbound by default).
+
+Other ways to send work to a board:
+
+- **Terminal tab menu**: right-click a local terminal tab and choose **Add to Canvas** to place that pane on an existing board.
+- **Browser Design Mode**: click **Put on canvas** in the browser annotation bar to capture the page snapshot and its annotation pins onto a board.
+- **Board menu**: open a board tab's **⋯** menu to **Rename**, **Duplicate**, **Attach Run…**, **Detach** a Run, or **Delete** the board (deleting a board removes whiteboard items; agents and terminals keep running).
+- **CLI**: run `orca canvas focus [--board <id>] [--node <id>]` to switch Orca to a board and center on a specific node.
+
+## Live Runs, terminals, and Focus
+
+- **Runs on the board**: attach any local orchestration Run from the board menu (**Attach Run…**). Local Runs whose coordinator pane or bot is already on the board attach automatically unless you previously detached them. Each Run draws a collapsible frame with coordinator and worker cards, task cards, dependency/dispatch edges, and live message pulses.
+- **Terminal previews and Focus**: local agent cards display a live read-only terminal mirror plus status and footer controls (send/reply, approve/deny pending gates, open as tab, stop/keep open/release worker, and close with confirmation). Zooming below 40% collapses cards to a compact status view. Double-click an agent card or press `Enter` with it selected to enter **Focus** mode and interact with the real terminal directly on the board; press `Esc` or click the card's close button to return to preview.
+- **Browser snapshots**: add an open browser tab from the toolbar's browser button or from Design Mode. Cards display a captured snapshot with interactive annotation pins, flag when the tab URL has changed (**Outdated**) or closed, let you refresh the snapshot, and send pins to a running workspace agent or a bot. Focusing a browser card (`Enter`, double-click, or **Open as tab**) opens the real Orca browser tab.
+- **Files and images**: use the paperclip button in the toolbar, drag and drop files onto the surface, or paste files/images. Workspace files link to their worktree path; external files upload into board assets (PNG/JPEG/WebP/static-GIF image thumbnails and short UTF-8 text previews render inline).
+
+## Tools and view options
+
+The top toolbar provides:
+
+- **Navigation**: **Select** (`V`) and **Hand** (`H`). You can also pan with middle- or right-button drag in any tool, scroll to pan, and pinch or use zoom controls (`10%` to `400%`).
+- **Live items**: **New agent** (`Shift+A`), **Terminal** (`Shift+T`), **Add bot** (`B`, 2D card or avatar), **Browser snapshot**, and **Add files**.
+- **Whiteboard**: **Note** (`N`, markdown sticky note), **Text** (`T`), **Shape** (`R` — Rectangle, Ellipse, Diamond), **Pen** (`P`, freehand ink with pressure support), **Eraser** (`E`, partial stroke erase with live preview), **Arrow** (`A`, anchors to items or free coordinates, with labels and draggable endpoints), and **Frame** (`F`, groups items placed inside it).
+- **Comments**: **Comment** (`C`) pins threaded discussions standalone or attached to an item; toggle **Show resolved** in the toolbar to show or hide resolved threads.
+- **Ask AI**: **Ask AI** (`/`) opens the prompt bar for your default agent or a bot.
+- **Properties bar**: selecting whiteboard or browser items reveals a contextual bar for fill/stroke color, stroke width, arrow heads, font size, lock/unlock, stacking order, and browser snapshot actions. Press `Shift+P` to move keyboard focus into it.
+- **View options**: click the sliders icon at the right end of the toolbar to set **Background** (Dots, Lines, None), **Run connections** style (By message type, Curved, Stepped, Straight), **Animate messages**, **Snap to grid** (20px), **Show minimap**, and **New note color**. View options persist per profile.
+
+## Ask AI, Ask bot, and the Canvas CLI
+
+### Ask AI (`/`)
+
+Press `/` (or click **Ask AI** in the toolbar) to open the prompt bar at the bottom of the canvas. If nothing is selected, **Default agent** scopes to the whole board; if you have items or Runs selected, it scopes to your selection (selecting a frame includes the items inside it).
+
+- **Default agent** (local boards): starts the workspace's default agent as a new terminal card on the board with `ORCA_CANVAS_BOARD_ID` set and loads the bundled `orca-canvas` skill so the agent can read and annotate the board using `orca canvas`. If prompt delivery is not confirmed, the bar offers a **Copy prompt** button so nothing is lost.
+- **Bot**: switches to the Ask bot flow when bots are enabled and at least one item or Run is selected.
+
+### Ask bot (`Shift+B`) and bot nodes
+
+- Select one or more items or Runs (up to 200 items and 20 Runs) and press `Shift+B`, right-click the selection, or switch to **Bot** in the Ask AI bar.
+- Choose a bot and either its **Home Chat** or a **New chat**, enter your request, and submit. Orca pins a comment linked to that bot session on the board before sending the turn, with an **Open chat** action on the pin to jump directly to the conversation.
+- You can also drag a single terminal card onto an active bot node on the board to open the **Hand to bot** confirmation dialog for that worktree.
+
+### Agent CLI and permissions
+
+Agents running in terminals opened from a board inherit `ORCA_CANVAS_BOARD_ID` and can run `orca canvas boards`, `show`, `focus`, `note add`, `text add`, `shape add`, `ink add`, `arrow add`, `frame add`, `comment add|reply|resolve`, and `item update|delete`. Every item records its author: agents can update or delete only their own unlocked items, never board settings, locked items, or browser snapshots/pins.
+
+## Keyboard shortcuts
+
+All catalog shortcuts under **Canvas** can be rebound in **Settings → Shortcuts**. Canvas shortcuts are ignored while typing inside a note, input field, comment box, node control, or focused live terminal.
+
+### Tools and creation
+
+| Action       | Default shortcut                              |
+| ------------ | --------------------------------------------- |
+| Open Canvas  | Unbound by default (**Settings → Shortcuts**) |
+| Select tool  | `V`                                           |
+| Hand tool    | `H`                                           |
+| Note tool    | `N`                                           |
+| Text tool    | `T`                                           |
+| Shape tool   | `R`                                           |
+| Pen tool     | `P`                                           |
+| Eraser tool  | `E`                                           |
+| Arrow tool   | `A`                                           |
+| Frame tool   | `F`                                           |
+| Comment tool | `C`                                           |
+| New agent    | `Shift+A`                                     |
+| New terminal | `Shift+T`                                     |
+| Add bot      | `B`                                           |
+| Ask AI       | `/`                                           |
+| Ask bot      | `Shift+B`                                     |
+
+### View, boards, editing, and Focus
+
+| Action                                                                                | Default shortcut                                         |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Zoom in                                                                               | `=` or `+`                                               |
+| Zoom out                                                                              | `-`                                                      |
+| Zoom to 100%                                                                          | `Shift+0`                                                |
+| Zoom to fit                                                                           | `Shift+1`                                                |
+| Toggle minimap                                                                        | `M`                                                      |
+| New board                                                                             | `Cmd+Alt+N` (macOS) / `Ctrl+Alt+N` (Windows & Linux)     |
+| Next board                                                                            | `Ctrl+Alt+PageDown`                                      |
+| Previous board                                                                        | `Ctrl+Alt+PageUp`                                        |
+| Undo canvas change                                                                    | `Cmd+Z` (macOS) / `Ctrl+Z` (Windows & Linux)             |
+| Redo canvas change                                                                    | `Cmd+Shift+Z` (macOS) / `Ctrl+Shift+Z` (Windows & Linux) |
+| Delete selected items                                                                 | `Delete` or `Backspace`                                  |
+| Focus item properties                                                                 | `Shift+P`                                                |
+| Focus selected agent / open browser tab / edit selected note, text, arrow, or comment | `Enter`                                                  |
+| Return focused terminal to preview / cancel pending browser open / exit Comment tool  | `Esc`                                                    |
+| Submit comment, Ask AI, or Ask bot prompt                                             | `Cmd+Enter` (macOS) / `Ctrl+Enter` (Windows & Linux)     |
+| Nudge a focused free arrow endpoint handle                                            | `Arrow keys` (1 unit) / `Shift+Arrow keys` (10 units)    |
+
+## Limits
+
+- **Boards stay on their host**: boards live on the Orca runtime that created them and do not sync across independent hosts. Mobile clients do not support canvas file/asset views.
+- **Local vs paired-web capabilities**: launching **Default agent** from Ask AI, **New agent**, **New terminal**, and **Add to Canvas** require a local workspace on the desktop runtime. On a paired web board, Ask AI's **Default agent** tab is unavailable (use **Bot** when enabled), and remote agent cards display status without a live terminal mirror or local footer actions.
+- **Browser cards are snapshots**: browser nodes render captured screenshots rather than live embedded pages; focusing a browser card opens the real browser tab.
+- **2D bots only**: bot nodes render as 2D cards or avatars; 3D avatars are not available.
+- **Board and media caps**: up to 2,000 items per board, 100,000 ink points per board (2,000 per stroke), 20,000 characters per note/text/comment entry, 200 operations per batch (which also caps deleting an item with ~200 or more attached comments in one step), 50 MiB per uploaded file, and 250 MiB of unique uploaded assets per board. Image previews require source images up to 8 MiB and 8,192px per side; inline text previews apply to UTF-8 files up to 4 KiB.
+- **Session undo**: undo/redo keeps up to 100 user-initiated steps per board for the current session only. Steps whose items were edited since (for example by an agent) are skipped rather than overwriting newer changes. Partial ink erase splits strokes into new fragments that inherit user authorship and top-of-stack z-order; erasing many connected strokes in one drag may ask you to release and drag again to stay within undo and batch limits.
