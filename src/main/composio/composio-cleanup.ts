@@ -5,10 +5,14 @@
 // it can see of a listed bot, and only its own project's key, or one shown to reach it, drops it.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { z } from 'zod'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { composioUserOfBot } from '../../shared/composio/composio-apps'
+import { durableWriteTempPath, writeFileDurableSync } from '../filesystem/durable-file-write'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import type { ComposioApi } from './composio-api'
 import { composioKeyEnvelopeFile } from './composio-key-store'
 
@@ -19,9 +23,32 @@ const Entry = lazyZodSchema(() =>
 type Entry = z.infer<typeof Entry>
 const PendingFile = lazyZodSchema(() => z.object({ bots: z.array(Entry) }))
 
-/** Next to the key, on the host that runs the bots. */
-export const composioCleanupFile = (): string =>
-  join(dirname(composioKeyEnvelopeFile().path), 'composio-pending-cleanup.json')
+export function composioCleanupFile(): string {
+  const environment = getAppEnvironment()
+  const userData = getCanonicalUserDataPath()
+  const fileName = 'composio-pending-cleanup.json'
+  const file = join(userData, fileName)
+  if (
+    environment.isPackaged() &&
+    relative(join(environment.getPath('appData'), 'orca'), userData) === '' &&
+    !existsSync(file)
+  ) {
+    const legacyFile = join(dirname(composioKeyEnvelopeFile().path), fileName)
+    let contents: Buffer
+    try {
+      contents = readFileSync(legacyFile)
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return file
+      }
+      throw error
+    }
+    // The profile lock serializes migration, and the published queue marks it complete.
+    mkdirSync(userData, { recursive: true })
+    writeFileDurableSync(durableWriteTempPath(file), file, contents, 0o600)
+  }
+  return file
+}
 
 /** Names a key's project without keeping the key; a project key can read no project id. */
 export const composioProjectOf = (key: string): string =>
