@@ -12,7 +12,12 @@ import type { BotToolsHome } from '../bots/bot-tools-host'
 import { removeBotTool } from '../bots/bot-tools-removal'
 import { readBotToolServers } from '../bots/bot-tools-file'
 import { ComposioApi } from './composio-api'
-import { ComposioCleanup, composioCleanupFile, composioProjectOf } from './composio-cleanup'
+import {
+  ComposioCleanup,
+  composioCleanupFile,
+  composioProjectOf,
+  migrateComposioCleanup
+} from './composio-cleanup'
 import { ComposioConnectWaits, type ComposioConnectCard } from './composio-connect-waits'
 import { ComposioKeyAccess, type ComposioKeyStore } from './composio-key-access'
 export type { ComposioKeyStore } from './composio-key-access'
@@ -55,6 +60,7 @@ export type ComposioBotsDeps = {
 
 export class ComposioBots extends ComposioKeyAccess {
   private readonly cleanup: ComposioCleanup
+  private cleanupMigration?: Promise<void>
   private readonly waits: ComposioConnectWaits
   private readonly names = new ComposioAppNames()
   private readonly ensuring = new Map<string, Promise<string>>()
@@ -99,6 +105,9 @@ export class ComposioBots extends ComposioKeyAccess {
     const previous = await this.project()
     // A regenerated key reaches the old key's sessions: the same project, so its records carry over.
     const continued = previous !== null && (await this.reachesBotSession(api))
+    if (continued) {
+      await this.prepareCleanup()
+    }
     await this.deps.keys.save(trimmed)
     this.health.reset()
     if (previous && continued) {
@@ -258,6 +267,7 @@ export class ComposioBots extends ComposioKeyAccess {
    *  mid-delete still cleans it up. Nothing is removed while the bot is still here. */
   async willDelete(botId: string): Promise<void> {
     const key = await this.deps.keys.read()
+    await this.prepareCleanup()
     this.cleanup.add({ botId, project: key ? composioProjectOf(key) : null })
   }
 
@@ -270,6 +280,12 @@ export class ComposioBots extends ComposioKeyAccess {
 
   /** Cleans up deleted bots still listed; at startup, after a key is saved, and on each sweep. */
   async drainCleanup(): Promise<void> {
+    try {
+      await this.prepareCleanup()
+    } catch (error) {
+      console.warn('[composio] migrating pending cleanup failed; trying again later', error)
+      return
+    }
     const key = await this.deps.keys.read()
     if (key && (await this.keyState()) === 'ok' && this.cleanup.pending().length > 0) {
       const live = this.deps.botExists ?? ((botId) => this.deps.botIds().includes(botId))
@@ -277,6 +293,17 @@ export class ComposioBots extends ComposioKeyAccess {
         (error: unknown) => console.warn('[composio] cleaning up deleted bots failed', error)
       )
     }
+  }
+
+  private prepareCleanup(): Promise<void> | undefined {
+    if (this.deps.cleanup) {
+      return
+    }
+    this.cleanupMigration ??= migrateComposioCleanup().catch((error: unknown) => {
+      this.cleanupMigration = undefined
+      throw error
+    })
+    return this.cleanupMigration
   }
 
   /** A Reconnect's new sign-in replaces the app's old ones, so the bot has one account per app. */

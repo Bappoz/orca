@@ -5,13 +5,14 @@
 // it can see of a listed bot, and only its own project's key, or one shown to reach it, drops it.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { composioUserOfBot } from '../../shared/composio/composio-apps'
-import { durableWriteTempPath, writeFileDurableSync } from '../filesystem/durable-file-write'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import type { ComposioApi } from './composio-api'
 import { composioKeyEnvelopeFile } from './composio-key-store'
@@ -23,27 +24,40 @@ const Entry = lazyZodSchema(() =>
 type Entry = z.infer<typeof Entry>
 const PendingFile = lazyZodSchema(() => z.object({ bots: z.array(Entry) }))
 
+const CLEANUP_FILE_NAME = 'composio-pending-cleanup.json'
+
 export function composioCleanupFile(): string {
+  return join(getCanonicalUserDataPath(), CLEANUP_FILE_NAME)
+}
+
+export async function migrateComposioCleanup(): Promise<void> {
   const { defaultUserDataPath } = getAppEnvironment()
-  const userData = getCanonicalUserDataPath()
-  const fileName = 'composio-pending-cleanup.json'
-  const file = join(userData, fileName)
-  if (defaultUserDataPath && relative(defaultUserDataPath, userData) === '' && !existsSync(file)) {
-    const legacyFile = join(dirname(composioKeyEnvelopeFile().path), fileName)
-    let contents: Buffer
-    try {
-      contents = readFileSync(legacyFile)
-    } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        return file
-      }
+  const file = composioCleanupFile()
+  const userData = dirname(file)
+  if (!defaultUserDataPath || relative(defaultUserDataPath, userData) !== '') {
+    return
+  }
+  try {
+    await stat(file)
+    return
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
       throw error
     }
-    // Copy the legacy queue. Draining writes {bots:[]} rather than removing the file, so it cannot replay.
-    mkdirSync(userData, { recursive: true })
-    writeFileDurableSync(durableWriteTempPath(file), file, contents, 0o600)
   }
-  return file
+  const legacyFile = join(dirname(composioKeyEnvelopeFile().path), CLEANUP_FILE_NAME)
+  let contents: Buffer
+  try {
+    contents = await readFile(legacyFile)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return
+    }
+    throw error
+  }
+  // Copy the legacy queue. Draining writes {bots:[]} rather than removing the file, so it cannot replay.
+  await mkdir(userData, { recursive: true })
+  await writeFileDurable(durableWriteTempPath(file), file, contents, 0o600)
 }
 
 /** Names a key's project without keeping the key; a project key can read no project id. */

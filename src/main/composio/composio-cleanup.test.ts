@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
@@ -7,7 +7,8 @@ import { getAppEnvironment, setAppEnvironment } from '../../shared/app-lifecycle
 import { ElectronAppEnvironment } from '../host/electron-app-environment'
 import { installOrcadHostAdapters } from '../orcad/host-runtime/orcad-host-adapters'
 import { initDataPath } from '../persistence/loading-store/user-data-path'
-import { ComposioCleanup, composioCleanupFile } from './composio-cleanup'
+import { ComposioBots } from './composio-bots'
+import { ComposioCleanup, composioCleanupFile, migrateComposioCleanup } from './composio-cleanup'
 
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: vi.fn(),
@@ -72,11 +73,12 @@ function useOrcadProfile(): ComposioCleanup {
 }
 
 describe('Composio cleanup storage', () => {
-  it('reads and writes only the isolated profile queue', () => {
+  it('reads and writes only the isolated profile queue', async () => {
     const legacy = '{"bots":[{"botId":"legacy","project":"old-project"}]}\n'
     writeFileSync(legacyFile, legacy)
     const userData = join(root, 'isolated-profile')
     const cleanup = useDesktopProfile(userData)
+    await migrateComposioCleanup()
 
     expect(cleanup.pending()).toEqual([])
     cleanup.add({ botId: 'isolated', project: null })
@@ -87,56 +89,74 @@ describe('Composio cleanup storage', () => {
     expect(readFileSync(legacyFile, 'utf8')).toBe(legacy)
   })
 
-  it('imports the legacy queue once into the packaged default profile', () => {
+  it('copies the legacy queue before recording a deletion in the default profile', async () => {
     const legacy = '{"bots":[{"botId":"legacy","project":"old-project"}]}\n'
     writeFileSync(legacyFile, legacy)
     const userData = join(root, 'app-data', 'orca')
     const cleanup = useDesktopProfile(userData)
+    const file = join(userData, fileName)
+    expect(existsSync(file)).toBe(false)
 
-    expect(cleanup.pending()).toEqual([{ botId: 'legacy', project: 'old-project' }])
-    expect(readFileSync(join(userData, fileName), 'utf8')).toBe(legacy)
-    cleanup.relabel('old-project', 'new-project')
+    const bots = new ComposioBots({
+      keys: { read: async () => null, save: async () => {}, clear: async () => {} },
+      cliOf: async () => {
+        throw new Error('No bot tools')
+      },
+      botIds: () => [],
+      onChange: () => {}
+    })
+    await Promise.all([bots.drainCleanup(), bots.willDelete('deleted')])
 
-    expect(new ComposioCleanup(composioCleanupFile()).pending()).toEqual([
-      { botId: 'legacy', project: 'new-project' }
+    expect(cleanup.pending()).toEqual([
+      { botId: 'legacy', project: 'old-project' },
+      { botId: 'deleted', project: null }
     ])
     expect(readFileSync(legacyFile, 'utf8')).toBe(legacy)
+    writeFileSync(file, '{"bots":[]}\n')
+    await migrateComposioCleanup()
+    expect(cleanup.pending()).toEqual([])
   })
 
-  it('skips the legacy import for a dev launch redirected to the default path', () => {
+  it('skips the legacy import for a dev launch redirected to the default path', async () => {
     writeFileSync(legacyFile, '{"bots":[{"botId":"legacy","project":null}]}\n')
 
-    expect(useDesktopProfile(join(root, 'app-data', 'orca'), 'orca', false).pending()).toEqual([])
+    const cleanup = useDesktopProfile(join(root, 'app-data', 'orca'), 'orca', false)
+    await migrateComposioCleanup()
+    expect(cleanup.pending()).toEqual([])
   })
 
-  it('imports into the packaged binary’s own default profile', () => {
+  it('imports into the packaged binary’s own default profile', async () => {
     writeFileSync(legacyFile, '{"bots":[{"botId":"legacy","project":null}]}\n')
     const userData = join(root, 'app-data', 'Orca Preview')
 
-    expect(useDesktopProfile(userData, 'Orca Preview').pending()).toEqual([
-      { botId: 'legacy', project: null }
-    ])
+    const cleanup = useDesktopProfile(userData, 'Orca Preview')
+    await migrateComposioCleanup()
+    expect(cleanup.pending()).toEqual([{ botId: 'legacy', project: null }])
   })
 
-  it('skips the desktop import when ORCA_USER_DATA_PATH explicitly names the default path', () => {
+  it('skips the desktop import when ORCA_USER_DATA_PATH explicitly names the default path', async () => {
     writeFileSync(legacyFile, '{"bots":[{"botId":"legacy","project":null}]}\n')
     const userData = join(root, 'app-data', 'orca')
     vi.stubEnv('ORCA_USER_DATA_PATH', userData)
 
-    expect(useDesktopProfile(userData).pending()).toEqual([])
+    const cleanup = useDesktopProfile(userData)
+    await migrateComposioCleanup()
+    expect(cleanup.pending()).toEqual([])
   })
 
-  it('imports into the orcad default under XDG_DATA_HOME', () => {
+  it('imports into the orcad default under XDG_DATA_HOME', async () => {
     const legacy = '{"bots":[{"botId":"legacy","project":"old-project"}]}\n'
     writeFileSync(legacyFile, legacy)
     const dataHome = join(root, 'xdg-data')
     vi.stubEnv('XDG_DATA_HOME', dataHome)
 
-    expect(useOrcadProfile().pending()).toEqual([{ botId: 'legacy', project: 'old-project' }])
+    const cleanup = useOrcadProfile()
+    await migrateComposioCleanup()
+    expect(cleanup.pending()).toEqual([{ botId: 'legacy', project: 'old-project' }])
     expect(readFileSync(join(dataHome, 'Orca', fileName), 'utf8')).toBe(legacy)
   })
 
-  it('skips the orcad import when ORCA_USER_DATA explicitly pins the default path', () => {
+  it('skips the orcad import when ORCA_USER_DATA explicitly pins the default path', async () => {
     const legacy = '{"bots":[{"botId":"legacy","project":"old-project"}]}\n'
     writeFileSync(legacyFile, legacy)
     const dataHome = join(root, 'xdg-data')
@@ -144,6 +164,7 @@ describe('Composio cleanup storage', () => {
     vi.stubEnv('XDG_DATA_HOME', dataHome)
     vi.stubEnv('ORCA_USER_DATA', userData)
     const cleanup = useOrcadProfile()
+    await migrateComposioCleanup()
 
     expect(cleanup.pending()).toEqual([])
     cleanup.add({ botId: 'isolated', project: null })
