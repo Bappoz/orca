@@ -31,8 +31,17 @@ export function defaultCanvasViewOptions(): CanvasViewOptions {
   }
 }
 
+/** The member of `values` equal to `value`, or null; a menu's radio value is a plain string. */
+export function pickOneOf<T extends string>(values: readonly T[], value: unknown): T | null {
+  return values.find((candidate) => candidate === value) ?? null
+}
+
 function oneOf<T extends string>(values: readonly T[], value: unknown, fallback: T): T {
-  return values.find((candidate) => candidate === value) ?? fallback
+  return pickOneOf(values, value) ?? fallback
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
 function flag(value: unknown, fallback: boolean): boolean {
@@ -42,7 +51,7 @@ function flag(value: unknown, fallback: boolean): boolean {
 /** Any stored shape is accepted; each field falls back alone so one bad value keeps the rest. */
 export function normalizeCanvasViewOptions(value: unknown): CanvasViewOptions {
   const defaults = defaultCanvasViewOptions()
-  const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+  const record = isRecord(value) ? value : {}
   return {
     background: oneOf(CANVAS_BACKGROUNDS, record.background, defaults.background),
     snapToGrid: flag(record.snapToGrid, defaults.snapToGrid),

@@ -32324,7 +32324,7 @@
         "curved": "Curved",
         "step": "Stepped",
         "straight": "Straight",
-        "label": "Connections"
+        "label": "Run connections"
       },
       "title": "View options",
       "messageAnimations": "Animate messages",

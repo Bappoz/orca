@@ -51,9 +51,16 @@ describe('canvas view options persistence', () => {
     expect(readCanvasViewOptions(null)).toEqual(defaultCanvasViewOptions())
   })
 
-  it('round-trips through the versioned key', () => {
+  it('round-trips all six options, each away from its default, through the versioned key', () => {
     const storage = memoryStorage()
-    const options = { ...defaultCanvasViewOptions(), background: 'none' as const, snapToGrid: true }
+    const options = {
+      background: 'lines',
+      snapToGrid: true,
+      edgeStyle: 'step',
+      messageAnimations: false,
+      defaultNoteColor: 'purple',
+      minimapDefault: true
+    } as const
     writeCanvasViewOptions(options, storage)
     expect([...storage.data.keys()]).toEqual(['orca.canvas.viewOptions.v1'])
     expect(readCanvasViewOptions(storage)).toEqual(options)

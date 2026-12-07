@@ -17,6 +17,7 @@ import { useCanvasStore } from '../state/canvas-store'
 import {
   CANVAS_BACKGROUNDS,
   CANVAS_EDGE_STYLES,
+  pickOneOf,
   type CanvasViewOptions
 } from '../state/canvas-view-options'
 
@@ -56,9 +57,12 @@ export function CanvasViewOptionsMenu(): React.JSX.Element {
         <DropdownMenuLabel>{t('canvas.view.background.label', 'Background')}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={options.background}
-          onValueChange={(value) =>
-            setViewOption('background', value as CanvasViewOptions['background'])
-          }
+          onValueChange={(value) => {
+            const background = pickOneOf(CANVAS_BACKGROUNDS, value)
+            if (background) {
+              setViewOption('background', background)
+            }
+          }}
         >
           {CANVAS_BACKGROUNDS.map((value) => (
             <DropdownMenuRadioItem key={value} value={value}>
@@ -67,12 +71,15 @@ export function CanvasViewOptionsMenu(): React.JSX.Element {
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>{t('canvas.view.edges.label', 'Connections')}</DropdownMenuLabel>
+        <DropdownMenuLabel>{t('canvas.view.edges.label', 'Run connections')}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={options.edgeStyle}
-          onValueChange={(value) =>
-            setViewOption('edgeStyle', value as CanvasViewOptions['edgeStyle'])
-          }
+          onValueChange={(value) => {
+            const edgeStyle = pickOneOf(CANVAS_EDGE_STYLES, value)
+            if (edgeStyle) {
+              setViewOption('edgeStyle', edgeStyle)
+            }
+          }}
         >
           {CANVAS_EDGE_STYLES.map((value) => (
             <DropdownMenuRadioItem key={value} value={value}>
@@ -103,7 +110,12 @@ export function CanvasViewOptionsMenu(): React.JSX.Element {
         <DropdownMenuLabel>{t('canvas.view.noteColor', 'New note color')}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={options.defaultNoteColor}
-          onValueChange={(value) => setViewOption('defaultNoteColor', value as CanvasColor)}
+          onValueChange={(value) => {
+            const color = pickOneOf(CANVAS_COLORS, value)
+            if (color) {
+              setViewOption('defaultNoteColor', color)
+            }
+          }}
         >
           {CANVAS_COLORS.map((value) => (
             <DropdownMenuRadioItem key={value} value={value}>
