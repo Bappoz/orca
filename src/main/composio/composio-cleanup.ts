@@ -24,15 +24,11 @@ type Entry = z.infer<typeof Entry>
 const PendingFile = lazyZodSchema(() => z.object({ bots: z.array(Entry) }))
 
 export function composioCleanupFile(): string {
-  const environment = getAppEnvironment()
+  const { defaultUserDataPath } = getAppEnvironment()
   const userData = getCanonicalUserDataPath()
   const fileName = 'composio-pending-cleanup.json'
   const file = join(userData, fileName)
-  if (
-    environment.isPackaged() &&
-    relative(join(environment.getPath('appData'), 'orca'), userData) === '' &&
-    !existsSync(file)
-  ) {
+  if (defaultUserDataPath && relative(defaultUserDataPath, userData) === '' && !existsSync(file)) {
     const legacyFile = join(dirname(composioKeyEnvelopeFile().path), fileName)
     let contents: Buffer
     try {
@@ -43,7 +39,7 @@ export function composioCleanupFile(): string {
       }
       throw error
     }
-    // The profile lock serializes migration, and the published queue marks it complete.
+    // Copy the legacy queue. Draining writes {bots:[]} rather than removing the file, so it cannot replay.
     mkdirSync(userData, { recursive: true })
     writeFileDurableSync(durableWriteTempPath(file), file, contents, 0o600)
   }

@@ -8,7 +8,7 @@ import {
 } from '../../../shared/app-lifecycle/app-environment'
 import { createNodeServiceEnvironment } from '../../backend/node-service-environment'
 import { setSecretStore } from '../../../shared/secure-storage/secret-store'
-import { resolveOrcadInstallRoot, resolveOrcadPath } from './orcad-app-paths'
+import { resolveOrcadInstallRoot, resolveOrcadPath, resolveUserDataPath } from './orcad-app-paths'
 import { getOrcadCliLauncherPath } from '../serve-startup/orcad-cli-launcher'
 import { createOrcadSecretStore, type OrcadSecretStore } from '../credentials/orcad-secret-store'
 import { setSpeechServiceFactories } from '../../speech/speech-runtime-service'
@@ -21,8 +21,13 @@ export function runOrcadQuitHandlers(): void {
 }
 
 function createNodeAppEnvironment(): AppEnvironment {
+  const hasUserDataOverride =
+    process.env.ORCA_USER_DATA ||
+    process.env.ORCA_USER_DATA_PATH ||
+    process.env.ORCA_DEV_USER_DATA_PATH
   const host = createNodeServiceEnvironment({
     getPath: resolveOrcadPath,
+    defaultUserDataPath: hasUserDataOverride ? undefined : resolveUserDataPath(),
     getAppPath: () => resolveOrcadInstallRoot(),
     getVersion: () => process.env.ORCA_VERSION ?? '0.0.0-orcad',
     isPackaged: () => true,

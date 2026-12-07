@@ -1,10 +1,12 @@
 import { app, session, webContents } from 'electron'
+import { join } from 'node:path'
 import type {
   AppEnvironment,
   AppPathName,
   AppProcessMetric
 } from '../../shared/app-lifecycle/app-environment'
 import { collectBrowserRendererPids } from '../memory/browser-renderer-pids'
+import { getMainE2EConfig } from '../startup/testing/e2e-config'
 
 type BrowserSessionClassifier = (candidate: Electron.Session) => boolean
 
@@ -17,6 +19,20 @@ export function setBrowserSessionClassifier(classifier: BrowserSessionClassifier
 }
 
 export class ElectronAppEnvironment implements AppEnvironment {
+  readonly defaultUserDataPath?: string
+
+  constructor() {
+    if (
+      app.isPackaged &&
+      !process.env.ORCA_USER_DATA_PATH &&
+      !process.env.ORCA_DEV_USER_DATA_PATH &&
+      !getMainE2EConfig().userDataDir &&
+      !app.commandLine.hasSwitch('user-data-dir')
+    ) {
+      this.defaultUserDataPath = join(app.getPath('appData'), app.getName())
+    }
+  }
+
   getPath(name: AppPathName): string {
     return app.getPath(name)
   }

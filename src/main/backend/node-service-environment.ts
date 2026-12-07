@@ -18,7 +18,12 @@ export function createDesktopBackendEnvironment(config: BackendBootstrap) {
 export function createNodeServiceEnvironment(
   host: Pick<
     AppEnvironment,
-    'getPath' | 'getAppPath' | 'getVersion' | 'isPackaged' | 'getCliLauncherPath'
+    | 'getPath'
+    | 'getAppPath'
+    | 'getVersion'
+    | 'isPackaged'
+    | 'getCliLauncherPath'
+    | 'defaultUserDataPath'
   >
 ): {
   environment: AppEnvironment

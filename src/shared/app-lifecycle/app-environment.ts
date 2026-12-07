@@ -9,6 +9,8 @@ export type AppEnvironment = {
   getAppPath(): string
   getVersion(): string
   isPackaged(): boolean
+  /** The binary's default profile path, available only on launches without profile overrides. */
+  defaultUserDataPath?: string
   /** A headless host's profile-scoped CLI, when it has no Electron resources directory. */
   getCliLauncherPath?(): string | null
   /** Shutdown hook: electron `will-quit`, or SIGTERM/SIGINT on a Node host. */
