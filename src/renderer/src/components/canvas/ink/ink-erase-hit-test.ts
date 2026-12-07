@@ -3,10 +3,31 @@ import { INK_DEFAULT_STROKE_WIDTH } from './ink-stroke-path'
 
 export const INK_ERASE_RADIUS_SCREEN_PX = 8
 
-type Point = { x: number; y: number }
+export type BoardPoint = { x: number; y: number }
 type InkItem = Extract<CanvasItem, { kind: 'ink' }>
 
-function pointToSegment(point: Point, a: Point, b: Point): number {
+export function inkEraseReach(stroke: InkItem, zoom: number): number {
+  return INK_ERASE_RADIUS_SCREEN_PX / zoom + (stroke.strokeWidth ?? INK_DEFAULT_STROKE_WIDTH) / 2
+}
+
+export function bboxOverlapsSegment(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  from: BoardPoint,
+  to: BoardPoint,
+  reach: number
+): boolean {
+  return !(
+    Math.max(from.x, to.x) < x - reach ||
+    Math.min(from.x, to.x) > x + w + reach ||
+    Math.max(from.y, to.y) < y - reach ||
+    Math.min(from.y, to.y) > y + h + reach
+  )
+}
+
+export function pointToSegment(point: BoardPoint, a: BoardPoint, b: BoardPoint): number {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const length = dx * dx + dy * dy
@@ -15,10 +36,10 @@ function pointToSegment(point: Point, a: Point, b: Point): number {
   return Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy)
 }
 
-const side = (a: Point, b: Point, c: Point): number =>
+const side = (a: BoardPoint, b: BoardPoint, c: BoardPoint): number =>
   Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
 
-function segmentDistance(a: Point, b: Point, c: Point, d: Point): number {
+function segmentDistance(a: BoardPoint, b: BoardPoint, c: BoardPoint, d: BoardPoint): number {
   if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) {
     return 0
   }
@@ -31,18 +52,17 @@ function segmentDistance(a: Point, b: Point, c: Point, d: Point): number {
 }
 
 /** Whether the eraser's travel from → to (board units) reaches the stroke's stored centre line. */
-export function inkStrokeHit(stroke: InkItem, from: Point, to: Point, zoom: number): boolean {
-  const reach =
-    INK_ERASE_RADIUS_SCREEN_PX / zoom + (stroke.strokeWidth ?? INK_DEFAULT_STROKE_WIDTH) / 2
-  if (
-    Math.max(from.x, to.x) < stroke.x - reach ||
-    Math.min(from.x, to.x) > stroke.x + stroke.w + reach ||
-    Math.max(from.y, to.y) < stroke.y - reach ||
-    Math.min(from.y, to.y) > stroke.y + stroke.h + reach
-  ) {
+export function inkStrokeHit(
+  stroke: InkItem,
+  from: BoardPoint,
+  to: BoardPoint,
+  zoom: number
+): boolean {
+  const reach = inkEraseReach(stroke, zoom)
+  if (!bboxOverlapsSegment(stroke.x, stroke.y, stroke.w, stroke.h, from, to, reach)) {
     return false
   }
-  let previous: Point | null = null
+  let previous: BoardPoint | null = null
   for (const [x, y] of stroke.points) {
     const point = { x: stroke.x + x, y: stroke.y + y }
     // The first pass measures a zero-length segment, which also covers a one-point dot.
