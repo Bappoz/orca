@@ -50,10 +50,13 @@ export function EndedAgentCard({ data }: { data: AgentCardData }): React.JSX.Ele
   const dispatchId = data.target.kind === 'local' ? lastSeenDispatch.get(data.paneKey) : undefined
   const now = useMinuteClock()
   const statusLine = seen ? formatAgentToolPreviewLine(seen, false) : ''
-  const remove = (): void => {
+  const remove = (event: React.MouseEvent<HTMLButtonElement>): void => {
     if (!boardId || !data.itemId || !data.itemRev) {
       return
     }
+    event.currentTarget
+      .closest<HTMLElement>('.react-flow')
+      ?.parentElement?.focus({ preventScroll: true })
     void deleteCanvasItemSelection(boardId, [data.itemId], flow.getNodes())
   }
   return (

@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { CanvasBoardIdContext } from '../../focus/canvas-board-id'
+import { canvasShortcutAllowed } from '../../toolbar/canvas-shortcut-policy'
 import type { AgentCardData } from '../live-node-types'
 
 const transcript = vi.hoisted(() => ({ openWorkerTranscript: vi.fn() }))
@@ -60,5 +62,32 @@ describe('EndedAgentCard', () => {
     expect(screen.queryByText('Parser worker')).toBeNull()
     expect(screen.queryByText('All tests pass')).toBeNull()
     expect(screen.getByText('tx:1')).toBeTruthy()
+  })
+
+  it('returns focus to the canvas root when Remove is clicked so Mod+Z keeps working after unmount', () => {
+    const view = render(
+      <div tabIndex={-1} data-testid="canvas-root">
+        <div className="react-flow">
+          <CanvasBoardIdContext.Provider value="b1">
+            <EndedAgentCard data={data} />
+          </CanvasBoardIdContext.Provider>
+        </div>
+      </div>
+    )
+    const surface = screen.getByTestId('canvas-root')
+    const removeButton = screen.getByRole('button', { name: 'Remove' })
+    removeButton.focus()
+    fireEvent.click(removeButton)
+    expect(document.activeElement).toBe(surface)
+
+    view.rerender(
+      <div tabIndex={-1} data-testid="canvas-root">
+        <div className="react-flow" />
+      </div>
+    )
+    expect(document.activeElement).toBe(surface)
+    const undoKey = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })
+    Object.defineProperty(undoKey, 'target', { value: document.activeElement })
+    expect(canvasShortcutAllowed(undoKey, surface)).toBe(true)
   })
 })
