@@ -32,6 +32,8 @@ export function CommentThreadPopover({
   const pending = useCommentViewStore((s) => s.pending[JSON.stringify([boardId, itemId])] === true)
   const draft = useNoteDraftStore((s) => s.draftsByBoardId[boardId]?.[itemId])
   const [confirmDelete, setConfirmDelete] = React.useState(false)
+  const deleteButton = React.useRef<HTMLButtonElement>(null)
+  const restoreDeleteFocus = React.useRef(false)
   const [root, setRoot] = React.useState<HTMLDivElement | null>(null)
   useKeepEventsFromFlow(root)
   const runAction = async (action: 'resolve' | 'reopen' | 'delete'): Promise<void> => {
@@ -62,11 +64,20 @@ export function CommentThreadPopover({
       })
     }
   }, [open, boardId, itemId, item])
+  React.useLayoutEffect(() => {
+    if (!confirmDelete && restoreDeleteFocus.current) {
+      restoreDeleteFocus.current = false
+      if (open) {
+        ;(deleteButton.current ?? root)?.focus()
+      }
+    }
+  }, [confirmDelete, open, root])
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         useCommentViewStore.getState().openThread(boardId, next ? itemId : null)
+        restoreDeleteFocus.current = false
         setConfirmDelete(false)
       }}
     >
@@ -163,8 +174,8 @@ export function CommentThreadPopover({
                           autoFocus
                           disabled={pending}
                           onClick={() => {
+                            restoreDeleteFocus.current = true
                             setConfirmDelete(false)
-                            trigger?.focus()
                           }}
                         >
                           {t('common.cancel', 'Cancel')}
@@ -181,6 +192,7 @@ export function CommentThreadPopover({
                     </div>
                   ) : (
                     <Button
+                      ref={deleteButton}
                       size="sm"
                       variant="ghost-destructive"
                       disabled={pending}
