@@ -205,7 +205,9 @@ export function formatBrowserAnnotationsAsMarkdown(
         lines.push(`**Viewport:** ${payload.page.viewportWidth}x${payload.page.viewportHeight}`)
       }
       lines.push(`**Intent:** ${annotation.intent}`)
-      lines.push(`**Selector:** ${inlineCode(target.selector)}`)
+      if (target.selector.trim()) {
+        lines.push(`**Selector:** ${inlineCode(target.selector)}`)
+      }
       if (target.sourceFile) {
         lines.push(`**Source:** ${inlineText(target.sourceFile)}`)
       }

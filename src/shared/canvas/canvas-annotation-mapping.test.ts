@@ -101,3 +101,66 @@ it('keeps identical feedback from different annotations and skips edits to an im
     )
   ).toEqual([differentAnnotation])
 })
+
+it('omits the Selector line for area pins with an empty selector while keeping non-empty selectors unchanged', () => {
+  const browser: Pick<CanvasBrowserItem, 'id' | 'page' | 'snapshot' | 'url' | 'title'> = {
+    id: 'browser',
+    page: { target: { kind: 'local' }, browserTabId: 'tab', worktreeId: 'workspace' },
+    url: 'https://example.test/',
+    title: 'Fixture',
+    snapshot
+  }
+  const areaNote = canvasPinToAnnotation(browser, {
+    id: 'area-pin',
+    createdAt: snapshot.capturedAt,
+    pageRef: { ...ref, selector: '', sourceFile: null },
+    thread: [
+      {
+        id: 'thread',
+        author: { kind: 'user' },
+        createdAt: snapshot.capturedAt,
+        body: 'Check this area'
+      }
+    ]
+  })
+  const selectorNote = canvasPinToAnnotation(browser, {
+    id: 'selector-pin',
+    createdAt: snapshot.capturedAt,
+    pageRef: { ...ref, sourceFile: null },
+    thread: [
+      {
+        id: 'thread',
+        author: { kind: 'user' },
+        createdAt: snapshot.capturedAt,
+        body: 'Check this heading'
+      }
+    ]
+  })
+  if (!areaNote || !selectorNote) {
+    throw new Error('Missing fixture annotation')
+  }
+
+  expect(formatBrowserAnnotationsAsMarkdown([areaNote])).toBe(
+    [
+      '## Design Feedback: /',
+      '',
+      '**URL:** https://example.test/',
+      '',
+      '### 1. ',
+      '**Intent:** fix',
+      '**Feedback:** Check this area'
+    ].join('\n')
+  )
+  expect(formatBrowserAnnotationsAsMarkdown([selectorNote])).toBe(
+    [
+      '## Design Feedback: /',
+      '',
+      '**URL:** https://example.test/',
+      '',
+      '### 1. ',
+      '**Intent:** fix',
+      '**Selector:** `#heading`',
+      '**Feedback:** Check this heading'
+    ].join('\n')
+  )
+})
