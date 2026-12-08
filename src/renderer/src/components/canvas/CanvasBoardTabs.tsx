@@ -9,13 +9,12 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
+import { bindHorizontalWheelScroll } from '@/lib/horizontal-wheel-scroll'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCanvasStore } from './state/canvas-store'
 import { CanvasBoardMenu } from './CanvasBoardMenu'
 import { useInlineRename } from './use-inline-rename'
-
-const WHEEL_LINE_PX = 16
 
 function isNewTabClick(event: React.MouseEvent): boolean {
   return event.metaKey || event.ctrlKey
@@ -136,22 +135,10 @@ export function CanvasBoardTabs({ onCreate }: { onCreate: () => void }): React.J
     <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2">
       <BoardSwitcher onCreate={onCreate} />
       <div
+        ref={bindHorizontalWheelScroll}
         role="tablist"
         // A visible scrollbar would grow the row; the wheel and keyboard focus still scroll it.
         className="scrollbar-none flex min-w-0 items-center gap-1 overflow-x-auto"
-        onWheel={(event) => {
-          if (event.deltaX === 0) {
-            const strip = event.currentTarget
-            // Some wheels report lines or pages instead of pixels.
-            const unit =
-              event.deltaMode === WheelEvent.DOM_DELTA_LINE
-                ? WHEEL_LINE_PX
-                : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-                  ? strip.clientWidth
-                  : 1
-            strip.scrollLeft += event.deltaY * unit
-          }
-        }}
       >
         {openBoardIds.map((boardId) => (
           <BoardTab key={boardId} boardId={boardId} />
