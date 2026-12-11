@@ -233,12 +233,16 @@ export function gateResolveAccess(
     input.ctx.orchestrationCompatibilityEvidence === undefined
   ) {
     const run = input.ctx.runtime.getOrchestrationDb().getRun(existing.run_id)
-    if (
-      existing.status !== 'pending' ||
-      !run ||
-      (input.params.run && input.params.run !== run.id)
-    ) {
+    if (!run || (input.params.run && input.params.run !== run.id)) {
       throw new Error(`Gate not found: ${input.params.id}`)
+    }
+    // A stale card click must not reopen a settled gate; say why instead of hiding it.
+    if (existing.status !== 'pending') {
+      throw new OrchestrationError(
+        'answer_conflict',
+        `Gate ${existing.id} is already ${existing.status}`,
+        { gateId: existing.id, status: existing.status }
+      )
     }
     return { run }
   }

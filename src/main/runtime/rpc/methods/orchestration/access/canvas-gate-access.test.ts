@@ -100,7 +100,7 @@ describe('Canvas gate access', () => {
     ).toThrow(/No Run is bound/)
   })
 
-  it('refuses a resolved gate for the desktop', () => {
+  it('refuses a resolved gate for the desktop as already resolved', () => {
     const { runtime, db, gate, params } = setup()
     db.resolveGate(gate.id, 'yes')
     expect(() =>
@@ -109,6 +109,6 @@ describe('Canvas gate access', () => {
         ctx: { runtime, caller: { kind: 'desktop' } },
         caller: undefined
       })
-    ).toThrow(`Gate not found: ${params.id}`)
+    ).toThrow(`Gate ${params.id} is already resolved`)
   })
 })
