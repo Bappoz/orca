@@ -42,7 +42,9 @@ it.each([true, false])(
       : []
     expect(buildArrowNodes(items, live)).toEqual([])
     expect(arrowTarget([pane], { x: 420, y: 20 }, 1, live)).toEqual({ x: 420, y: 20 })
+    // Only the deleted note's end is frozen, at its own edge; the pane end stays attached.
     expect(deleteWhiteboardOps(items, ['n'], live)).toEqual([
+      { op: 'update', id: 'a', expectedRev: 1, patch: { from: { x: 204, y: 60 } } },
       { op: 'delete', id: 'n', expectedRev: 1 }
     ])
   }

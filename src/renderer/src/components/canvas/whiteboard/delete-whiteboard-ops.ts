@@ -68,16 +68,19 @@ export function deleteCanvasItemOps(
       continue
     }
     const resolved = resolveArrow(item.from, item.to, boxes)
-    if (resolved && !resolved.dangling) {
-      detached.push({
-        op: 'update',
-        id: item.id,
-        expectedRev: item.rev,
-        patch: {
-          ...(from ? { from: resolved.from } : {}),
-          ...(to ? { to: resolved.to } : {})
-        }
-      })
+    if (!resolved) {
+      continue
+    }
+    // The other end may be a hidden pane (collapsed Run): only an end whose box is known is frozen,
+    // so the arrow still lets go of the deleted item and undo can reattach it.
+    const known = (anchor: typeof item.from): boolean =>
+      !resolved.dangling || ('itemId' in anchor && boxes.has(anchor.itemId))
+    const patch = {
+      ...(from && known(item.from) ? { from: resolved.from } : {}),
+      ...(to && known(item.to) ? { to: resolved.to } : {})
+    }
+    if (Object.keys(patch).length > 0) {
+      detached.push({ op: 'update', id: item.id, expectedRev: item.rev, patch })
     }
   }
   const released: CanvasOp[] = items
