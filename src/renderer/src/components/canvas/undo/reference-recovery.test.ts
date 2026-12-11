@@ -208,8 +208,9 @@ it('recovers a vanished continuation target without blocking older undo', async 
   await host.applyOps('b1', [{ op: 'delete', id: 'fake-2', expectedRev: 1 }])
   toast.error.mockClear()
   await undoBoard('b1')
+  // The end stays at the point the first write froze on the note's edge, not a stub elsewhere.
   expect(host.current().items.find((item) => item.id === 'fake-1')).toMatchObject({
-    from: { x: 432, y: 60 }
+    from: { x: 204, y: 60 }
   })
   expect(toast.error).toHaveBeenCalledTimes(1)
   await undoBoard('b1')

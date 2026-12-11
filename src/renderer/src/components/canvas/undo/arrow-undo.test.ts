@@ -223,6 +223,29 @@ it('undoes a rebind without writing the dangling reference back', async () => {
   })
 })
 
+it("freezes a lost end beside a pane at the pane's saved box, not at the origin", async () => {
+  const pane: CanvasItem = {
+    ...makeNote('p'),
+    kind: 'pane',
+    x: 600,
+    endedAt: null,
+    pane: { target: { kind: 'local' }, worktreeId: 'w', tabId: 't', paneKey: 'p' }
+  }
+  const host = open([
+    makeNote('n'),
+    pane,
+    arrow('a', { from: { itemId: 'gone' }, to: { itemId: 'p' } })
+  ])
+  await applyUserOps('b1', [
+    { op: 'update', id: 'a', expectedRev: 1, patch: { from: { itemId: 'n' } } }
+  ])
+  await undoBoard('b1')
+  expect(host.current().items.find((item) => item.id === 'a')).toMatchObject({
+    from: { x: 836, y: 60 },
+    to: { itemId: 'p' }
+  })
+})
+
 it('restores an arrow when its other endpoint vanished after the delete', async () => {
   const host = open([
     makeNote('n'),

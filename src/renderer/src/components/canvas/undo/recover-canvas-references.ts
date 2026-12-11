@@ -101,7 +101,8 @@ export function canvasReferenceRecovery(
   const boxes = new Map<string, ArrowBox>()
   for (const [id, item] of [...board.items.map((item) => [item.id, item] as const), ...restored]) {
     targets.set(id, item)
-    if (item.kind !== 'arrow' && item.kind !== 'pane') {
+    // A pane's saved box is approximate (its live node may sit elsewhere) but beats a stub at the origin.
+    if (item.kind !== 'arrow') {
       boxes.set(id, {
         x: item.x ?? 0,
         y: item.y ?? 0,
@@ -165,7 +166,9 @@ export function canvasReferenceRecovery(
         for (const key of ['from', 'to'] as const) {
           const anchor = fields[key]
           if (anchor && 'itemId' in anchor && !valid(anchor.itemId, key, selfId)) {
-            repaired[key] = frozen[key]
+            // An end already frozen on the board (e.g. by the first write) stays where it last was.
+            const last = op.op === 'update' ? item[key] : undefined
+            repaired[key] = last && !('itemId' in last) ? last : frozen[key]
           }
         }
       }
