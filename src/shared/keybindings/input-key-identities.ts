@@ -173,6 +173,20 @@ export function shouldUseMacOptionComposedCaptureFallback(
   )
 }
 
+// Shift alone turns a digit into a layout-specific symbol (`)` / `=`); record the digit, as matching does.
+function shiftOnlyDigitFromInput(input: KeybindingInput): string | null {
+  if (
+    !hasModifier(input, 'shift') ||
+    hasModifier(input, 'control') ||
+    hasModifier(input, 'meta') ||
+    hasModifier(input, 'alt')
+  ) {
+    return null
+  }
+  const code = input.code ?? ''
+  return code.startsWith('Digit') && code.length === 6 ? code.slice(5) : null
+}
+
 export function keyTokenFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
@@ -184,6 +198,10 @@ export function keyTokenFromInput(
   const logicalKey = logicalKeyTokenFromInput(input)
   if (logicalKey) {
     return logicalKey
+  }
+  const shiftOnlyDigit = shiftOnlyDigitFromInput(input)
+  if (shiftOnlyDigit) {
+    return shiftOnlyDigit
   }
   if (
     !canFallBackToPhysicalCode(input, platform) &&

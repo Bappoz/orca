@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { KEYBINDING_DEFINITIONS, LEGACY_TAB_SWITCH_BINDINGS } from './definitions'
 import { KEYBINDING_DEFINITION_CANVAS } from './definitions-canvas'
 import { findKeybindingConflictsForDefinitions } from './formatting'
+import { keybindingFromInputForAction } from './input'
 import { keybindingMatchesAction } from './matching'
 import { normalizeKeybindingWithOptions } from './normalization'
 
@@ -61,6 +62,22 @@ describe('canvas keybindings', () => {
       expect(keybindingMatchesAction('canvas.zoomReset', zoomReset, platform)).toBe(true)
       expect(keybindingMatchesAction('canvas.zoomToFit', zoomToFit, platform)).toBe(true)
       expect(keybindingMatchesAction('canvas.zoomIn', zoomInPlus, platform)).toBe(true)
+    }
+  )
+
+  it.each(['linux', 'darwin', 'win32'] as const)(
+    'records Shift+0 and Shift+1 from a US layout on %s',
+    (platform) => {
+      const zoomReset = { key: ')', code: 'Digit0', shiftKey: true }
+      const zoomToFit = { key: '!', code: 'Digit1', shiftKey: true }
+      expect(keybindingFromInputForAction('canvas.zoomReset', zoomReset, platform)).toEqual({
+        ok: true,
+        value: 'Shift+0'
+      })
+      expect(keybindingFromInputForAction('canvas.zoomToFit', zoomToFit, platform)).toEqual({
+        ok: true,
+        value: 'Shift+1'
+      })
     }
   )
 
