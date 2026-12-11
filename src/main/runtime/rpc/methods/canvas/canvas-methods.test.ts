@@ -107,6 +107,32 @@ describe('canvas methods', () => {
     }
   })
 
+  it('ends the board stream on its own when the board is deleted', async () => {
+    const { call, runtime } = setup()
+    const { board } = await call('canvas.boardCreate', { name: 'B' })
+    const method = eraseRpcMethods(CANVAS_METHODS).find((m) => m.name === 'canvas.subscribe')
+    if (!method || !isStreamingMethod(method)) {
+      throw new Error('canvas.subscribe is not a streaming method')
+    }
+    const frames: unknown[] = []
+    let settled = false
+    void Promise.resolve(
+      method.handler(
+        method.params?.parse({ boardId: board.id }),
+        { runtime, connectionId: 'conn_1', requestId: 'req_1' },
+        (frame) => frames.push(frame)
+      )
+    ).then(() => {
+      settled = true
+    })
+    await call('canvas.boardDelete', { boardId: board.id })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(settled).toBe(true)
+    // A late unsubscribe from the client finds the stream already released: no trailing `end`.
+    runtime.releaseSubscriptionByRequest('conn_1', 'req_1')
+    expect(frames).toEqual([expect.objectContaining({ type: 'snapshot' }), { type: 'deleted' }])
+  })
+
   it('streams a snapshot and changes, and canvas.unsubscribe ends the stream its request opened', async () => {
     const { call, runtime } = setup()
     const { board } = await call('canvas.boardCreate', { name: 'B' })

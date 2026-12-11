@@ -135,7 +135,14 @@ export const CANVAS_METHODS = [
         'canvas-board',
         context,
         () => send({ type: 'end' }),
-        () => context.runtime.getCanvasService().subscribe(boardId, send)
+        (endStream) =>
+          context.runtime.getCanvasService().subscribe(boardId, (frame) => {
+            send(frame)
+            // A deleted board never streams again; free the stream even if the client never unsubscribes.
+            if (frame.type === 'deleted') {
+              endStream()
+            }
+          })
       )
     }
   }),

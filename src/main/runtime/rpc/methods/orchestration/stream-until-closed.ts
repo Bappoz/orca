@@ -1,12 +1,15 @@
 import type { RpcContext } from '../../core'
 
 let sequence = 0
-/** Run a stream until its client leaves; `start` returns the stream's stop. */
+/**
+ * Run a stream until its client leaves; `start` returns the stream's stop.
+ * `start` may call `endStream` once its source is gone, so a client that never unsubscribes does not keep it open.
+ */
 export async function streamUntilClosed(
   kind: string,
   { runtime, signal, connectionId, requestId }: RpcContext,
   emitEnd: () => void,
-  start: () => () => void,
+  start: (endStream: () => void) => () => void,
   prepare?: () => Promise<unknown>
 ): Promise<void> {
   if (signal?.aborted) {
@@ -19,6 +22,11 @@ export async function streamUntilClosed(
   let finish: (() => void) | null = null
   let endOnRelease = true
   const release = () => runtime.cleanupSubscription(key)
+  // The source already sent its own last frame, so no `end` follows.
+  const endStream = () => {
+    endOnRelease = false
+    release()
+  }
   runtime.registerSubscriptionCleanup(
     key,
     () => {
@@ -62,7 +70,7 @@ export async function streamUntilClosed(
   await new Promise<void>((resolve) => {
     finish = resolve
     try {
-      stop = start()
+      stop = start(endStream)
     } catch (error) {
       endOnRelease = false
       release()
