@@ -28,15 +28,16 @@ export function rebaseCommentDetachGuards(
   const allOps = [...original.undo, ...original.redo]
   const deleted = new Set(allOps.flatMap((op) => (op.op === 'delete' ? [op.id] : [])))
   for (const restore of allOps) {
-    if (
-      restore.op !== 'update' ||
-      !restore.patch.attachedTo ||
-      !deleted.has(restore.patch.attachedTo)
-    ) {
+    // A pin lets go of its deleted target; a free comment lets go of its deleted frame.
+    const key = (['attachedTo', 'frameId'] as const).find((field) => {
+      const target = restore.op === 'update' ? restore.patch[field] : undefined
+      return typeof target === 'string' && deleted.has(target)
+    })
+    if (restore.op !== 'update' || !key) {
       continue
     }
     const detach = allOps.find(
-      (op) => op.op === 'update' && op.id === restore.id && op.patch.attachedTo === null
+      (op) => op.op === 'update' && op.id === restore.id && op.patch[key] === null
     )
     if (!detach || detach.op !== 'update') {
       continue
@@ -58,7 +59,7 @@ export function rebaseCommentDetachGuards(
     const unchanged =
       item?.kind === 'comment' &&
       Object.keys(expected).every((key) => ['attachedTo', 'x', 'y', 'frameId'].includes(key)) &&
-      item.attachedTo === expected.attachedTo &&
+      (expected.attachedTo === undefined || item.attachedTo === expected.attachedTo) &&
       (expected.x === undefined || item.x === expected.x) &&
       (expected.y === undefined || item.y === expected.y) &&
       (expected.frameId === undefined || item.frameId === expected.frameId)

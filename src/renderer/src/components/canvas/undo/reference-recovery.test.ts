@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { CanvasItem } from '../../../../../shared/canvas/canvas-model'
 import type { applyOps, getBoard } from '../state/canvas-board-client'
-import { makeBoard, makeNote } from '../state/canvas-board.test-fixture'
+import { makeBoard, makeFrame, makeNote } from '../state/canvas-board.test-fixture'
 import { createFakeCanvasHost } from './fake-canvas-host.test-fixture'
 
 const client = vi.hoisted(() => ({
@@ -271,4 +271,17 @@ it('reports when an arrow is restored without an endpoint missing at the first w
     from: { x: 432, y: 60 }
   })
   expect(toast.error).toHaveBeenCalledTimes(1)
+})
+
+it('restores a deleted frame even when its free comment is later edited by the CLI', async () => {
+  const host = open([makeFrame('f'), { ...pin('pin'), attachedTo: null, frameId: 'f' }])
+  await deleteWhiteboardSelection('b1', ['f'])
+  expect(host.current().items.find((item) => item.id === 'pin')).toMatchObject({ frameId: null })
+  await host.applyOps('b1', [{ op: 'update', id: 'pin', expectedRev: 2, patch: { z: 3 } }])
+  await undoBoard('b1')
+  expect(host.current().items.find((item) => item.id === 'fake-1')).toMatchObject({ kind: 'frame' })
+  expect(host.current().items.find((item) => item.id === 'pin')).toMatchObject({
+    frameId: 'fake-1',
+    z: 3
+  })
 })
