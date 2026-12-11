@@ -117,13 +117,6 @@ export const BOT_CANVAS_ASK_METHOD = defineMethod({
     const chats = runtimeBotChats(runtime)
     let sent: Awaited<ReturnType<typeof chats.sendToChat>>
     try {
-      if (newSessionId) {
-        await (
-          await requireStructuredHost(runtime)
-        )
-          .setUserConversationName(newSessionId, ask.objective.slice(0, 80), 'rename')
-          .catch((error: unknown) => console.warn('[bots] could not name a board chat', error))
-      }
       // No `from`: the turn is the person's own message.
       sent = newSessionId
         ? await chats.sendToSession(bot.id, newSessionId, text, undefined, undefined, hooks)
@@ -138,6 +131,14 @@ export const BOT_CANVAS_ASK_METHOD = defineMethod({
       chatThatTookIt(sent)
     } catch (error) {
       return refuse(error)
+    }
+    if (newSessionId) {
+      // After the first turn, so the provider transcript the rename appends to exists; best effort.
+      void requireStructuredHost(runtime)
+        .then((host) =>
+          host.setUserConversationName(newSessionId, ask.objective.slice(0, 80), 'rename')
+        )
+        .catch((error: unknown) => console.warn('[bots] could not name a board chat', error))
     }
     const { outcome } = sent
     const state = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
